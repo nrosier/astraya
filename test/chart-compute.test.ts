@@ -606,3 +606,49 @@ describe('fortuneFormula option (#1794)', () => {
 async function jdOf(): Promise<number> {
   return julianDayFor(await getEngine(), resolveMoment(MOMENT));
 }
+
+describe('the lot’s redundant luminary follows the formula (#2085)', () => {
+  // London, 22 September 2026: a night chart. Lot contacts are enabled explicitly. The audit's case is the Fortune–Sun
+  // contact: under `same-day-and-night` the lot is ASC + Moon − Sun, so the Moon is its redundant operand and the Sun
+  // contact must be kept. The instant below is where the Fortune lot is within orb of the Sun (found by a sweep of the day).
+  const LONDON_PLACE = { latitude: 51.5074, longitude: -0.1278, altitude: 0 };
+  const LOTS_ON = { asc: true, mc: true, vertex: true, partOfFortune: true, partOfSpirit: true } as const;
+  const SUN_IN_ORB_JD_OFFSET_SECONDS = 0;
+
+  async function fortuneLuminaries(formula: 'sect-reversed' | 'same-day-and-night') {
+    const engine = await getEngine();
+    const jd = (await engine.julianDayFromUtc(2026, 9, 22, 0, 0, 0)) + SUN_IN_ORB_JD_OFFSET_SECONDS / 86_400;
+    const data = await computeChartDataAtJd(jd, LONDON_PLACE, engine, {
+      fortuneFormula: formula,
+      aspectsTo: LOTS_ON,
+    });
+    const sun = bodyByKey('sun')?.id;
+    const moon = bodyByKey('moon')?.id;
+    const contacts = (data.angleAspects ?? []).filter((a) => a.angle === 'partOfFortune').map((a) => a.body);
+    return { sect: data.sect, hasSun: contacts.includes(sun as never), hasMoon: contacts.includes(moon as never) };
+  }
+
+  it('same-day-and-night at night: the Fortune lot keeps its Sun contact and drops the Moon contact (audit case)', async () => {
+    const { sect, hasSun, hasMoon } = await fortuneLuminaries('same-day-and-night');
+    expect(sect).toBe('night');
+    expect(hasSun).toBe(true);
+    expect(hasMoon).toBe(false);
+  });
+
+  it('the Paulus default (sect-reversed) lot contacts are unchanged by the fix: no luminary contact is added or removed at this instant', async () => {
+    // The default keeps the sect-based rule, so at this instant (no luminary contact in orb) the contact list is the same
+    // as before the fix: bodies 4 and 19 only. This is asserted by value so a change to the default is caught.
+    const engine = await getEngine();
+    const jd = await engine.julianDayFromUtc(2026, 9, 22, 0, 0, 0);
+    const data = await computeChartDataAtJd(jd, LONDON_PLACE, engine, {
+      fortuneFormula: 'sect-reversed',
+      aspectsTo: LOTS_ON,
+    } as never);
+    const contacts = (data.angleAspects ?? [])
+      .filter((a) => a.angle === 'partOfFortune')
+      .map((a) => String(a.body))
+      .sort();
+    expect(data.sect).toBe('night');
+    expect(contacts).toEqual(['19', '4']);
+  });
+});
