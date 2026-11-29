@@ -15,6 +15,12 @@ What runs on GitHub Actions, and when. The workflow is `.github/workflows/ci.yml
 
 A `changes` job checks whether a pull request touches anything outside `docs/`, Markdown files and `.claude/`. If it doesn't, the e2e shards are skipped and the `e2e` check still reports success, so branch protection never waits on a check that never runs. The Docker workflow skips its pull-request image build for changes only under `docs/`, `test/`, `e2e/`, `.claude/` or in Markdown files. Pushes to `main` and release tags always run everything.
 
+## Direct documentation pushes
+
+For changes confined to `docs/`, push the intended commit to a branch named `docs-direct/<topic>`. CI runs the same required `check`, `commits`, and `e2e` checks on that commit. The staging branch must be based on current `origin/main`. The `e2e` check verifies the path restriction and reports success without running the browser shards.
+
+After the checks pass, push that exact commit with `git push origin HEAD:main`. If `main` advances before the push, rebase and validate the new commit on the staging branch. Application changes still go through the regular pull-request workflow. Branch protection remains active for both workflows.
+
 ## Cancelling superseded runs
 
 A new push to a pull request cancels that pull request's run in progress, so a fix-up push does not queue behind the run it replaces. Pushes to `main` are grouped by commit and are never cancelled.

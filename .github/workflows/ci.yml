@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'docs-direct/**']
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -20,7 +20,7 @@ jobs:
   # The changelog is drafted from commit subjects (npm run changelog:draft), so a
   # subject that does not parse is a changelog entry that silently goes missing.
   commits:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/docs-direct/'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
       - name: Check commit subjects are conventional
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || 'refs/remotes/origin/main' }}
         run: |
           bad=0
           while IFS= read -r subject; do
@@ -86,9 +86,8 @@ jobs:
       # ephemeris WASM engine losing its own chunk and landing in the main bundle (#73).
       - run: npm run check:bundle-size
 
-  # Whether a pull request changes anything besides documentation (#1095). A docs-only pull request skips the e2e
-  # shards; the required e2e check below still reports, so branch protection never waits on a check that never
-  # runs. Pushes to main always run everything.
+  # Documentation-only pull requests and direct documentation candidates skip the browser shards.
+  # The required e2e check still reports. Pushes to main and merge groups run the full suite.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -101,7 +100,21 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
+          REF: ${{ github.ref }}
         run: |
+          if [[ "$EVENT" == push && "$REF" == refs/heads/docs-direct/* ]]; then
+            main_ref=refs/remotes/origin/main
+            if ! git merge-base --is-ancestor "$main_ref" HEAD; then
+              echo 'Rebase this documentation branch onto origin/main and push again.' >&2
+              exit 1
+            fi
+            if ! git diff --quiet --no-renames "$main_ref" HEAD -- . ':(exclude,top,glob)docs/**'; then
+              echo 'A direct documentation candidate may only change paths under docs/.' >&2
+              exit 1
+            fi
+            echo code=false >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$EVENT" != pull_request ]; then
             echo code=true >> "$GITHUB_OUTPUT"
             exit 0
@@ -155,7 +168,7 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # One stable check named e2e: it passes when every shard passed, or when a docs-only pull request skipped them.
+  # One stable check named e2e: it passes when every shard passed or a documentation-only change skipped them.
   e2e:
     if: always()
     needs: [changes, e2e-shard]
