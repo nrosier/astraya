@@ -81,6 +81,8 @@ const TRUST_PROXY = parseTrustProxy(process.env.ASTRAYA_TRUST_PROXY);
  */
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const NO_CACHE = 'no-cache';
+/** Private API responses: not stored by the browser or any shared cache (#2083). */
+const PRIVATE_NO_STORE = 'private, no-store';
 
 /**
  * 180 days, subdomains included — long enough to be worth setting, short enough that a
@@ -217,10 +219,20 @@ export async function build(options: BuildOptions = {}) {
     if (request.url.startsWith('/ephe/') || request.url.startsWith('/assets/')) {
       reply.header('Cache-Control', IMMUTABLE);
     } else if (!request.url.startsWith('/healthz')) {
-      // Only a route that declared `config.noStore` (the TOTP enrolment routes, #1500) and set `no-store` itself on
-      // this response keeps it; everything else, including a static file, gets `no-cache`.
-      if (!(request.routeOptions.config.noStore === true && reply.getHeader('Cache-Control') === 'no-store')) {
+      // A route that set its own policy keeps it: a `noStore` route that set `no-store` (the TOTP enrolment routes, #1500,
+      // and the profile overlay, #2083), or the app shell's explicit `no-cache`. A response with no policy of its own is
+      // private, so it is not stored by the browser or a shared cache: `private, no-store` (#2083), not `no-cache`.
+      const ownPolicy = reply.getHeader('Cache-Control');
+      const keepsOwnNoStore = request.routeOptions.config.noStore === true && ownPolicy === 'no-store';
+      // The app shell is public HTML, served statically from the build (`/`, `/index.html`): it keeps `no-cache`, as the
+      // shell is revalidated on every load (#2083 leaves the shell as it was).
+      // The static plugin sets its own `public, max-age=0` on a file it serves; the shell has always been `no-cache` here,
+      // so an HTML response keeps the policy it had before this change (#2083 leaves the shell as it was).
+      const isHtml = (reply.getHeader('Content-Type') ?? '').toString().startsWith('text/html');
+      if (isHtml) {
         reply.header('Cache-Control', NO_CACHE);
+      } else if (!keepsOwnNoStore && ownPolicy !== NO_CACHE) {
+        reply.header('Cache-Control', PRIVATE_NO_STORE);
       }
     }
   });
