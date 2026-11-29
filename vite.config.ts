@@ -169,7 +169,11 @@ export default defineConfig(({ mode }) => {
       // never pays for it. 530 kB leaves it unflagged while still catching any *other* chunk that
       // grows past it unexpectedly — raise this deliberately, with an updated reason here, rather
       // than letting it drift.
-      chunkSizeWarningLimit: 530,
+      // Raised from 530 kB (#2076): vite 8.4 minifies the main entry about 145 kB larger than 8.3 for the same source
+      // (558 kB against 413 kB on vite 8.3), with no code change, and an explicit codeSplitting: true did not shrink it.
+      // The 530 kB reviewed limit (#494) still guards the PDF chunk. The eager JS budget is enforced separately by
+      // scripts/check-bundle-size.mjs and is not changed.
+      chunkSizeWarningLimit: 600,
     },
     worker: { format: 'es' },
     test: {
