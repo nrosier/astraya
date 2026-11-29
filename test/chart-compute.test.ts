@@ -651,4 +651,68 @@ describe('the lot’s redundant luminary follows the formula (#2085)', () => {
     expect(data.sect).toBe('night');
     expect(contacts).toEqual(['19', '4']);
   });
+
+  // The instants below were found by a sweep against the real engine (test/engine-harness.ts, no mocks): London,
+  // 22 September 2026 from 00:00 UTC in one-hour steps. The sweep printed each lot's separation from the Sun and the
+  // Moon and the luminary contacts that survived the redundant-luminary rule. Chosen rows:
+  //   05:00 UTC, night: Fortune–Moon conjunct 9.13° (same-day-and-night drops it) and Spirit–Moon conjunct 9.13°
+  //     (sect-reversed drops it); the other luminary contact of each lot is kept.
+  //   06:00 UTC, day: Fortune–Moon conjunct 1.44° (both formulas drop it); the Fortune–Sun separation (128.63°, within orb of a trine) is kept.
+  //   16:00 UTC, day: Spirit–Sun conjunct 9.02° (both formulas drop it, the Sun being Spirit's redundant luminary by day).
+  // Labels are 'sun' / 'moon' so the assertions read as the luminary, not a body id.
+  async function lotLuminaries(utcHour: number, formula: 'sect-reversed' | 'same-day-and-night') {
+    const engine = await getEngine();
+    const jd = await engine.julianDayFromUtc(2026, 9, 22, utcHour, 0, 0);
+    const data = await computeChartDataAtJd(jd, LONDON_PLACE, engine, {
+      fortuneFormula: formula,
+      aspectsTo: LOTS_ON,
+    });
+    const sunId = String(bodyByKey('sun')?.id);
+    const moonId = String(bodyByKey('moon')?.id);
+    const label = (body: unknown): string =>
+      String(body) === sunId ? 'sun' : String(body) === moonId ? 'moon' : String(body);
+    const luminariesOf = (angle: 'partOfFortune' | 'partOfSpirit') =>
+      (data.angleAspects ?? [])
+        .filter((a) => a.angle === angle && (String(a.body) === sunId || String(a.body) === moonId))
+        .map((a) => label(a.body))
+        .sort();
+    return { sect: data.sect, fortune: luminariesOf('partOfFortune'), spirit: luminariesOf('partOfSpirit') };
+  }
+
+  it('same-day-and-night by day (06:00 UTC): the Fortune–Moon contact is dropped and the Fortune–Sun contact kept', async () => {
+    const { sect, fortune, spirit } = await lotLuminaries(6, 'same-day-and-night');
+    expect(sect).toBe('day');
+    expect(fortune).toEqual(['sun']);
+    expect(spirit).toEqual([]);
+  });
+
+  it('sect-reversed by day (06:00 UTC): the sect rule drops the Moon for Fortune, the same operand the code produces', async () => {
+    const { sect, fortune, spirit } = await lotLuminaries(6, 'sect-reversed');
+    expect(sect).toBe('day');
+    expect(fortune).toEqual(['sun']);
+    expect(spirit).toEqual([]);
+  });
+
+  it('Spirit by day (16:00 UTC): the Spirit–Sun conjunction is dropped under both formulas', async () => {
+    const sameDayAndNight = await lotLuminaries(16, 'same-day-and-night');
+    const sectReversed = await lotLuminaries(16, 'sect-reversed');
+    expect(sameDayAndNight.sect).toBe('day');
+    expect(sectReversed.sect).toBe('day');
+    expect(sameDayAndNight.spirit).toEqual([]);
+    expect(sectReversed.spirit).toEqual([]);
+  });
+
+  it('same-day-and-night at night (05:00 UTC): Spirit keeps its Moon contact and the Moon-Fortune conjunction is dropped', async () => {
+    const { sect, fortune, spirit } = await lotLuminaries(5, 'same-day-and-night');
+    expect(sect).toBe('night');
+    expect(fortune).toEqual(['sun']);
+    expect(spirit).toEqual(['moon']);
+  });
+
+  it('sect-reversed at night (05:00 UTC): the sect rule drops the Moon for Spirit, keeps its Sun contact', async () => {
+    const { sect, fortune, spirit } = await lotLuminaries(5, 'sect-reversed');
+    expect(sect).toBe('night');
+    expect(fortune).toEqual(['moon']);
+    expect(spirit).toEqual(['sun']);
+  });
 });
