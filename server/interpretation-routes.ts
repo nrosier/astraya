@@ -88,6 +88,7 @@ import type { ResultBasis } from '../src/interpretation/result-basis.ts';
 import { sanitizeDescription } from './interpretation/description.ts';
 import {
   saveInterpretationResult,
+  ResultSkippedError,
   listInterpretationResults,
   getInterpretationResult,
   deleteInterpretationResult,
@@ -806,20 +807,27 @@ export function registerInterpretationRoutes(app: FastifyInstance, db: Database)
       // succeeded; the reader just won't be able to reopen this one later.
       const resultsKey = loadEncryptionKey();
       if (resultsKey) {
-        saveInterpretationResult(
-          db,
-          {
-            userId,
-            mode,
-            locale,
-            sections: result.sections,
-            description,
-            basis,
-            personId,
-            ...(partnerPersonId === undefined ? {} : { partnerPersonId }),
-          },
-          resultsKey,
-        );
+        try {
+          saveInterpretationResult(
+            db,
+            {
+              userId,
+              mode,
+              locale,
+              sections: result.sections,
+              description,
+              basis,
+              personId,
+              ...(partnerPersonId === undefined ? {} : { partnerPersonId }),
+            },
+            resultsKey,
+          );
+        } catch (error) {
+          // The person was erased while the provider answered (#2082): nothing is kept, and the generation's usage is
+          // already recorded above. Any other error is a real failure and still propagates.
+          if (!(error instanceof ResultSkippedError)) throw error;
+          request.log.info('Tier 2 result not saved: the person was erased during generation');
+        }
       }
 
       return reply.send({ sections: result.sections, description });
