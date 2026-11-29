@@ -588,8 +588,15 @@ export async function computeChartDataAtJd(
     moonPosition.longitude,
     options.fortuneFormula,
   );
-  const plusOfFortune = sect === 'day' ? moon.id : sun.id;
-  const plusOfSpirit = sect === 'day' ? sun.id : moon.id;
+  // The luminary whose contact with the lot is suppressed as redundant is an operand of the formula that builds the lot,
+  // so it follows the same formula setting (#2085). Under `same-day-and-night` the lot is ASC + Moon − Sun by day and by
+  // night, so the Moon is the redundant operand of the Fortune and the Sun of the Spirit, whatever the sect. Under the
+  // Paulus default (`sect-reversed`) the redundant operand follows the sect, as before.
+  const redundantLuminaries = (formula: FortuneFormula | undefined) => {
+    if (formula === 'same-day-and-night') return { fortune: moon.id, spirit: sun.id };
+    return { fortune: sect === 'day' ? moon.id : sun.id, spirit: sect === 'day' ? sun.id : moon.id };
+  };
+  const { fortune: plusOfFortune, spirit: plusOfSpirit } = redundantLuminaries(options.fortuneFormula);
 
   // None of the Ascendant, Midheaven, Vertex or the two lots is a body with its own analytic
   // speed — sampling a second time a short time later gives each its own real motion by finite
