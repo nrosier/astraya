@@ -247,7 +247,9 @@ test('on a phone the Build PDF bar is pinned to the bottom of the screen (#916)'
   );
   expect(Math.abs(bottomGap)).toBeLessThanOrEqual(1);
   expect(await page.evaluate('document.documentElement.scrollWidth - window.innerWidth')).toBeLessThanOrEqual(1);
-  await page.waitForLoadState('networkidle');
+  // Wait for the bar the test measures to be settled, not for the network to go quiet: a signed-out page re-asks for the
+  // current user on a private (no-store) 401, so `networkidle` may never resolve (#2083).
+  await expect(bar).toBeVisible();
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(results.violations).toEqual([]);
 });

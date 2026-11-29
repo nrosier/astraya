@@ -69,6 +69,8 @@ export function registerProfileOverlayRoute(
       preHandler: requireUser(db),
       // Per account, not per IP: `request.user` only exists after the preHandler, hence `hook: 'preHandler'`.
       config: {
+        // `noStore` keeps the response's own `no-store` through the global cache hook (#2083).
+        noStore: true,
         rateLimit: {
           max: 5,
           timeWindow: '1 minute',

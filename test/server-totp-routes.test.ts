@@ -386,9 +386,15 @@ describe('Cache-Control contract (#1500 audit: the global no-cache must survive 
     createdDist = false;
   });
 
-  it.each(['/', '/index.html', '/some/unknown/spa/path', '/api/nope'])('GET %s is no-cache', async (url) => {
+  it.each(['/', '/index.html', '/some/unknown/spa/path'])('GET %s is no-cache', async (url) => {
     const response = await app.inject({ method: 'GET', url });
     expect(response.headers['cache-control']).toBe('no-cache');
+  });
+
+  // An API path is a private response, not the shell: it is not stored by the browser or a shared cache (#2083).
+  it('GET /api/nope is private, no-store', async () => {
+    const response = await app.inject({ method: 'GET', url: '/api/nope' });
+    expect(response.headers['cache-control']).toBe('private, no-store');
   });
 
   it('the two TOTP routes answer a success with no-store', async () => {
