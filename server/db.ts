@@ -442,6 +442,12 @@ const MIGRATIONS: readonly ((db: DatabaseSync) => void)[] = [
   (db) => {
     db.exec(`ALTER TABLE interpretation_results ADD COLUMN partner_person_id TEXT;`);
   },
+  // 23: the credential revision (#2081). A password reset advances it and ends every session in one transaction, and a
+  // login re-reads it after the password hash, so a session can't outlive a reset that completed during the hash.
+  // Existing rows start at 0; nothing else reads it.
+  (db) => {
+    db.exec(`ALTER TABLE users ADD COLUMN credential_version INTEGER NOT NULL DEFAULT 0;`);
+  },
 ];
 
 /** Migration steps whose table rebuild would otherwise break `REFERENCES` clauses pointing at the table being rebuilt. */

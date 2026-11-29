@@ -25,6 +25,7 @@ import {
   getUserByOidcIdentity,
   getUserByPasswordSetToken,
   getUserCredentialsByUsername,
+  getCredentialState,
   consumePasswordSetToken,
   createOidcUser,
   resolveUser,
@@ -98,6 +99,11 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
       }
 
       const credentials = getUserCredentialsByUsername(db, username);
+      // The revision as it was when the password was read (#2081). A reset that completes during the Argon2 await advances
+      // it; the re-check below then refuses the session.
+      const revisionBeforeHash = credentials
+        ? getCredentialState(db, credentials.user.id)?.credentialVersion
+        : undefined;
       // Verify against a fixed dummy hash even when the username doesn't exist, so
       // this response takes the same shape and roughly the same time either way —
       // the point is that a client can't tell "no such user" from "wrong password".
@@ -126,6 +132,17 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
 
       clearLoginThrottle(username);
       const user = promoteLocalUserIfAllowlisted(db, credentials.user, username);
+      // Re-read after the hash (#2081): if a reset completed during the await, the revision moved and no session is issued.
+      const revisionAfterHash = getCredentialState(db, user.id);
+      if (
+        revisionBeforeHash === undefined ||
+        revisionAfterHash === null ||
+        revisionAfterHash.credentialVersion !== revisionBeforeHash ||
+        revisionAfterHash.disabled
+      ) {
+        recordFailedLogin(username);
+        return reply.code(401).send({ code: 'invalid-credentials', error: 'Invalid username or password' });
+      }
       const session = createSession(db, user.id);
       reply.setCookie(SESSION_COOKIE, session.cookieValue, {
         httpOnly: true,
@@ -339,12 +356,23 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
       }
 
       const passwordHash = await hashPassword(password);
-      // Conditional write: the token may have been redeemed or expired while hashing (#1379).
-      if (!consumePasswordSetToken(db, found.user.id, token, passwordHash)) {
-        return reply.code(401).send({ code: 'link-invalid', error: 'This link is invalid or has expired' });
+      // One transaction (#2081): the token consume, the new hash, the revision bump and the session revoke commit together,
+      // so no session can be created between them. A failure rolls the whole reset back.
+      db.exec('BEGIN');
+      try {
+        // Conditional write: the token may have been redeemed or expired while hashing (#1379).
+        if (!consumePasswordSetToken(db, found.user.id, token, passwordHash)) {
+          db.exec('ROLLBACK');
+          return await reply.code(401).send({ code: 'link-invalid', error: 'This link is invalid or has expired' });
+        }
+        db.prepare('UPDATE users SET credential_version = credential_version + 1 WHERE id = ?').run(found.user.id);
+        // A password change ends every session signed in under the old credentials (#1360).
+        revokeAllSessionsForUser(db, found.user.id);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
       }
-      // A password change ends every session signed in under the old credentials (#1360).
-      revokeAllSessionsForUser(db, found.user.id);
       return reply.send({ ok: true });
     },
   );

@@ -91,6 +91,19 @@ export function getUserCredentialsByUsername(
   return row ? { user: toUser(row), passwordHash: row.password_hash } : null;
 }
 
+/**
+ * The credential revision and disabled flag now, for the login re-check after the password hash (#2081). `null` if the
+ * user has gone. A reset that finished during the hash has advanced the revision, so the caller rejects the login.
+ */
+export function getCredentialState(
+  db: Database,
+  userId: string,
+): { credentialVersion: number; disabled: boolean } | null {
+  const row = db.prepare('SELECT credential_version, disabled_at FROM users WHERE id = ?').get(userId) as
+    { credential_version: number; disabled_at: string | null } | undefined;
+  return row ? { credentialVersion: row.credential_version, disabled: row.disabled_at !== null } : null;
+}
+
 /** Looks up a user by their OIDC identity, provisioned on a prior sign-in via that same issuer. */
 export function getUserByOidcIdentity(db: Database, issuer: string, subject: string): User | null {
   const row = db
