@@ -7,6 +7,7 @@
  * make a real network request.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordPurgeAndErase } from '../server/ops/purge.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -2235,5 +2236,47 @@ describe('the other person of a composite reading (#1852)', () => {
       expect(response.statusCode).toBe(400);
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('a generation whose person is erased while the model answers (#2082)', () => {
+  it('still records the usage for the completed call and saves no result for the erased person', async () => {
+    const cookie = await signIn(app);
+    // The erasure lands inside the provider call, between the request and the save. The signed-in user owns the person.
+    const erasingModel = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!isVerificationCall(init)) {
+        const raw = new DatabaseSync(dbPath);
+        const owner = raw.prepare("SELECT id FROM users WHERE username = 'alice'").get() as { id: string };
+        recordPurgeAndErase(
+          raw,
+          owner.id,
+          'person',
+          PERSON_A,
+          new Date().toISOString(),
+          'marker-during',
+          Buffer.from(ENCRYPTION_KEY, 'base64'),
+        );
+        raw.close();
+      }
+      return modelAnswering('pass')(input, init);
+    });
+    globalThis.fetch = erasingModel;
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/interpretation/generate',
+      payload: VALID_BODY,
+      cookies: { [SESSION_COOKIE]: cookie },
+    });
+    expect(response.statusCode).toBe(200);
+
+    const raw = new DatabaseSync(dbPath);
+    const usage = raw.prepare('SELECT COUNT(*) AS n FROM interpretation_usage').get() as { n: number };
+    const saved = raw.prepare('SELECT COUNT(*) AS n FROM interpretation_results WHERE person_id = ?').get(PERSON_A) as {
+      n: number;
+    };
+    raw.close();
+    expect(usage.n).toBeGreaterThan(0);
+    expect(saved.n).toBe(0);
   });
 });

@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../db.ts';
 import { CURRENT_KEY_VERSION, decryptPayload, encryptPayload } from '../ops/crypto.ts';
+import { isEntityPurged } from '../ops/purge.ts';
 import { kindForMode, parseBasis, type ResultBasis, type ResultKind } from '../../src/interpretation/result-basis.ts';
 import type { Tier2Section } from '../../src/interpretation/tier2-contract.ts';
 
@@ -37,6 +38,16 @@ export interface InterpretationResultDetail extends InterpretationResultSummary 
 }
 
 /** Encrypts and stores one generation's sections. `key` is the caller's already-loaded `ASTRAYA_ENCRYPTION_KEY` — never called when that's unset (see `interpretation-routes.ts`). */
+/** Thrown when a save is refused because the person was erased before it could be stored (#2082). */
+export class ResultSkippedError extends Error {
+  readonly reason: 'person-erased';
+  constructor(reason: 'person-erased') {
+    super(`interpretation result not saved: ${reason}`);
+    this.name = 'ResultSkippedError';
+    this.reason = reason;
+  }
+}
+
 export function saveInterpretationResult(
   db: Database,
   params: {
@@ -62,24 +73,42 @@ export function saveInterpretationResult(
     params.description === undefined || params.description === null
       ? undefined
       : encryptPayload(Buffer.from(params.description, 'utf8'), key);
-  db.prepare(
-    'INSERT INTO interpretation_results (id, user_id, mode, locale, sections_json, key_version, iv, created_at, description_json, description_iv, kind, basis_json, person_id, partner_person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(
-    id,
-    params.userId,
-    params.mode,
-    params.locale,
-    ciphertext,
-    CURRENT_KEY_VERSION,
-    iv,
-    new Date().toISOString(),
-    description?.ciphertext ?? null,
-    description?.iv ?? null,
-    params.basis?.kind ?? kindForMode(params.mode) ?? null,
-    params.basis === undefined ? null : JSON.stringify(params.basis),
-    params.personId ?? null,
-    params.partnerPersonId ?? null,
-  );
+  // The erasure check and the insert are one transaction (#2082): a purge that lands between the provider's answer and this
+  // save cannot be overtaken by it. An erased primary person saves nothing; an erased partner is saved with no link.
+  const personGone = params.personId !== undefined && isEntityPurged(db, params.userId, 'person', params.personId);
+  if (personGone) throw new ResultSkippedError('person-erased');
+  const partnerGone =
+    params.partnerPersonId !== undefined && isEntityPurged(db, params.userId, 'person', params.partnerPersonId);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    // Re-check inside the transaction: the purge may have committed between the check above and BEGIN.
+    if (params.personId !== undefined && isEntityPurged(db, params.userId, 'person', params.personId)) {
+      db.exec('ROLLBACK');
+      throw new ResultSkippedError('person-erased');
+    }
+    db.prepare(
+      'INSERT INTO interpretation_results (id, user_id, mode, locale, sections_json, key_version, iv, created_at, description_json, description_iv, kind, basis_json, person_id, partner_person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(
+      id,
+      params.userId,
+      params.mode,
+      params.locale,
+      ciphertext,
+      CURRENT_KEY_VERSION,
+      iv,
+      new Date().toISOString(),
+      description?.ciphertext ?? null,
+      description?.iv ?? null,
+      params.basis?.kind ?? kindForMode(params.mode) ?? null,
+      params.basis === undefined ? null : JSON.stringify(params.basis),
+      params.personId ?? null,
+      partnerGone ? null : (params.partnerPersonId ?? null),
+    );
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
   return id;
 }
 
