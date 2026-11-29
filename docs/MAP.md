@@ -40,6 +40,9 @@ Subdirectories:
 - `agents/` — Generic Claude Code skill docs (`domain-modeling` skill's `CONTEXT.md`/ADR conventions) — not Astraya product documentation.
 - `archive/` — Deprecated/retired docs, append-only, never deleted outright: abandoned tooling write-ups (LAYA/Ollama benchmarking, astrologyapi.com comparison), the removed-env-vars log, and the dated UI/UX audit.
 - `audit/` — One-off repository audits, reviews, and structural evaluations, filename datestamped `YYYY-MM-DD-description.md`.
+- `audit/2026-11-29-ASTROLOGY_REVIEW.md` — Professional astrology audit of Astraya 0.59.0, including calculation fixtures, consultation usability, and feature priorities. Deps: `src/astrology`, `src/domain`, `src/ui`, `references/sources.json`.
+- `audit/2026-11-29-CODEX_REVIEW.md` — Eight-domain Astraya 0.59.0 repository audit with findings, priorities, and validation evidence. Deps: source, tests, CI, Docker, documentation.
+- `audit/2026-11-29-CODEX-UI-UX-REVIEW.md` — Astraya 0.59.0 UI/UX guide and design-system audit with route coverage, rendered findings, and prioritized refactors. Deps: `ui/UI-UX_GUIDELINES.md`, `src/ui`, `src/pwa`, tests.
 - `references/` — Curated public-domain source passages for seeding the corpus (structured JSON); see its own `MAP.md` for what is kept and why. Not documentation about Astraya.
 - `schema/` — Hand-authored JSON Schema files for Astraya's own stable data formats (`astraya-export.schema.json`, #561), paired with a top-level `.md` reference doc.
 
