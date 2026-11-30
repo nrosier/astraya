@@ -90,6 +90,8 @@ import { useCalculationBasisLine } from './calculation-basis.js';
 import { Disclosure } from './primitives/Disclosure.js';
 import { Badge } from './primitives/Badge.js';
 import { ConsultationTransitTable, type TransitTableLabels, type TransitTableRow } from './ConsultationTransitTable.js';
+import type { AspectMotion } from '../astrology/aspects.js';
+import { aspectMotionPresentationOf, type AspectMotionLabels } from './aspect-motion.js';
 import { angleGroups, nextExactJd } from './consultation-transit-rows.js';
 import { Button } from './primitives/Button.js';
 import { usePersonCalculationSettings } from './person-calculation-settings.js';
@@ -402,15 +404,24 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
     const next = load.kind === 'ready' ? nextExactJd(jds, load.todayJd) : undefined;
     return next === undefined ? undefined : dateLabel(next);
   };
-  const stateLabel = (applying: boolean): string => (applying ? chartT.applying : chartT.separating);
+  // The state label comes from the motion (#2087); a legacy row with only `applying` keeps its old label.
+  const motionLabels: AspectMotionLabels = {
+    applying: chartT.applying,
+    separating: chartT.separating,
+    exact: chartT.exact,
+    indeterminate: chartT.indeterminate,
+  };
+  const stateLabel = (stored: { readonly applying: boolean; readonly motion?: AspectMotion }): string =>
+    aspectMotionPresentationOf(stored, motionLabels).label;
   const majorRows: readonly TransitTableRow[] = shownContactRows.map((row) => {
     const key = contactKey({ transitingKey: row.bodyAKey, aspectKey: row.aspectKey, target: row.bodyBKey });
     return {
       key,
       aspect: t.transitAspect(body(row.bodyAKey), aspect(row.aspectKey), body(row.bodyBKey)),
       orb: formatOrb(row.orb),
-      state: stateLabel(row.applying),
+      state: stateLabel(row),
       applying: row.applying,
+      ...(row.motion === undefined ? {} : { motion: row.motion }),
       nextExact: nextExactLabel(exactDates.get(key)),
     };
   });
@@ -419,8 +430,9 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
       key: `${contact.transitingKey}-${contact.aspectKey}-${contact.angle}`,
       aspect: t.transitAspect(body(contact.transitingKey), aspect(contact.aspectKey), body(contact.angle)),
       orb: formatOrb(contact.orb),
-      state: stateLabel(contact.applying),
+      state: stateLabel(contact),
       applying: contact.applying,
+      ...(contact.motion === undefined ? {} : { motion: contact.motion }),
       nextExact: nextExactLabel(contact.exactJds),
     }));
   const angleTitle = (angle: AngleKey): string => (angle === 'asc' ? t.ascTransitsTitle : t.mcTransitsTitle);
