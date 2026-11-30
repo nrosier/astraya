@@ -115,6 +115,17 @@ test('capture the screens of the visual review', async ({ browser }) => {
   await page.locator('[data-ring-legend="1"]').waitFor({ timeout: 60_000 });
   await shoot(page, '26-charts-natal-transit');
 
+  // #2087: the selection inspector with an aspect selected (the aspect line isolates its two bodies, as
+  // e2e/chart-golden-path.spec.ts does). The Clear button is scoped to the inspector so the wheel's own controls are not
+  // matched. Cleared after the shot so the steps below start from the same state as before.
+  await page.locator('[data-aspect-body-a]').first().click({ force: true });
+  const aspectInspector = page.locator('.selection-inspector-facts');
+  await aspectInspector.waitFor({ state: 'visible', timeout: 60_000 });
+  await expect(aspectInspector).toContainText('Orb');
+  await shoot(page, '90-selection-inspector-aspect');
+  await page.locator('.selection-inspector').getByRole('button', { name: 'Clear', exact: true }).click();
+  await aspectInspector.waitFor({ state: 'hidden' });
+
   await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
   await page.getByText(/^Now: profected/).waitFor({ timeout: 60_000 });
   await page.locator('.overview-wheel svg').waitFor();
