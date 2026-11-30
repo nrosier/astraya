@@ -116,6 +116,35 @@ describe('renderAspectWebSvg (#42)', () => {
   });
 });
 
+describe('aspect chords show the four motion states (#2087)', () => {
+  const longitudeOf = (body: number): number => (body === 1 ? 10 : 100);
+
+  it('an exact aspect has class chart-aspect-exact and neither the applying nor the separating class', () => {
+    const exact: Aspect = { ...aspect('square', 1, 2, 0, true), motion: 'exact' };
+    const svg = renderAspectWebSvg([exact], longitudeOf, 0, 300, 300, 200);
+    expect(svg).toContain('chart-aspect-exact');
+    expect(svg).not.toContain('chart-aspect-applying');
+    expect(svg).not.toContain('chart-aspect-separating');
+  });
+
+  it('an indeterminate aspect has class chart-aspect-indeterminate, not the applying or separating class', () => {
+    const indeterminate: Aspect = { ...aspect('trine', 1, 2, 1, false), motion: 'indeterminate' };
+    const svg = renderAspectWebSvg([indeterminate], longitudeOf, 0, 300, 300, 200);
+    expect(svg).toContain('chart-aspect chart-aspect-trine chart-aspect-indeterminate');
+    expect(svg).not.toContain('chart-aspect-applying');
+    expect(svg).not.toContain('chart-aspect-separating');
+  });
+
+  it('a legacy aspect with only the boolean applying keeps its exact old class string (no motion key)', () => {
+    // Orbs above TIGHT_ORB_DEG so no tight suffix is added; the string is the one main emits.
+    const legacyApplying = aspect('square', 1, 2, 2, true);
+    const legacySeparating = aspect('trine', 1, 2, 3, false);
+    const svg = renderAspectWebSvg([legacyApplying, legacySeparating], longitudeOf, 0, 300, 300, 200);
+    expect(svg).toContain('class="chart-aspect chart-aspect-square chart-aspect-applying"');
+    expect(svg).toContain('class="chart-aspect chart-aspect-trine chart-aspect-separating"');
+  });
+});
+
 describe('aspect chords carry data-tone from aspectTone (#1532)', () => {
   it('marks a chord with the tone of its aspect key', () => {
     const longitudes = new Map<number, number>([
