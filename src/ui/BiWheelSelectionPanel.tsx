@@ -12,7 +12,9 @@
  */
 import { formatOrb } from './format.js';
 import { useState } from 'react';
+import { type AspectMotion, aspectMotionOf } from '../astrology/aspects.js';
 import type { Locale } from '../interpretation/schema.js';
+import { aspectMotionPresentation } from './aspect-motion.js';
 import { aspectDisplayName, bodyDisplayName, signDisplayName } from './astro-names.messages.js';
 import type { BiWheelAspect, BiWheelFacts, BodyOnRing } from './bi-wheel-selection.js';
 import { biWheelSelectionPanelMessages } from './BiWheelSelectionPanel.messages.js';
@@ -47,7 +49,7 @@ export function BiWheelSelectionPanel({ facts, ringLabels, locale, onClear, chil
   const aspectItem = ({ row, other }: BiWheelAspect) => (
     <li key={`${row.bodyAKey}-${row.aspectKey}-${row.bodyBKey}-${String(other.ring)}`}>
       {aspectDisplayName(row.aspectKey, locale)} {bodyOnRing(other.bodyKey, other.ring)} (
-      {`${t.orbLabel} ${formatOrb(row.orb)}, ${row.applying ? t.applying : t.separating}`})
+      {orbText(row.orb, aspectMotionOf(row))})
     </li>
   );
 
@@ -61,8 +63,8 @@ export function BiWheelSelectionPanel({ facts, ringLabels, locale, onClear, chil
             bodyOnRing(facts.a.bodyKey, facts.a.ring),
             bodyOnRing(facts.b.bodyKey, facts.b.ring),
           );
-  const orbText = (orb: number, applying: boolean): string =>
-    `${t.orbLabel} ${formatOrb(orb)}, ${applying ? t.applying : t.separating}`;
+  const orbText = (orb: number, motion: AspectMotion): string =>
+    `${t.orbLabel} ${formatOrb(orb)}, ${aspectMotionPresentation(motion, t).label}`;
 
   const factLines = (
     <>
@@ -97,7 +99,7 @@ export function BiWheelSelectionPanel({ facts, ringLabels, locale, onClear, chil
           </ul>
         ))}
 
-      {facts.kind === 'aspect' && <p>{orbText(facts.row.orb, facts.row.applying)}</p>}
+      {facts.kind === 'aspect' && <p>{orbText(facts.row.orb, aspectMotionOf(facts.row))}</p>}
     </>
   );
 
