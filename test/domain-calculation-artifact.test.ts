@@ -566,3 +566,17 @@ describe('the orb tiers a natal artifact was computed with (#590)', () => {
     expect(result.differences.map((d) => d.field)).toEqual(['orbs']);
   });
 });
+
+describe('aspect motion does not leak into the fingerprint for a chart with no exact or indeterminate aspect (#2087)', () => {
+  // Captured on origin/main (f4c4f048) and reproduced with the aspect rows change in place: this chart
+  // has no aspect carrying a `motion` key, so the result hash must stay exactly what main produced.
+  const MAIN_RESULT_HASH = '89f044573ffe40b80d93b8e2b9735cd51cd57f28d6bd68171a6a415f894b68fd';
+
+  it('the result hash for the fixture chart is unchanged from main, and no aspect carries a motion key', async () => {
+    const snapshot = buildCalculationSnapshot(DEFAULT_EXTENDED_SETTINGS, DEFAULT_RULERSHIP_CHOICE);
+    const data = await computeChartData(PERSON, engine, toChartCalculationOptions(DEFAULT_EXTENDED_SETTINGS));
+    expect(data.aspects.some((aspect) => 'motion' in aspect)).toBe(false);
+    const artifact = await buildCalculationArtifact(snapshot, PERSON, data, INPUTS);
+    expect(artifact.fingerprint.resultHash).toBe(MAIN_RESULT_HASH);
+  }, 60_000);
+});

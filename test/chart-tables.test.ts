@@ -14,6 +14,7 @@ import {
   chartWheelRing,
   conditionRows,
   crossAspectRows,
+  crossContactRows,
   declinationContactRows,
   degreeParts,
   derivedPointRows,
@@ -1423,5 +1424,59 @@ describe('the station window and motion score on the tables (#724)', () => {
   it('the Almuten and dignity points are unchanged by the window or the score', () => {
     const points = (data: ChartData) => conditionRows(data).map((row) => [row.bodyKey, row.points, row.peregrine]);
     expect(points(windowOn)).toEqual(points(windowOff));
+  });
+});
+
+describe('aspect rows carry the four-state motion (#2087)', () => {
+  const base = {
+    aspect: { key: 'conjunction', name: 'Conjunction', angle: 0, family: 'major', tone: 'soft' },
+    separation: 0,
+    orb: 0,
+    allowedOrb: 8,
+  } as const;
+  const chart = (aspects: readonly Aspect[]): ChartData => ({
+    positions: [],
+    houses: HOUSES,
+    aspects,
+    dignities: new Map(),
+    sect: 'day',
+    partOfFortune: 0,
+    partOfSpirit: 0,
+  });
+
+  it('a row built from an exact aspect carries motion exact, and applying is still false', () => {
+    const row = aspectRows(chart([{ ...base, bodyA: SUN, bodyB: MARS, applying: false, motion: 'exact' }]))[0];
+    expect(row).toMatchObject({ motion: 'exact', applying: false });
+  });
+
+  it('a row built from an indeterminate aspect carries motion indeterminate, and applying is still false', () => {
+    const row = aspectRows(chart([{ ...base, bodyA: SUN, bodyB: MARS, applying: false, motion: 'indeterminate' }]))[0];
+    expect(row).toMatchObject({ motion: 'indeterminate', applying: false });
+  });
+
+  it('a row built from an ordinary applying or separating aspect has no motion key at all', () => {
+    const [applying, separating] = aspectRows(
+      chart([
+        { ...base, bodyA: SUN, bodyB: MARS, applying: true },
+        { ...base, bodyA: SUN, bodyB: MOON, applying: false },
+      ]),
+    );
+    expect(applying).not.toHaveProperty('motion');
+    expect(separating).not.toHaveProperty('motion');
+  });
+
+  it('the cross-chart contact rows carry motion the same way', () => {
+    const [row] = crossContactRows([{ ...base, bodyA: SUN, bodyB: MARS, applying: false, motion: 'exact' }]);
+    expect(row).toMatchObject({ motion: 'exact', applying: false });
+    const [plain] = crossContactRows([{ ...base, bodyA: SUN, bodyB: MARS, applying: true }]);
+    expect(plain).not.toHaveProperty('motion');
+  });
+
+  it('the matrix row carries motion the same way as the table row for an exact aspect', () => {
+    const data = chart([{ ...base, bodyA: SUN, bodyB: MARS, applying: false, motion: 'exact' }]);
+    const tableRow = aspectRows(data)[0];
+    const matrixRow = chartSheetInput(data).matrix.aspects[0];
+    expect(tableRow).toMatchObject({ motion: 'exact', applying: false });
+    expect(matrixRow).toMatchObject({ motion: 'exact', applying: false });
   });
 });

@@ -51,7 +51,13 @@ import { formatCoordinate } from '../ui/format.js';
 import { degreeParts, type DegreeParts } from './degree-parts.js';
 import { housesAreDefined, type AngleAspect, type ChartData } from './chart-compute.js';
 import { derivedPointLongitude } from './derived-point-position.js';
-import { aspectHarmonicFamily, DEFAULT_ORB_CONFIG, type Aspect, type OrbConfig } from '../astrology/aspects.js';
+import {
+  aspectHarmonicFamily,
+  DEFAULT_ORB_CONFIG,
+  type Aspect,
+  type AspectMotion,
+  type OrbConfig,
+} from '../astrology/aspects.js';
 import type { Locale } from '../interpretation/schema.js';
 import type { BodyId, BodyPosition, Degrees } from '../ephemeris/types.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -364,6 +370,8 @@ export interface AspectRow {
   readonly separation: Degrees;
   readonly orb: Degrees;
   readonly applying: boolean;
+  /** Present only for `exact` and `indeterminate` aspects (#2087); absent for applying and separating. */
+  readonly motion?: AspectMotion;
 }
 
 function basicAspectRow(aspect: Aspect): AspectRow {
@@ -380,6 +388,7 @@ function basicAspectRow(aspect: Aspect): AspectRow {
     separation: aspect.separation,
     orb: aspect.orb,
     applying: aspect.applying,
+    ...(aspect.motion === undefined ? {} : { motion: aspect.motion }),
   };
 }
 
@@ -395,6 +404,7 @@ function aspectRow(data: ChartData, aspect: Aspect): AspectRow {
     separation: aspect.separation,
     orb: aspect.orb,
     applying: aspect.applying,
+    ...(aspect.motion === undefined ? {} : { motion: aspect.motion }),
   };
 }
 
@@ -445,6 +455,7 @@ export function crossContactRows(contacts: readonly (Aspect | AngleAspect)[]): r
       separation: contact.separation,
       orb: contact.orb,
       applying: contact.applying,
+      ...(contact.motion === undefined ? {} : { motion: contact.motion }),
     };
   });
 }
@@ -1348,6 +1359,7 @@ export function chartSheetInput(
           orb: aspect.orb,
           signedOrb: aspect.separation - aspect.aspect.angle,
           applying: aspect.applying,
+          ...(aspect.motion === undefined ? {} : { motion: aspect.motion }),
         })),
         ...visibleAngleAspects(data.angleAspects, options).map((aspect) => ({
           aKey: aspect.angle,
@@ -1356,6 +1368,7 @@ export function chartSheetInput(
           orb: aspect.orb,
           signedOrb: aspect.separation - aspect.aspect.angle,
           applying: aspect.applying,
+          ...(aspect.motion === undefined ? {} : { motion: aspect.motion }),
           orbRule: aspect.orbRule,
         })),
       ],
