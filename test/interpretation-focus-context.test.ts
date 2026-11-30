@@ -5,6 +5,7 @@
  * from the module under test.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { Aspect } from '../src/astrology/aspects.js';
 import { BODIES, bodyById } from '../src/astrology/bodies.js';
 import { computeChartData, type ChartData } from '../src/domain/chart-compute.js';
 import { computeTransit, type TransitData } from '../src/domain/transit.js';
@@ -12,6 +13,7 @@ import {
   ANGLE_ORB_DEG,
   buildFocusObjectContext,
   validateFocusContext,
+  type FocusAspect,
   type FocusContext,
 } from '../src/interpretation/focus-context.js';
 import { getEngine } from './engine-harness.js';
@@ -382,6 +384,44 @@ describe('buildFocusObjectContext, transiting planet (#424)', () => {
     expect(saturn().aspects.map((a) => `${a.target_key}:${a.aspect}`)).not.toEqual(
       natalSaturn.aspects.map((a) => `${a.target_key}:${a.aspect}`),
     );
+  });
+});
+
+describe('the payload state of an aspect (#2087)', () => {
+  /** The natal chart with its first aspect replaced by `change`, the context of its focus planet, and that aspect's entry. */
+  function withFirstAspect(change: (aspect: Aspect) => Aspect): { context: FocusContext; entry: FocusAspect } {
+    const first = natal.aspects[0];
+    if (first === undefined) throw new Error('fixture bug: no natal aspects');
+    const changed = change(first);
+    const chart: ChartData = { ...natal, aspects: [changed, ...natal.aspects.slice(1)] };
+    const context = contextFor(keyOf(changed.bodyA), chart);
+    const entry = context.aspects.find(
+      (candidate) => candidate.target_key === keyOf(changed.bodyB) && candidate.aspect === changed.aspect.key,
+    );
+    if (entry === undefined) throw new Error('fixture bug: changed aspect is not in the context');
+    return { context, entry };
+  }
+
+  it('sends an exact aspect as applying, and the output still validates', () => {
+    const { context, entry } = withFirstAspect((aspect) => ({ ...aspect, orb: 0, applying: false, motion: 'exact' }));
+    expect(entry.state).toBe('applying');
+    expect(validateFocusContext(context)).toEqual({ context });
+  });
+
+  it('sends an indeterminate aspect as separating, and the output still validates', () => {
+    const { context, entry } = withFirstAspect((aspect) => ({ ...aspect, applying: false, motion: 'indeterminate' }));
+    expect(entry.state).toBe('separating');
+    expect(validateFocusContext(context)).toEqual({ context });
+  });
+
+  it('maps a legacy aspect with only the boolean applying (no motion key) exactly as before, for true and false', () => {
+    const first = natal.aspects[0];
+    if (first === undefined || first.motion !== undefined) throw new Error('fixture bug: first aspect must be legacy');
+    for (const applying of [true, false]) {
+      const { context, entry } = withFirstAspect(() => ({ ...first, applying }));
+      expect(entry.state).toBe(applying ? 'applying' : 'separating');
+      expect(validateFocusContext(context)).toEqual({ context });
+    }
   });
 });
 

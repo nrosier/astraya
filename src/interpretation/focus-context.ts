@@ -31,7 +31,7 @@
  * @conventions Rulers follow the reader's rulership choice (modern/traditional/both). A planet rules a house when it rules the sign on that house's cusp (intercepted signs give nothing extra). "On an angle" means within ANGLE_ORB_DEG of ASC/MC/DSC/IC by ecliptic longitude. Aspects are the chart's own, computed with its own orb settings, tightest first. A chart with no usable houses (no birth time) leaves house/ruler/angle fields null/[]/false rather than guessing. Only the selected object's own data is included — no name, date, time or place.
  * @exports ANGLE_ORB_DEG, FocusTransit, buildFocusObjectContext (plus re-exports from focus-context-schema.ts)
  */
-import type { Aspect } from '../astrology/aspects.js';
+import { aspectMotionOf, type Aspect } from '../astrology/aspects.js';
 import { bodyById, bodyByKey } from '../astrology/bodies.js';
 import { DEFAULT_RULERSHIP_CHOICE, rulersOf, type RulershipChoice } from '../astrology/rulership.js';
 import { houseOf } from '../astrology/emphasis.js';
@@ -43,6 +43,7 @@ import {
   roundOrb,
   type FocusAngle,
   type FocusAspect,
+  type FocusAspectState,
   type FocusContext,
 } from './focus-context-schema.js';
 
@@ -117,6 +118,15 @@ function angleOf(longitude: Degrees, chart: ChartData): FocusAngle | null {
   return closest?.angle ?? null;
 }
 
+/**
+ * The two-value payload state of an aspect (#2087). `exact` sends as `applying` and
+ * `indeterminate` as `separating`; `applying` and `separating` map as they always did.
+ */
+function aspectPayloadState(aspect: Aspect): FocusAspectState {
+  const motion = aspectMotionOf(aspect);
+  return motion === 'applying' || motion === 'exact' ? 'applying' : 'separating';
+}
+
 function houseIn(longitude: Degrees, chart: ChartData): number | null {
   return housesAreDefined(chart.houses) ? houseOf(longitude, chart.houses.cusps) : null;
 }
@@ -172,7 +182,8 @@ export function buildFocusObjectContext(
       target_rules_houses: housesRuledBy(targetKey, natal, rulership),
       aspect: aspect.aspect.key,
       orb: roundOrb(aspect.orb),
-      state: aspect.applying ? 'applying' : 'separating',
+      // #2087 owner answer: the payload keeps two states. Exact is sent as applying; indeterminate as separating.
+      state: aspectPayloadState(aspect),
       is_target_chart_ruler: chartRulers.includes(targetKey),
       is_target_luminary: targetKey === 'sun' || targetKey === 'moon',
     });
