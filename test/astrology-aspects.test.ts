@@ -5,12 +5,14 @@ import {
   angularSeparation,
   aspectByKey,
   aspectHarmonicFamily,
+  aspectMotionOf,
   findAspects,
   findCrossAspects,
   fixedSubjects,
   harmonicFamilyOf,
   matchAspect,
   matchPointAspect,
+  motionFrom,
   orbFor,
   orbForPoint,
   pointOrbConventionOf,
@@ -279,7 +281,64 @@ describe('matchAspect (#24)', () => {
       if (match.orb > 1e-6) {
         expect(match.applying, `${lonA}/${speedA} vs ${lonB}/${speedB}`).toBe(laterOrb < match.orb);
       }
+      // #2087: applying is true exactly when the four-state motion is applying.
+      expect(match.applying).toBe(aspectMotionOf(match) === 'applying');
+      if (match.motion !== undefined) {
+        expect(match.applying).toBe(match.motion === 'applying');
+      }
     }
+  });
+});
+
+describe('motion states (#2087)', () => {
+  it('motionFrom is exact at distance 0, including when the rate is also 0', () => {
+    expect(motionFrom(0, 0)).toBe('exact');
+    expect(motionFrom(0, 5)).toBe('exact');
+    expect(motionFrom(0, -3)).toBe('exact');
+  });
+
+  it('motionFrom is indeterminate for a non-zero distance with rate 0', () => {
+    expect(motionFrom(2, 0)).toBe('indeterminate');
+    expect(motionFrom(-2, 0)).toBe('indeterminate');
+  });
+
+  it('motionFrom keeps the old applying and separating signs', () => {
+    expect(motionFrom(1, 1)).toBe('separating');
+    expect(motionFrom(-1, -1)).toBe('separating');
+    expect(motionFrom(1, -1)).toBe('applying');
+    expect(motionFrom(-1, 1)).toBe('applying');
+  });
+
+  it('marks a sextile at exactly 60 degrees as exact and not applying', () => {
+    const match = matchAspect(position(0, 1), 'planet', position(60, 1), 'planet');
+    expect(match?.aspect.key).toBe('sextile');
+    expect(match?.motion).toBe('exact');
+    expect(match?.applying).toBe(false);
+  });
+
+  it('marks equal speeds away from exact as indeterminate and not applying', () => {
+    const match = matchAspect(position(0, 1), 'planet', position(87, 1), 'planet');
+    expect(match?.aspect.key).toBe('square');
+    expect(match?.motion).toBe('indeterminate');
+    expect(match?.applying).toBe(false);
+  });
+
+  it('aspectMotionOf returns the stored motion, else derives it from applying', () => {
+    expect(aspectMotionOf({ applying: true })).toBe('applying');
+    expect(aspectMotionOf({ applying: false })).toBe('separating');
+    expect(aspectMotionOf({ applying: false, motion: 'exact' })).toBe('exact');
+    expect(aspectMotionOf({ applying: false, motion: 'indeterminate' })).toBe('indeterminate');
+  });
+
+  it('writes no motion key for an ordinary applying aspect, and motion exact for an exact one', () => {
+    // Square at 87 degrees closing toward 90: applying, so no motion key is written.
+    const applying = matchAspect(position(0, 1), 'luminary', position(87, 1.5), 'planet');
+    expect(applying?.aspect.key).toBe('square');
+    expect(applying?.applying).toBe(true);
+    expect(applying).not.toHaveProperty('motion');
+
+    const exact = matchAspect(position(0, 1), 'luminary', position(90, 1), 'planet');
+    expect(exact?.motion).toBe('exact');
   });
 });
 
