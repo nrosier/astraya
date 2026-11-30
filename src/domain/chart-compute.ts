@@ -378,7 +378,7 @@ export function housesAreDefined(houses: HousePositions): boolean {
   );
 }
 
-/** A calculated point that aspects bodies: an angle, the Vertex or a lot, with the speed `isApplying` needs. */
+/** A calculated point that aspects bodies: an angle, the Vertex or a lot, with the longitude speed that `motionFrom` needs to tell applying, exact, separating and indeterminate apart. */
 interface AspectPoint {
   readonly id: AspectAngle;
   readonly longitude: Degrees;
