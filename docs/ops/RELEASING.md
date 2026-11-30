@@ -72,8 +72,10 @@ on.
    lists any commit whose subject did not parse, so nothing user-facing is dropped;
    CI rejects those on pull requests, so this should be empty.
 8. Tag and push: `git tag -a v0.1.0 -m 'M0: foundation' && git push origin v0.1.0`.
-   The tag triggers `.github/workflows/release.yml`, which builds, attaches the
-   changelog, and publishes the GitHub release.
+   The tag triggers `.github/workflows/release.yml`. It runs `verify`, then `image`
+   (which calls `docker.yml`), then `github-release`, which publishes the GitHub
+   release with the changelog only after `verify` and `image` both succeed. The order
+   is described under [Docker image tags](#docker-image-tags).
 9. Close the milestone.
 10. Confirm the deployed app's About page shows the new version and commit, and that
     `docker pull ghcr.io/nrosier/astraya:latest` gets that same version.
@@ -87,20 +89,47 @@ on.
 The image is `ghcr.io/nrosier/astraya` on the GitHub Container Registry, built for `linux/amd64` and
 `linux/arm64` from a single `Dockerfile`.
 
-| Trigger        | Tags pushed                   | Notes                                  |
-| -------------- | ----------------------------- | -------------------------------------- |
-| `v1.2.3` tag   | `1.2.3`, `1.2`, `1`, `latest` | Pin as tightly or loosely as you like  |
-| `v1.2.3-rc.1`  | `1.2.3-rc.1` only             | A prerelease never moves a rolling tag |
-| push to `main` | _none_ — the job doesn't run  | Only tagged releases build and push    |
-| pull request   | _none_ — built but not pushed | A fork PR cannot push to the registry  |
+| Trigger        | Tags pushed                                       | Notes                                  |
+| -------------- | ------------------------------------------------- | -------------------------------------- |
+| `v1.2.3` tag   | `1.2.3`, `1.2`, `1`, `latest`                     | Pin as tightly or loosely as you like  |
+| `v1.2.3-rc.1`  | `1.2.3-rc.1` only                                 | A prerelease never moves a rolling tag |
+| push to `main` | _none_ — the job doesn't run                      | Only tagged releases build and push    |
+| pull request   | _none_ — amd64 built and smoke-tested, not pushed | A fork PR cannot push to the registry  |
 
 `latest` is set by an explicit condition in the workflow rather than by
 `docker/metadata-action`'s automatic behaviour, which would also move it for a
 prerelease tag.
 
-After pushing, the workflow starts the amd64 image it just published and waits for
-`/healthz`, then checks the served page carries its CSP header. A pushed image that
-cannot serve a request is worse than a failed build, because it looks like success.
+On a pull request, `docker.yml` (job `pr-image`) builds the amd64 image, loads it, and
+runs the health, CSP and revision-label checks. Nothing is pushed or signed.
+
+On a `v*` tag, `release.yml` runs the jobs in this order:
+
+1. `verify`: the full check, the tag/version match, the build and the release notes.
+   Nothing is published yet.
+2. `image` (needs `verify`, so a tag that fails `verify` publishes no image). It calls
+   `docker.yml` and runs three jobs:
+   - `build` pushes the amd64 and arm64 candidate by digest only, with no tag.
+   - `smoke` runs the child image for each architecture, selected from the index by
+     digest, on a runner of its own architecture: `/healthz`, the CSP header and the
+     revision label.
+   - `publish` runs only after both smokes pass. It signs the index digest with Cosign,
+     points `latest` and the version tags at that digest, and reads every tag back to
+     check it resolves to it.
+3. `github-release` (needs `verify` and `image`): creates the GitHub release only after
+   the image job succeeded.
+
+A failed smoke leaves no consumer tag and no GitHub release. A failure in `publish`
+before its tag step does the same. A failure in its final tag check comes after the
+tags have been written, so `latest` and the version tags may already point at the
+new digest. An untagged candidate digest may remain in GHCR in every failure case.
+
+Recovery: a failed smoke or a failed publish is fixed by releasing a new patch tag.
+Published tags are never moved. Fix the problem on `main`, bump the patch version, and
+tag again (for example `v1.2.4` after a failed `v1.2.3`).
+
+A pushed image that cannot serve a request is worse than a failed build, because it
+looks like success. That is why the smoke test runs before any tag is written.
 
 Every pushed image is signed with keyless Cosign by digest; consumers verify it as
 described in [IMAGE-VERIFICATION.md](IMAGE-VERIFICATION.md).
