@@ -27,7 +27,7 @@
  * @exports HORARY_PLANET_IDS, Significator, significatorOf, PerfectionKind, PerfectionResult, HoraryMotionForecast, judgePerfection, HoraryJudgmentOptions, HoraryMoonInput, HoraryJudgment, receptionAidsPerfection, judgeHorary, HORARY_PRACTITIONER_KEYS, HoraryPractitionerKey, HoraryPractitionerInput, HORARY_PRACTITIONER_REASON_MAX_CHARACTERS, HORARY_PRACTITIONER_REASONS, practitionerInputFor
  */
 import { bodyById, bodyByKey } from '../astrology/bodies.js';
-import type { Aspect } from '../astrology/aspects.js';
+import { aspectMotionOf, type Aspect } from '../astrology/aspects.js';
 import { rulerOf, type RulershipScheme } from '../astrology/dignities.js';
 import { horaryConsiderations, isRadical, type HoraryConsideration, type HoraryInput } from '../astrology/horary.js';
 import { mutualReceptionBetween, type MutualReceptionResult } from '../astrology/reception.js';
@@ -126,6 +126,21 @@ export interface PerfectionResult {
   readonly alsoApplies?: readonly PerfectionKind[];
 }
 
+/**
+ * Whether an aspect perfects in horary: applying, or exact (orb 0). Exact counts as applying by the owner's decision
+ * (#2087); an indeterminate aspect (equal speeds, not exact) neither perfects nor carries light and is ignored.
+ */
+function perfects(aspect: Aspect | undefined): aspect is Aspect {
+  if (aspect === undefined) return false;
+  const motion = aspectMotionOf(aspect);
+  return motion === 'applying' || motion === 'exact';
+}
+
+/** Strictly separating: exact and indeterminate aspects are not separating, so they never carry light away. */
+function separates(aspect: Aspect | undefined): aspect is Aspect {
+  return aspect !== undefined && aspectMotionOf(aspect) === 'separating';
+}
+
 /** The first third body applying from both significators at once, if any (collection of light). */
 function collectorOf(
   aspects: readonly Aspect[],
@@ -134,9 +149,7 @@ function collectorOf(
   quesited: BodyId,
 ): BodyId | undefined {
   return others.find(
-    (third) =>
-      aspectBetween(aspects, third, querent)?.applying === true &&
-      aspectBetween(aspects, third, quesited)?.applying === true,
+    (third) => perfects(aspectBetween(aspects, third, querent)) && perfects(aspectBetween(aspects, third, quesited)),
   );
 }
 
@@ -190,7 +203,7 @@ export function judgePerfection(
   const direct = aspectBetween(aspects, querent, quesited);
   const others = HORARY_PLANET_IDS.filter((id) => id !== querent && id !== quesited);
 
-  if (direct?.applying === true) {
+  if (perfects(direct)) {
     const directTiming = timeToPerfect(direct, positions);
     // Every impediment that holds for the direct aspect is collected in the fixed order below; the first is the
     // reported kind and the rest are `alsoApplies` (#1960, practitioner note). The order is the code's own choice.
@@ -205,7 +218,7 @@ export function judgePerfection(
           interferenceTiming !== undefined && directTiming !== undefined
             ? interferenceTiming < directTiming
             : toThird?.orb !== undefined && toThird.orb < direct.orb;
-        if (toThird?.applying === true && perfectsFirst) {
+        if (perfects(toThird) && perfectsFirst) {
           // Lilly, p. 71: prohibition is a planet that interposes between the significators. A planet
           // that reaches only one significator, without interposing, frustrates it (p. 72, handled below).
           // Without positions the interposition cannot be read, so it is reported as prohibition as before.
@@ -226,7 +239,7 @@ export function judgePerfection(
     frustration: for (const third of others) {
       for (const target of [querent, quesited]) {
         const toTarget = aspectBetween(aspects, third, target);
-        if (toTarget?.applying !== true) continue;
+        if (!perfects(toTarget)) continue;
         const reachTiming = timeToPerfect(toTarget, positions);
         const reachesFirst =
           reachTiming !== undefined && directTiming !== undefined
@@ -284,8 +297,8 @@ export function judgePerfection(
   for (const third of others) {
     const toQuerent = aspectBetween(aspects, third, querent);
     const toQuesited = aspectBetween(aspects, third, quesited);
-    const carriesFromQuerent = toQuerent !== undefined && !toQuerent.applying && toQuesited?.applying === true;
-    const carriesFromQuesited = toQuesited !== undefined && !toQuesited.applying && toQuerent?.applying === true;
+    const carriesFromQuerent = separates(toQuerent) && perfects(toQuesited);
+    const carriesFromQuesited = separates(toQuesited) && perfects(toQuerent);
     if (carriesFromQuerent || carriesFromQuesited) {
       return withAlsoApplies(
         { kind: 'translation', thirdBody: third, thirdBodyKey: bodyById(third)?.key ?? String(third) },

@@ -86,6 +86,10 @@ const STANDALONE_STYLE = [
   ".chart-aspect[data-tone='minor'] { stroke: #0a4d28; stroke-width: 1.5; stroke-dasharray: 1 2; opacity: 0.6; }",
   '.chart-aspect.chart-aspect-applying { opacity: 0.95; }',
   '.chart-aspect.chart-aspect-tight { stroke-width: 3; }',
+  // Exact and indeterminate (#2087) carry a non-colour cue: exact a heavier stroke, indeterminate a
+  // dash-dot pattern. These come after the tone and tight rules, so they win on width and dash.
+  '.chart-aspect.chart-aspect-exact { stroke-width: 4; opacity: 0.95; }',
+  '.chart-aspect.chart-aspect-indeterminate { stroke-width: 1.5; stroke-dasharray: 8 2 2 2; opacity: 0.7; }',
   // A chord crossing two different rings (#448) is dashed, so colour is never the only way to
   // tell it apart from a ring's own aspects — same rule app.css's `.chart-cross-aspect` applies
   // live; this is the literal copy a standalone export needs since there is no app.css there.

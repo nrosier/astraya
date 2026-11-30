@@ -46,6 +46,16 @@ function aspect(bodyA: number, bodyB: number, applying: boolean, orb = 1): Aspec
   };
 }
 
+/** An exact aspect (orb 0) as the engine writes it: `motion: 'exact'` and `applying` false (applying means motion is 'applying'). */
+function exactAspect(bodyA: number, bodyB: number): Aspect {
+  return { ...aspect(bodyA, bodyB, false, 0), separation: 120, motion: 'exact' };
+}
+
+/** An indeterminate aspect (equal speeds, not exact): neither applying nor separating. */
+function indeterminateAspect(bodyA: number, bodyB: number, orb = 1): Aspect {
+  return { ...aspect(bodyA, bodyB, false, orb), motion: 'indeterminate' };
+}
+
 describe('significatorOf (#552)', () => {
   it('is the ruler of the house cusp sign', () => {
     const cusps = [0, 10, 40, 70, 100, 130, 160, 190, 220, 250, 280, 310, 340];
@@ -187,6 +197,92 @@ describe('judgePerfection (#552)', () => {
     });
     expect(result.kind).toBe('refranation');
     expect(result.impedimentBody).toBe(MOON);
+  });
+});
+
+describe('judgePerfection reads the aspect motion state (#2087)', () => {
+  // Venus moves at 1.5 deg/day against the others' 1, so a relative speed exists and timeToPerfect is defined.
+  const at = (body: number, longitude: number): BodyPosition => ({
+    body,
+    longitude,
+    latitude: 0,
+    longitudeSpeed: body === VENUS ? 1.5 : 1,
+    latitudeSpeed: 0,
+    distance: 1,
+    distanceSpeed: 0,
+    retrograde: false,
+  });
+
+  it('treats an exact direct aspect as a direct perfection (owner decision: exact applies)', () => {
+    const aspects = [exactAspect(SUN, MOON)];
+    expect(judgePerfection(aspects, SUN, MOON)).toEqual({ kind: 'directAspect', aspect: aspects[0] });
+  });
+
+  it('does not perfect by an indeterminate direct aspect', () => {
+    const aspects = [indeterminateAspect(SUN, MOON)];
+    expect(judgePerfection(aspects, SUN, MOON)).toEqual({ kind: 'none' });
+  });
+
+  it('does not translate when the third body is exact to one significator and applying to the other', () => {
+    const aspects = [exactAspect(MARS, SUN), aspect(MARS, MOON, true)];
+    const result = judgePerfection(aspects, SUN, MOON);
+    expect(result.kind).not.toBe('translation');
+    // Exact applies to both, so the same pair is a collection instead.
+    expect(result.kind).toBe('collection');
+    expect(result.thirdBody).toBe(MARS);
+  });
+
+  it('still translates when the third body is strictly separating from one significator and applying to the other', () => {
+    const aspects = [aspect(MARS, SUN, false), aspect(MARS, MOON, true)];
+    const result = judgePerfection(aspects, SUN, MOON);
+    expect(result.kind).toBe('translation');
+    expect(result.thirdBody).toBe(MARS);
+  });
+
+  it('ignores an indeterminate third body in translation', () => {
+    const fromQuerent = [indeterminateAspect(MARS, SUN), aspect(MARS, MOON, true)];
+    expect(judgePerfection(fromQuerent, SUN, MOON)).toEqual({ kind: 'none' });
+    const toQuesited = [aspect(MARS, SUN, false), indeterminateAspect(MARS, MOON)];
+    expect(judgePerfection(toQuesited, SUN, MOON)).toEqual({ kind: 'none' });
+  });
+
+  it('ignores an indeterminate third body in collection', () => {
+    const aspects = [indeterminateAspect(SATURN, SUN), aspect(SATURN, MOON, true)];
+    expect(judgePerfection(aspects, SUN, MOON)).toEqual({ kind: 'none' });
+    const both = [indeterminateAspect(SATURN, SUN), indeterminateAspect(SATURN, MOON)];
+    expect(judgePerfection(both, SUN, MOON)).toEqual({ kind: 'none' });
+  });
+
+  it('ignores an indeterminate third body in prohibition and frustration', () => {
+    const aspects = [aspect(SUN, MOON, true, 5), indeterminateAspect(VENUS, MOON, 0.5)];
+    expect(judgePerfection(aspects, SUN, MOON).kind).toBe('directAspect');
+  });
+
+  // Doctrinal note (#2087, for astrologer review): an exact third body gets timeToPerfect 0, and the strict
+  // `<` against the direct aspect's timing makes any exact third body "arrive first" at a wider direct aspect.
+  it('pins: an exact third body that interposes prohibits a wider direct aspect, timeToPerfect 0', () => {
+    const aspects = [aspect(SUN, MOON, true, 5), exactAspect(VENUS, MOON)];
+    const positions = [at(SUN, 0), at(MOON, 10), at(VENUS, 5)];
+    const result = judgePerfection(aspects, SUN, MOON, positions);
+    expect(result.kind).toBe('prohibition');
+    expect(result.thirdBody).toBe(VENUS);
+    expect(result.timeToPerfectDays).toBe(0);
+  });
+
+  it('pins: an exact third body past the significator frustrates a wider direct aspect, timeToPerfect 0', () => {
+    const aspects = [aspect(SUN, MOON, true, 5), exactAspect(VENUS, MOON)];
+    const positions = [at(SUN, 0), at(MOON, 10), at(VENUS, 20)];
+    const result = judgePerfection(aspects, SUN, MOON, positions);
+    expect(result.kind).toBe('frustration');
+    expect(result.thirdBody).toBe(VENUS);
+    expect(result.impedimentBody).toBe(MOON);
+    expect(result.timeToPerfectDays).toBe(0);
+  });
+
+  it('pins: an exact direct aspect is not frustrated by an exact third body (0 < 0 is false)', () => {
+    const aspects = [exactAspect(SUN, MOON), exactAspect(VENUS, MOON)];
+    const positions = [at(SUN, 0), at(MOON, 10), at(VENUS, 20)];
+    expect(judgePerfection(aspects, SUN, MOON, positions).kind).toBe('directAspect');
   });
 });
 

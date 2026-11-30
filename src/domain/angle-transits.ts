@@ -15,7 +15,7 @@
  * @conventions Reuses the yearly transit rules for bodies, aspects and orb, and `findExactTransitAspects` (keyed by angle) for the exact dates; unscored, ordered by the next exact date. Needs a known birth time: callers skip it when the natal houses are not defined.
  * @exports AngleKey, AngleTransit, ANGLE_TRANSIT_SEARCH_YEARS, angleTransits, TransitPassQuery, exactPassDates
  */
-import { aspectByKey } from '../astrology/aspects.js';
+import { aspectByKey, motionFrom, type AspectMotion } from '../astrology/aspects.js';
 import { bodyById, bodyByKey } from '../astrology/bodies.js';
 import { findExactTransitAspects, targetLongitudes } from '../astrology/transit-events.js';
 import { TROPICAL_YEAR_DAYS } from '../astrology/progressions.js';
@@ -30,7 +30,13 @@ export interface AngleTransit {
   readonly angle: AngleKey;
   /** Degrees from exact now. */
   readonly orb: Degrees;
+  /** True only when the contact is closing toward the angle (`motion === 'applying'`). */
   readonly applying: boolean;
+  /**
+   * `exact` (orb 0) or `indeterminate` (equal speeds) when the contact is one of those states (#2087).
+   * Absent for an ordinary applying or separating contact, so older artifacts still verify.
+   */
+  readonly motion?: AspectMotion;
   /** Every exact hit within `ANGLE_TRANSIT_SEARCH_YEARS` either side of now, in time order. */
   readonly exactJds: readonly JulianDayUT[];
 }
@@ -69,13 +75,16 @@ export async function angleTransits(
         for (const target of targetLongitudes(aspect.angle, natalLongitude)) {
           const delta = signedDelta(position.longitude, target);
           if (Math.abs(delta) > yearly.maxOrb) continue;
-          // Moving toward the target: the gap and the body's motion point the same way.
+          // The signed distance is the body's offset from the target, which is -delta. Using the same
+          // four-state rule as the aspect engine (#2087): exact at 0, indeterminate at zero speed, else applying or separating.
+          const motion = motionFrom(-delta, position.longitudeSpeed);
           inOrb.push({
             transitingKey,
             aspectKey,
             angle,
             orb: Math.abs(delta),
-            applying: delta * position.longitudeSpeed > 0,
+            applying: motion === 'applying',
+            ...(motion === 'exact' || motion === 'indeterminate' ? { motion } : {}),
           });
         }
       }
