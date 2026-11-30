@@ -45,6 +45,8 @@ const en = {
   applyingLabel: 'State',
   applying: 'Applying',
   separating: 'Separating',
+  exact: 'Exact',
+  indeterminate: 'Indeterminate',
 };
 
 const nl: typeof en = {
@@ -83,6 +85,8 @@ const nl: typeof en = {
   applyingLabel: 'Toestand',
   applying: 'Toenemend',
   separating: 'Afnemend',
+  exact: 'Exact',
+  indeterminate: 'Onbepaald',
 };
 
 export const transitViewMessages = { en, nl };

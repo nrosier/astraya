@@ -23,6 +23,7 @@ import { useAsOfDate } from './use-as-of-date.js';
 import { LifeEventPicker } from './LifeEventPicker.js';
 import { Select } from './primitives/Select.js';
 import { signDegreeColumn } from './position-column.js';
+import { aspectMotionPresentationOf, type AspectMotionLabels } from './aspect-motion.js';
 import { Tooltip } from './primitives/Tooltip.js';
 import { useEffect, useMemo, useState } from 'react';
 import { bodyById } from '../astrology/bodies.js';
@@ -128,6 +129,11 @@ export function positionColumns(
   ];
 }
 
+/** The four motion labels from the catalogue, in the shape `aspect-motion` expects (#2087). */
+function motionLabels(t: typeof progressionsViewMessages.en): AspectMotionLabels {
+  return { applying: t.applying, separating: t.separating, exact: t.exact, indeterminate: t.indeterminate };
+}
+
 export function contactColumns(
   t: typeof progressionsViewMessages.en,
   locale: Locale,
@@ -159,7 +165,8 @@ export function contactColumns(
       key: 'applying',
       label: t.applyingLabel,
       valueOf: (row) => row.applying,
-      render: (row) => (row.applying ? t.applying : t.separating),
+      // The label comes from the motion state (#2087); a legacy row with only `applying` keeps its old label.
+      render: (row) => aspectMotionPresentationOf(row, motionLabels(t)).label,
     },
   ];
 }

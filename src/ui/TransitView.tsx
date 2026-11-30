@@ -76,6 +76,7 @@ import { useMessages } from './messages.js';
 import { PersonNotFound } from './PersonNotFound.js';
 import { SortableTable, csvExportTable, useCsvExports } from './SortableTable.js';
 import { AspectState } from './ChartViewAspects.js';
+import { aspectMotionPresentationOf, type AspectMotionLabels } from './aspect-motion.js';
 import { useStoreState } from './store-context.js';
 import { transitViewMessages } from './TransitView.messages.js';
 import type { TableColumn } from './table-sort.js';
@@ -95,6 +96,11 @@ type Load =
       readonly artifact?: CalculationArtifact | undefined;
     }
   | { readonly kind: 'error'; readonly message: string };
+
+/** The four motion labels from the catalogue, in the shape `aspect-motion` expects (#2087). */
+function motionLabels(t: typeof transitViewMessages.en): AspectMotionLabels {
+  return { applying: t.applying, separating: t.separating, exact: t.exact, indeterminate: t.indeterminate };
+}
 
 /** Exported for `pdf-export-plan.ts` (#441): the same contacts table this screen shows, reused as-is for the PDF export's Transits section. */
 export function contactColumns(t: typeof transitViewMessages.en, locale: Locale): readonly TableColumn<AspectRow>[] {
@@ -124,8 +130,12 @@ export function contactColumns(t: typeof transitViewMessages.en, locale: Locale)
       label: t.applyingLabel,
       valueOf: (row) => row.applying,
       // Plain text for the PDF and copy; the state dot plus label is the screen cell only (#918, as in the Aspects table).
-      render: (row) => (row.applying ? t.applying : t.separating),
-      renderCell: (row) => <AspectState applying={row.applying} label={row.applying ? t.applying : t.separating} />,
+      // The label comes from the motion state (#2087); a legacy row with only `applying` keeps its old label.
+      render: (row) => aspectMotionPresentationOf(row, motionLabels(t)).label,
+      renderCell: (row) => {
+        const presentation = aspectMotionPresentationOf(row, motionLabels(t));
+        return <AspectState applying={row.applying} motion={presentation.modifier} label={presentation.label} />;
+      },
     },
   ];
 }

@@ -38,6 +38,7 @@ import { buildCalculationSnapshot, snapshotCalculationOptions } from '../domain/
 import type { CalculationArtifact } from '../domain/calculation-artifact.js';
 import { artifactProvenanceIdentity, buildTechniqueChartArtifact } from './chart-artifact.js';
 import { useSymbolClass } from './symbol-setting.js';
+import { aspectMotionPresentationOf, type AspectMotionLabels } from './aspect-motion.js';
 import { useGlyphVariants } from './glyph-variant-setting.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useEphemerisProvider } from './EphemerisProviderContext.js';
@@ -81,6 +82,11 @@ type Load =
 
 const bodyKeyOf = (id: number): string => bodyById(id)?.key ?? String(id);
 
+/** The four motion labels from the catalogue, in the shape `aspect-motion` expects (#2087). */
+function motionLabels(t: typeof synastryViewMessages.en): AspectMotionLabels {
+  return { applying: t.applying, separating: t.separating, exact: t.exact, indeterminate: t.indeterminate };
+}
+
 /** Exported for the PDF export builder (#441), which reuses the same columns a CSV download would. */
 export function aspectColumns(
   t: typeof synastryViewMessages.en,
@@ -113,7 +119,8 @@ export function aspectColumns(
       key: 'applying',
       label: t.applyingLabel,
       valueOf: (row) => row.applying,
-      render: (row) => (row.applying ? t.applying : t.separating),
+      // The label comes from the motion state (#2087); a legacy row with only `applying` keeps its old label.
+      render: (row) => aspectMotionPresentationOf(row, motionLabels(t)).label,
     },
     {
       key: 'importance',

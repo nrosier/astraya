@@ -41,6 +41,8 @@ const en = {
   applyingLabel: 'Applying',
   applying: 'Applying',
   separating: 'Separating',
+  exact: 'Exact',
+  indeterminate: 'Indeterminate',
   interpretationLabel: 'Interpretation',
   importanceLabel: 'Importance',
   rankingHint:
@@ -79,6 +81,8 @@ const nl: typeof en = {
   applyingLabel: 'Toenemend',
   applying: 'Toenemend',
   separating: 'Afnemend',
+  exact: 'Exact',
+  indeterminate: 'Onbepaald',
   interpretationLabel: 'Interpretatie',
   importanceLabel: 'Belang',
   rankingHint:
