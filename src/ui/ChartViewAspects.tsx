@@ -6,7 +6,14 @@
  */
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { formatOrb } from './format.js';
-import { aspectByKey, aspectHarmonicFamily, aspectTone, type AspectTone } from '../astrology/aspects.js';
+import {
+  aspectByKey,
+  aspectHarmonicFamily,
+  aspectTone,
+  type AspectMotion,
+  type AspectTone,
+} from '../astrology/aspects.js';
+import { aspectMotionPresentationOf, type AspectMotionLabels } from './aspect-motion.js';
 import {
   allMidpointsRows,
   antisciaRows,
@@ -100,20 +107,31 @@ export function AspectIcon({ aspectKey }: { readonly aspectKey: string }): React
   );
 }
 
-/** The dot-plus-label Applying/Separating marker (#815); the Consultation transit table reuses it. */
+/**
+ * The dot-plus-label state marker (#815, #2087); the Consultation and Transit tables reuse it. The class follows `motion`
+ * when given and otherwise the legacy `applying` boolean, so callers that pass only the boolean render as before.
+ */
 export function AspectState({
   applying,
+  motion,
   label,
 }: {
   readonly applying: boolean;
+  readonly motion?: AspectMotion;
   readonly label: string;
 }): React.JSX.Element {
+  const modifier = motion ?? (applying ? 'applying' : 'separating');
   return (
-    <span className={`aspect-state aspect-state--${applying ? 'applying' : 'separating'}`}>
+    <span className={`aspect-state aspect-state--${modifier}`}>
       <span className="aspect-state-dot" aria-hidden="true" />
       {label}
     </span>
   );
+}
+
+/** The four motion labels from the catalogue, in the shape `aspect-motion` expects (#2087). */
+function motionLabels(t: typeof chartViewMessages.en): AspectMotionLabels {
+  return { applying: t.applying, separating: t.separating, exact: t.exact, indeterminate: t.indeterminate };
 }
 
 export function aspectColumns(
@@ -171,8 +189,12 @@ export function aspectColumns(
       labelHelp: { text: t.applyingTooltip },
       valueOf: (row) => row.applying,
       // Plain text for copy, CSV and the PDF (which reuses these columns); the dot-plus-label state is the screen cell only (#815).
-      render: (row) => (row.applying ? t.applying : t.separating),
-      renderCell: (row) => <AspectState applying={row.applying} label={row.applying ? t.applying : t.separating} />,
+      // The label comes from the motion state (#2087); a legacy row with only `applying` keeps its old label.
+      render: (row) => aspectMotionPresentationOf(row, motionLabels(t)).label,
+      renderCell: (row) => {
+        const presentation = aspectMotionPresentationOf(row, motionLabels(t));
+        return <AspectState applying={row.applying} motion={presentation.modifier} label={presentation.label} />;
+      },
     },
     {
       key: 'harmonicFamily',

@@ -27,6 +27,8 @@ const en = {
   applyingLabel: 'State',
   applying: 'Applying',
   separating: 'Separating',
+  exact: 'Exact',
+  indeterminate: 'Indeterminate',
   rulerLabel: 'Ruler',
   exaltedLabel: 'Exalted',
   detrimentLabel: 'Detriment',
@@ -59,7 +61,8 @@ const en = {
     'Parallel: bodies with the same declination; Contraparallel: bodies with equal but opposite declinations',
   antisciaKindTooltip:
     'Antiscion: reflected across Cancer-Leo axis; Contraantiscion: reflected across Aries-Libra axis',
-  applyingTooltip: 'Applying: bodies moving toward exact aspect; Separating: bodies moving away from exact aspect',
+  applyingTooltip:
+    'Applying: bodies moving toward exact aspect; Separating: bodies moving away from exact aspect; Exact: the aspect is exactly made; Indeterminate: both bodies move at the same speed, so the aspect neither applies nor separates',
   speedTooltip:
     'How many degrees this body moves per day — faster near perigee/perihelion, slower (or negative) near a retrograde turn',
   retrogradeTooltip:
@@ -291,7 +294,7 @@ const en = {
   emptyFilterNote:
     'No aspect contacts to show: the chart type, the chosen aspects or the preset filter them all out. Change one of them to see contacts again.',
   matrixHint:
-    'Each cell is the aspect between the body named on its row and the one in its column. The aspect symbol is followed by the orb in degrees, and by a for applying or s for separating; cells are tinted by aspect family.',
+    'Each cell is the aspect between the body named on its row and the one in its column. The aspect symbol is followed by the orb in degrees, and by a for applying, s for separating, x for exact or ? for indeterminate; cells are tinted by aspect family.',
   placementsViewLabel: 'Placements',
   patternsViewLabel: 'Patterns & condition',
   chartViewNavLabel: 'Chart view navigation',
@@ -439,6 +442,8 @@ const nl: typeof en = {
   applyingLabel: 'Toestand',
   applying: 'Toenemend',
   separating: 'Afnemend',
+  exact: 'Exact',
+  indeterminate: 'Onbepaald',
   rulerLabel: 'Heerser',
   exaltedLabel: 'Verheven',
   detrimentLabel: 'Val (detriment)',
@@ -472,7 +477,7 @@ const nl: typeof en = {
   antisciaKindTooltip:
     'Antiscion: gereflecteerd over Kreeft-Leeuw-as; Contraantiscion: gereflecteerd over Ram-Weegschaal-as',
   applyingTooltip:
-    'Toenemend: hemellichamen bewegen naar exact aspect; Afnemend: hemellichamen bewegen weg van exact aspect',
+    'Toenemend: hemellichamen bewegen naar exact aspect; Afnemend: hemellichamen bewegen weg van exact aspect; Exact: het aspect is precies gevormd; Onbepaald: beide hemellichamen bewegen even snel, dus het aspect is niet toenemend en niet afnemend',
   speedTooltip:
     'Hoeveel graden dit hemellichaam per dag beweegt — sneller nabij perigeum/perihelium, trager (of negatief) nabij een retrograde ommekeer',
   retrogradeTooltip:
@@ -702,7 +707,7 @@ const nl: typeof en = {
   emptyFilterNote:
     'Geen aspectcontacten om te tonen: het grafiektype, de gekozen aspecten of de preset filteren ze allemaal weg. Pas een van deze aan om weer contacten te zien.',
   matrixHint:
-    'Elke cel is het aspect tussen het hemellichaam van de rij en dat van de kolom. Het aspectsymbool wordt gevolgd door de orb in graden en door a voor toenemend of s voor afnemend; cellen zijn gekleurd per aspectfamilie.',
+    'Elke cel is het aspect tussen het hemellichaam van de rij en dat van de kolom. Het aspectsymbool wordt gevolgd door de orb in graden en door a voor toenemend, s voor afnemend, x voor exact of ? voor onbepaald; cellen zijn gekleurd per aspectfamilie.',
   placementsViewLabel: 'Plaatsingen',
   patternsViewLabel: 'Patronen & conditie',
   chartViewNavLabel: 'Navigatie grafiekweergave',
