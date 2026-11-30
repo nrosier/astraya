@@ -32,6 +32,7 @@ import type {
   HousePositions,
   HouseSystem,
   JulianDayUT,
+  PolarMc,
   Zodiac,
 } from '../ephemeris/types.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -50,6 +51,8 @@ export interface MinorProgressionOptions extends BodySetOptions {
   readonly orbConfig?: OrbConfig;
   readonly houseSystem?: HouseSystem;
   readonly zodiac?: Zodiac;
+  /** MC in polar regions (#2012); default towards equator. */
+  readonly polarMc?: PolarMc;
 }
 
 export interface MinorProgressionData {
@@ -85,7 +88,7 @@ export async function computeMinorProgression(
   const [natalPositions, positions, houses] = await Promise.all([
     provider.positions(natalJd, bodyIdsFor(options), positionOptions),
     provider.positions(progressedJd, bodyIdsFor(options), positionOptions),
-    provider.houses(progressedJd, place, houseSystem, options.zodiac),
+    provider.houses(progressedJd, place, houseSystem, options.zodiac, options.polarMc),
   ]);
 
   const contacts = findCrossAspects(

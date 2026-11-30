@@ -154,7 +154,12 @@ export function TimingTimelineView({ personId }: { personId: string }): React.JS
           computeProfections(moment, targetJd, provider, { houseSystem, zodiac }),
           // Always tropical and Placidus by design (src/domain/primary-directions.ts:28-30), whatever the person's settings.
           generatePrimaryDirections(moment, provider),
-          computeSecondaryProgression(moment, targetJd, provider, { houseSystem, zodiac, orbConfig }),
+          computeSecondaryProgression(moment, targetJd, provider, {
+            houseSystem,
+            zodiac,
+            orbConfig,
+            ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
+          }),
           computeSolarArcDirections(moment, targetJd, provider, { houseSystem, zodiac, orbConfig }),
           computeTransit(moment, targetJd, provider, options),
           computePeriodicTransitForecast(
