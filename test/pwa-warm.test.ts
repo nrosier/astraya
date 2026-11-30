@@ -1,10 +1,11 @@
 /**
  * Tests for warming the ephemeris cache ahead of time (#100).
  */
-import { describe, expect, it, vi } from 'vitest';
-import { warmEphemerisCache } from '../src/pwa/warm.js';
-import { ephemerisCacheName } from '../src/pwa/cache-names.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { warmCorpusCache, warmEphemerisCache } from '../src/pwa/warm.js';
+import { corpusCacheName, ephemerisCacheName } from '../src/pwa/cache-names.js';
 import { EPHE_BASE_URL, type EphemerisAsset } from '../src/ephemeris/assets.js';
+import { CORPUS_LOCALES } from '../src/interpretation/locales.js';
 import type { CacheLike, CacheStorageLike } from '../src/pwa/strategies.js';
 
 function fakeStorage(): CacheStorageLike {
@@ -105,5 +106,84 @@ describe('warmEphemerisCache', () => {
     });
 
     await expect(warmEphemerisCache(storage, VERSION, fetchImpl, ASSETS)).rejects.toThrow(/swisseph\.wasm/);
+  });
+});
+
+describe('warmCorpusCache (#2089)', () => {
+  const urlOf = (input: RequestInfo | URL): string =>
+    typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('puts both locales under the versioned corpus cache name', async () => {
+    const storage = fakeStorage();
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => new Response(`body:${urlOf(input)}`));
+
+    await warmCorpusCache(storage, VERSION, fetchImpl, CORPUS_LOCALES, '/');
+
+    const cache = await storage.open(corpusCacheName(VERSION));
+    for (const locale of ['en', 'nl']) {
+      expect(await (await cache.match(`/corpus/${locale}.json`))?.text()).toBe(`body:/corpus/${locale}.json`);
+    }
+  });
+
+  it('does not fetch a locale that is already cached', async () => {
+    const storage = fakeStorage();
+    const cache = await storage.open(corpusCacheName(VERSION));
+    await cache.put('/corpus/en.json', new Response('already-here'));
+    const fetchImpl = vi.fn(async () => new Response('fresh'));
+
+    await warmCorpusCache(storage, VERSION, fetchImpl, CORPUS_LOCALES, '/');
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledWith('/corpus/nl.json');
+  });
+
+  it('throws on a failed fetch, naming the locale file', async () => {
+    const fetchImpl = vi.fn(async () => new Response('err', { status: 500 }));
+
+    await expect(warmCorpusCache(fakeStorage(), VERSION, fetchImpl, CORPUS_LOCALES, '/')).rejects.toThrow(/en\.json/);
+  });
+
+  it.each(['/Astraya/', '/'])('stores under the exact URL the corpus client requests for base %s', async (base) => {
+    vi.stubEnv('BASE_URL', base);
+    vi.resetModules();
+    const { CORPUS_BASE_URL } = await import('../src/interpretation/corpus-client.js');
+    // The corpus client builds its request as `${CORPUS_BASE_URL}${locale}.json` (fetchChunk, inline).
+    const clientUrls = CORPUS_LOCALES.map((locale) => `${CORPUS_BASE_URL}${locale}.json`);
+
+    const storage = fakeStorage();
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL) => new Response('x'));
+    await warmCorpusCache(storage, VERSION, fetchImpl, CORPUS_LOCALES, base);
+
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual(clientUrls);
+    const cache = await storage.open(corpusCacheName(VERSION));
+    for (const url of clientUrls) expect(await cache.match(url)).toBeDefined();
+  });
+
+  it('warm-status still completes the ephemeris warm when the corpus warm fails', async () => {
+    vi.stubEnv('BASE_URL', '/');
+    vi.resetModules();
+    const storage = fakeStorage();
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) =>
+      urlOf(input).includes('/corpus/') ? new Response('err', { status: 500 }) : new Response('ok'),
+    );
+    vi.stubGlobal('caches', storage);
+    vi.stubGlobal('fetch', fetchImpl);
+    vi.stubGlobal('navigator', { onLine: true });
+
+    const { startWarming, getWarmState } = await import('../src/pwa/warm-status.js');
+    startWarming();
+    await vi.waitFor(() => {
+      expect(fetchImpl.mock.calls.some(([url]) => urlOf(url).includes('/corpus/'))).toBe(true);
+    });
+    expect(getWarmState().kind).toBe('done');
+    const { APP_VERSION } = await import('../src/version.js');
+    const ephemeris = await storage.open(ephemerisCacheName(APP_VERSION));
+    expect(await ephemeris.match(`${EPHE_BASE_URL}swisseph.wasm`)).toBeDefined();
   });
 });

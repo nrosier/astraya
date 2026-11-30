@@ -15,7 +15,8 @@
  */
 import { ALL_ASSETS } from '../ephemeris/assets.js';
 import { APP_VERSION } from '../version.js';
-import { warmEphemerisCache, type WarmProgress } from './warm.js';
+import { CORPUS_LOCALES } from '../interpretation/locales.js';
+import { warmCorpusCache, warmEphemerisCache, type WarmProgress } from './warm.js';
 
 export type WarmState =
   | { readonly kind: 'idle' }
@@ -59,6 +60,10 @@ export function startWarming(): void {
   })
     .then(() => {
       setState({ kind: 'done' });
+      return warmCorpusCache(caches, APP_VERSION, fetch, CORPUS_LOCALES, import.meta.env.BASE_URL).catch(() => {
+        // Best-effort: the corpus is re-fetched online on demand, and a failure here
+        // must not turn the finished ephemeris warm into a failed one (#2089).
+      });
     })
     .catch((error: unknown) => {
       setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });

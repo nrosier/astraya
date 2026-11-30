@@ -11,10 +11,10 @@
  * @module pwa/warm
  * @purpose Populate the ephemeris cache ahead of time so the first offline session already has every asset (#100).
  * @conventions Runs on the main thread, not inside the service worker, so download progress can be reported to the UI directly; already-cached assets are skipped so an interrupted or repeated warm-up doesn't re-download; a failed fetch throws immediately naming the asset, never swallowed.
- * @exports warmEphemerisCache, WarmProgress
+ * @exports warmEphemerisCache, warmCorpusCache, WarmProgress
  */
 import { ALL_ASSETS, EPHE_BASE_URL, type EphemerisAsset } from '../ephemeris/assets.js';
-import { ephemerisCacheName } from './cache-names.js';
+import { corpusCacheName, ephemerisCacheName } from './cache-names.js';
 import type { CacheStorageLike } from './strategies.js';
 
 export interface WarmProgress {
@@ -55,5 +55,33 @@ export async function warmEphemerisCache(
     }
     loadedBytes += asset.bytes;
     onProgress?.({ loadedBytes, totalBytes });
+  }
+}
+
+/**
+ * Fills the corpus cache for every locale (#2089), so the interpretation report
+ * renders offline in either language.
+ *
+ * The URL is `${baseUrl}corpus/<locale>.json`, the exact string the corpus client
+ * requests (`CORPUS_BASE_URL` in `interpretation/corpus-client`). The worker's
+ * cache-first lookup matches the request URL, so a different key would never hit.
+ * Already-cached locales are skipped; a failed fetch throws, naming the file.
+ */
+export async function warmCorpusCache(
+  storage: CacheStorageLike,
+  version: string,
+  fetchImpl: typeof fetch,
+  locales: readonly string[],
+  baseUrl: string,
+): Promise<void> {
+  const cache = await storage.open(corpusCacheName(version));
+  for (const locale of locales) {
+    const url = `${baseUrl}corpus/${locale}.json`;
+    if ((await cache.match(url)) !== undefined) continue;
+    const response = await fetchImpl(url);
+    if (!response.ok) {
+      throw new Error(`Failed to warm the corpus cache: ${locale}.json (HTTP ${String(response.status)})`);
+    }
+    await cache.put(url, response);
   }
 }
