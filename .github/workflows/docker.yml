@@ -12,10 +12,21 @@ name: Docker
 #
 # Prereleases (v1.2.3-rc.1) get their literal tag only: `latest` and the rolling
 # major/minor tags must never move to something not meant for general use.
+#
+# Order on a release tag (#2088). This workflow no longer has a tag trigger of its
+# own: release.yml calls it (workflow_call) after its verify job, and the GitHub
+# release waits for it.
+#   1. build    pushes the amd64 and arm64 images by digest only, with no tag, and
+#               records the digests the consumer tags point at before the build.
+#   2. smoke    runs each child image, selected from the index by digest, on a
+#               runner of its own architecture: health, CSP and revision label.
+#   3. publish  only after both smokes pass: Cosign signs the index digest, then the
+#               consumer tags are pointed at it, then every tag is checked to
+#               resolve to exactly that digest.
+# A failure in build or smoke therefore leaves `latest` and the version tags where
+# they were. Only publish writes a consumer tag.
 
 on:
-  push:
-    tags: ['v*']
   # On a pull request the image is built and smoke-tested only when something that goes into it may have changed
   # (#1095). The image check is not a required one, so skipping it never blocks a merge; release tags always build.
   pull_request:
@@ -25,22 +36,133 @@ on:
       - 'test/**'
       - 'e2e/**'
       - '.claude/**'
+  # Called by release.yml on a `v*` tag (#2088). The caller's job permissions cap every job below.
+  workflow_call:
+    outputs:
+      image:
+        description: 'The image repository, for example ghcr.io/owner/astraya.'
+        value: ${{ jobs.build.outputs.image }}
+      digest:
+        description: 'The index digest that was smoke-tested on both architectures, signed and tagged.'
+        value: ${{ jobs.build.outputs.digest }}
 
 permissions:
   contents: read
 
 jobs:
-  image:
+  # Pull requests only: today's check that the Dockerfile still builds and the image runs.
+  pr-image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    # A pull request pushes and signs nothing, so it needs no write permission.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # ghcr.io requires a lowercase repository path, and the owner of the
+      # repository (a user or an organisation) may not be lowercase.
+      - name: Resolve the image name
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "name=ghcr.io/${OWNER,,}/astraya" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Work out the tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=ref,event=pr
+          # `flavor`, not `flags`: see the same input in the build job.
+          flavor: |
+            latest=false
+          labels: |
+            org.opencontainers.image.title=Astraya
+            org.opencontainers.image.description=Astrological calculation and charting, computed locally
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      # A multi-platform build cannot be `load`ed into the local daemon — only a
+      # single-platform one can — so a pull request (which has nowhere to push, but
+      # still needs to actually run the image below) builds amd64 only and loads it.
+      - name: Build (amd64, local)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GITHUB_SHA=${{ github.sha }}
+            GIT_REVISION=${{ github.sha }}
+          # Only main writes the buildkit cache (#1279). A pull request reads it but never saves to it, so PR
+          # builds do not fill the repository's 10 GB Actions cache and evict the scan's tool caches.
+          cache-from: type=gha
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+          provenance: false
+
+      # An image that merges fine but never actually gets run looks like a success.
+      # This starts the amd64 image just loaded and waits for the app's own health
+      # endpoint.
+      - name: Smoke-test the image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          tag="$(printf '%s' "$TAGS" | head -n1)"
+          docker run -d --name astraya-smoke -p 8080:8080 "$tag"
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then
+              curl -fsS -I http://127.0.0.1:8080/ | grep -i 'content-security-policy' > /dev/null \
+                || { echo 'No CSP header on the served index.' >&2; exit 1; }
+              echo "Image $tag serves and sets its security headers."
+              docker rm -f astraya-smoke > /dev/null
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Image never became healthy. Logs:' >&2
+          docker logs astraya-smoke >&2
+          exit 1
+
+      # The image must say which commit it was built from (#1198). Reads the label
+      # back from the image just smoke-tested and compares it with this run's commit.
+      - name: Check the image revision label
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          EXPECTED: ${{ github.sha }}
+        run: |
+          tag="$(printf '%s' "$TAGS" | head -n1)"
+          actual="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$tag")"
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "Image revision label is '$actual', expected '$EXPECTED'." >&2
+            exit 1
+          fi
+          echo "Image $tag carries revision $actual."
+
+  # Release tags only (called from release.yml): build both platforms and push the
+  # candidate by digest. No tag is written here, so nothing a user pulls moves yet.
+  build:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     # A job-level block replaces the workflow-level one, so contents stays listed.
-    # `packages: write` is what lets GITHUB_TOKEN push to ghcr.io; a fork pull
-    # request is always downgraded to read-only, and never pushes anyway.
+    # `packages: write` is what lets GITHUB_TOKEN push the candidate to ghcr.io.
     permissions:
       contents: read
       packages: write
-      # Keyless Cosign signing requests a GitHub OIDC token to sign with.
-      id-token: write
     outputs:
+      image: ${{ steps.image.outputs.name }}
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.tags.outputs.list }}
       moved-latest: ${{ steps.latest.outputs.tags != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -56,15 +178,14 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      # A pull request builds to verify the Dockerfile still works, and stops there.
       - name: Log in to ghcr.io
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Works out the consumer tags publish will write later. Nothing is tagged here.
       - name: Work out the tags
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
@@ -102,84 +223,221 @@ jobs:
             echo "tags=" >> "$GITHUB_OUTPUT"
           fi
 
-      # A multi-platform build cannot be `load`ed into the local daemon — only a
-      # single-platform one can — so a pull request (which has nowhere to push, but
-      # still needs to actually run the image below) builds amd64 only and loads it
-      # instead of pushing it. A tag push builds both platforms and pushes as before.
-      - name: Build ${{ github.event_name == 'pull_request' && '(amd64, local)' || 'and push' }}
+      # One list, one tag per line, for publish to write. A tag that is not semver
+      # gives no version tag at all; stop here rather than publish nothing later.
+      - name: List the consumer tags
+        id: tags
+        env:
+          META_TAGS: ${{ steps.meta.outputs.tags }}
+          LATEST_TAG: ${{ steps.latest.outputs.tags }}
+        run: |
+          list="$(printf '%s\n%s\n' "$META_TAGS" "$LATEST_TAG" | sed '/^[[:space:]]*$/d')"
+          if [ -z "$list" ]; then
+            echo "Tag $GITHUB_REF_NAME gives no consumer tags." >&2
+            exit 1
+          fi
+          {
+            echo 'list<<CONSUMER_TAGS_END'
+            printf '%s\n' "$list"
+            echo 'CONSUMER_TAGS_END'
+          } >> "$GITHUB_OUTPUT"
+
+      # The recorded previous state: what each consumer tag points at before this
+      # run. A failed build or smoke must leave them exactly here.
+      - name: Record the digests the consumer tags point at now
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+        run: |
+          {
+            echo '### Consumer tags before this release'
+            echo
+            echo '| Tag | Digest |'
+            echo '| --- | --- |'
+            while IFS= read -r tag; do
+              digest="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+              echo "| \`${tag}\` | \`${digest:-absent}\` |"
+            done <<< "$TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Both platforms in one index, pushed by digest with no name tag
+      # (push-by-digest), so the registry holds a candidate nobody pulls by tag.
+      # Provenance stays off, so the index holds only the two platform images.
+      - name: Build and push the candidate by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
-          push: ${{ github.event_name != 'pull_request' }}
-          load: ${{ github.event_name == 'pull_request' }}
-          tags: |
-            ${{ steps.meta.outputs.tags }}
-            ${{ steps.latest.outputs.tags }}
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GITHUB_SHA=${{ github.sha }}
             GIT_REVISION=${{ github.sha }}
-          # Only main writes the buildkit cache (#1279). A pull request reads it but never saves to it, so PR
-          # builds do not fill the repository's 10 GB Actions cache and evict the scan's tool caches.
+          # Only main writes the buildkit cache (#1279); a tag build reads it.
           cache-from: type=gha
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
           provenance: false
 
-      # Keyless signing: the signature is stored in ghcr.io beside the image and
-      # tied to this workflow's GitHub OIDC identity. Only a pushed image is signed.
-      - name: Install Cosign
-        if: github.event_name != 'pull_request'
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
-      # Signs by digest, never by tag: every tag of this build shares one digest,
-      # so one signature covers `latest` and the version tags alike.
-      - name: Sign the image
-        if: github.event_name != 'pull_request'
+      - name: Record the candidate digest
         env:
           IMAGE: ${{ steps.image.outputs.name }}
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "${IMAGE}@${DIGEST}"
-
-      # A pushed image that cannot serve a request is worse than a failed build,
-      # because it looks like a success — and the same is true one step earlier, of
-      # an image that merges fine but never actually gets run. This starts the
-      # amd64 image just built (pushed on a tag, `load`ed locally on a PR) and waits
-      # for the app's own health endpoint.
-      - name: Smoke-test the image
         run: |
-          # The first metadata tag: the release version. It used to be `latest`,
-          # before `flavor` stopped that being generated here; either is a valid
-          # thing to smoke-test, but the version is the more precise one.
-          tag="$(printf '%s' "${{ steps.meta.outputs.tags }}" | head -n1)"
-          docker run -d --name astraya-smoke -p 8080:8080 "$tag"
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then
-              curl -fsS -I http://127.0.0.1:8080/ | grep -i 'content-security-policy' > /dev/null \
-                || { echo 'No CSP header on the served index.' >&2; exit 1; }
-              echo "Image $tag serves and sets its security headers."
-              docker rm -f astraya-smoke > /dev/null
-              exit 0
-            fi
-            sleep 2
-          done
-          echo 'Image never became healthy. Logs:' >&2
-          docker logs astraya-smoke >&2
-          exit 1
+          if [ -z "$DIGEST" ]; then
+            echo 'The build returned no digest.' >&2
+            exit 1
+          fi
+          printf '\nCandidate (untagged): %s@%s\n' "$IMAGE" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
-      # The image must say which commit it was built from (#1198). Reads the label
-      # back from the image just smoke-tested (pulled on a tag, loaded on a PR) and
-      # compares it with the commit this run built.
-      - name: Check the image revision label
+  # Each child image of the candidate, on a runner of its own architecture. Both
+  # must pass for publish to run; there is no continue-on-error here on purpose.
+  smoke:
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      # Let the other architecture finish, so one run reports on both.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Reads the index by digest, never by tag, and takes the one linux child for
+      # this architecture. Zero or several matches is a failure, not a guess.
+      - name: Select the ${{ matrix.arch }} image from the candidate
+        id: child
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-          EXPECTED: ${{ github.sha }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
         run: |
-          tag="$(printf '%s' "$TAGS" | head -n1)"
-          actual="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$tag")"
+          raw="$(docker buildx imagetools inspect "${IMAGE}@${DIGEST}" --raw)"
+          matches="$(jq -r --arg arch "$ARCH" \
+            '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' <<< "$raw")"
+          count="$(grep -c . <<< "$matches" || true)"
+          if [ "$count" != 1 ]; then
+            echo "Expected exactly one linux/${ARCH} image in ${IMAGE}@${DIGEST}, found ${count}." >&2
+            exit 1
+          fi
+          echo "digest=${matches}" >> "$GITHUB_OUTPUT"
+
+      - name: Pull the ${{ matrix.arch }} image and check its architecture
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          CHILD: ${{ steps.child.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker pull "${IMAGE}@${CHILD}"
+          platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "${IMAGE}@${CHILD}")"
+          if [ "$platform" != "linux/${ARCH}" ]; then
+            echo "Image ${IMAGE}@${CHILD} is ${platform}, expected linux/${ARCH}." >&2
+            exit 1
+          fi
+          docker tag "${IMAGE}@${CHILD}" astraya:smoke
+
+      # The same check `npm run docker:smoke` runs: start the image, wait for
+      # /healthz, and check the served index sets its CSP header.
+      - name: Smoke-test the ${{ matrix.arch }} image
+        run: node scripts/docker-smoke.mjs --no-build
+
+      # The image must say which commit it was built from (#1198).
+      - name: Check the ${{ matrix.arch }} image revision label
+        env:
+          EXPECTED: ${{ github.sha }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          actual="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' astraya:smoke)"
           if [ "$actual" != "$EXPECTED" ]; then
             echo "Image revision label is '$actual', expected '$EXPECTED'." >&2
             exit 1
           fi
-          echo "Image $tag carries revision $actual."
+          echo "The ${ARCH} image carries revision $actual."
+
+  # Runs only when build and every smoke succeeded (the default gate). The one job
+  # that writes consumer tags.
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # Keyless Cosign signing requests a GitHub OIDC token to sign with.
+      id-token: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Keyless signing: the signature is stored in ghcr.io beside the image and
+      # tied to this workflow's GitHub OIDC identity.
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Signs by digest, never by tag, and before any consumer tag exists: every
+      # tag below points at this one digest, so one signature covers `latest` and
+      # the version tags alike.
+      - name: Sign the image
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      # Points every consumer tag at the smoke-tested, signed index in one call.
+      - name: Point the consumer tags at the signed digest
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          TAGS: ${{ needs.build.outputs.tags }}
+        run: |
+          args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && args+=(-t "$tag")
+          done <<< "$TAGS"
+          if [ "${#args[@]}" -eq 0 ]; then
+            echo 'No consumer tags to write.' >&2
+            exit 1
+          fi
+          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"
+
+      # The signature covers DIGEST only. A tag that resolves to anything else would
+      # be unsigned, so every tag is read back and compared.
+      - name: Check every consumer tag resolves to the signed digest
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          TAGS: ${{ needs.build.outputs.tags }}
+        run: |
+          status=0
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            actual="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+            if [ "$actual" = "$DIGEST" ]; then
+              echo "${tag} -> ${actual}"
+            else
+              echo "${tag} resolves to ${actual}, expected ${DIGEST}." >&2
+              status=1
+            fi
+          done <<< "$TAGS"
+          exit "$status"

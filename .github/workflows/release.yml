@@ -1,6 +1,14 @@
 name: Release
 
 # Policy: every milestone ends in a tagged release. See docs/ops/RELEASING.md.
+#
+# Order (#2088):
+#   verify          the correctness gate, the tag/version check, the build and the notes.
+#   image           docker.yml, called here: build by digest, smoke amd64 and arm64,
+#                   then sign and tag. Needs verify, so a tag that fails the gate
+#                   publishes no image.
+#   github-release  needs verify and image, so no GitHub release exists for a tag
+#                   whose image failed either smoke or its publish.
 on:
   push:
     tags: ['v*']
@@ -8,10 +16,12 @@ on:
 permissions: {}
 
 jobs:
-  release:
+  verify:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      notes-base64: ${{ steps.notes.outputs.base64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -59,10 +69,38 @@ jobs:
             git log --no-merges --pretty='- %s' "$range" > release-notes.md
           fi
 
+          # The notes are made here, where the full history is checked out, and handed
+          # to github-release, which runs only after the image is published. Base64
+          # keeps any line of the notes from being read as an output delimiter.
+          echo "base64=$(base64 -w0 release-notes.md)" >> "$GITHUB_OUTPUT"
+
+  # The called workflow's jobs cannot exceed these, so they list everything its
+  # build, smoke and publish jobs ask for: push the candidate, sign it with an
+  # OIDC token, and tag it.
+  image:
+    needs: verify
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    # A local workflow is not a remote ref: it runs from this tag's own commit, so there is no SHA to pin. The
+    # version comment is there only because test/workflow-pins.test.ts asks every uses: line for one.
+    uses: ./.github/workflows/docker.yml # v1 (local, this commit)
+
+  github-release:
+    needs: [verify, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # No checkout here: the notes come from verify, and GH_REPO names the repository.
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES_BASE64: ${{ needs.verify.outputs.notes-base64 }}
         run: |
+          printf '%s' "$NOTES_BASE64" | base64 -d > release-notes.md
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md
