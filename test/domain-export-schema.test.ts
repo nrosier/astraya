@@ -116,4 +116,79 @@ describe('docs/schema/astraya-export.schema.json (#561)', () => {
     const defs = (schema as unknown as { $defs: { exportedResearch: JsonSchemaLike } }).$defs;
     assertKeysKnown(defs.exportedResearch, archive.research as unknown as Record<string, unknown>, 'ExportedResearch');
   });
+
+  describe('aspect motion (#2087)', () => {
+    interface AspectItemSchema {
+      readonly required: readonly string[];
+      readonly properties: Record<string, { readonly enum?: readonly string[] }>;
+    }
+
+    function aspectItemSchema(schema: JsonSchemaLike): AspectItemSchema {
+      const defs = (
+        schema as unknown as { $defs: { exportedChart: { properties: { aspects: { items: AspectItemSchema } } } } }
+      ).$defs.exportedChart;
+      return defs.properties.aspects.items;
+    }
+
+    /** Minimal check: every required key is present and any property with an enum holds one of its values. */
+    function aspectAccepts(schema: JsonSchemaLike, aspect: Record<string, unknown>): boolean {
+      const item = aspectItemSchema(schema);
+      for (const key of item.required) {
+        if (!(key in aspect)) return false;
+      }
+      for (const [key, value] of Object.entries(aspect)) {
+        const allowed = item.properties[key]?.enum;
+        if (allowed !== undefined && !allowed.includes(value as string)) return false;
+      }
+      return true;
+    }
+
+    const BASE_ASPECT: Record<string, unknown> = {
+      bodyAKey: 'sun',
+      bodyAName: 'Sun',
+      bodyBKey: 'moon',
+      bodyBName: 'Moon',
+      aspect: 'conjunction',
+      aspectKey: 'conjunction',
+      angle: 0,
+      separation: 0,
+      orb: 0,
+      applying: false,
+    };
+
+    it('accepts an aspect with motion exact', () => {
+      expect(aspectAccepts(loadSchema(), { ...BASE_ASPECT, motion: 'exact' })).toBe(true);
+    });
+
+    it('accepts an aspect with motion indeterminate', () => {
+      expect(aspectAccepts(loadSchema(), { ...BASE_ASPECT, motion: 'indeterminate' })).toBe(true);
+    });
+
+    it('accepts a legacy aspect with no motion key', () => {
+      expect('motion' in BASE_ASPECT).toBe(false);
+      expect(aspectAccepts(loadSchema(), BASE_ASPECT)).toBe(true);
+    });
+
+    it('rejects an unknown motion value such as maybe', () => {
+      expect(aspectAccepts(loadSchema(), { ...BASE_ASPECT, motion: 'maybe' })).toBe(false);
+    });
+
+    it('validates every aspect of a full export built from real engine data', async () => {
+      const schema = loadSchema();
+      const archive = await buildFullExport({
+        people: [ADA],
+        provider: engine,
+        appVersion: '9.9.9',
+        settings: DEFAULT_EXTENDED_SETTINGS,
+        rulership: 'modern',
+        symbolClass: 'drawn',
+        now: new Date('2026-10-13T00:00:00.000Z'),
+      });
+      const aspects = archive.people[0]?.natalChart?.aspects ?? [];
+      expect(aspects.length).toBeGreaterThan(0);
+      for (const aspect of aspects) {
+        expect(aspectAccepts(schema, aspect as unknown as Record<string, unknown>)).toBe(true);
+      }
+    });
+  });
 });
