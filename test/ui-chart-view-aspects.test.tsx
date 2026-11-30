@@ -254,3 +254,78 @@ describe('the formula editor removal (#815)', () => {
     expect(chartViewMessages.nl.compareFormulaLink).not.toBe(chartViewMessages.en.compareFormulaLink);
   });
 });
+
+describe('the exact and indeterminate states (#2087)', () => {
+  const columns = aspectColumns(t, 'en');
+  const view = (rows: readonly AspectRow[]): HTMLElement =>
+    mount('Aspects', columns, rows, (row) => `${row.bodyAKey}-${row.aspect}-${row.orb}`);
+  const sunMoon = {
+    bodyAKey: 'sun',
+    bodyAName: 'Sun',
+    bodyBKey: 'moon',
+    bodyBName: 'Moon',
+    aspect: 'Trine',
+    aspectKey: 'trine',
+    angle: 120,
+  };
+  // Exact and indeterminate rows carry `motion`; applying and separating rows carry no motion key (#2087 owner decision 3).
+  const exactRow: AspectRow = { ...sunMoon, separation: 120, orb: 0, applying: false, motion: 'exact' };
+  const indeterminateRow: AspectRow = {
+    ...sunMoon,
+    separation: 120.4,
+    orb: 0.4,
+    applying: false,
+    motion: 'indeterminate',
+  };
+  const legacyApplying: AspectRow = { ...sunMoon, separation: 121.2, orb: 1.2, applying: true };
+  const legacySeparating: AspectRow = { ...sunMoon, separation: 121.2, orb: 1.2, applying: false };
+
+  it('renders an exact row as the text Exact, not Applying or Separating', () => {
+    const states = Array.from(view([exactRow]).querySelectorAll('.aspect-state'));
+    expect(states.map((state) => state.textContent)).toEqual(['Exact']);
+    expect(states[0]?.classList.contains('aspect-state--exact')).toBe(true);
+  });
+
+  it('renders an indeterminate row as the text Indeterminate', () => {
+    const states = Array.from(view([indeterminateRow]).querySelectorAll('.aspect-state'));
+    expect(states.map((state) => state.textContent)).toEqual(['Indeterminate']);
+    expect(states[0]?.classList.contains('aspect-state--indeterminate')).toBe(true);
+  });
+
+  it('renders an applying row and a separating row with their old labels', () => {
+    const states = Array.from(view([legacyApplying, legacySeparating]).querySelectorAll('.aspect-state'));
+    expect(states.map((state) => state.textContent)).toEqual(['Applying', 'Separating']);
+    expect(states[0]?.classList.contains('aspect-state--applying')).toBe(true);
+    expect(states[1]?.classList.contains('aspect-state--separating')).toBe(true);
+  });
+
+  it('renders an applying or separating row that carries its motion with the same labels', () => {
+    const applyingWithMotion: AspectRow = { ...legacyApplying, motion: 'applying' };
+    const separatingWithMotion: AspectRow = { ...legacySeparating, motion: 'separating' };
+    const states = Array.from(view([applyingWithMotion, separatingWithMotion]).querySelectorAll('.aspect-state'));
+    expect(states.map((state) => state.textContent)).toEqual(['Applying', 'Separating']);
+  });
+
+  it('renders a legacy boolean-only row exactly as before, for true and false', () => {
+    const states = Array.from(view([legacyApplying, legacySeparating]).querySelectorAll('.aspect-state'));
+    expect(states.map((state) => state.textContent)).toEqual(['Applying', 'Separating']);
+    expect(states[0]?.classList.contains('aspect-state--applying')).toBe(true);
+    expect(states[1]?.classList.contains('aspect-state--separating')).toBe(true);
+  });
+
+  it('keeps the exact and indeterminate labels in plain-text copy', () => {
+    const text = rowsToCsv(columns, [exactRow, indeterminateRow]);
+    expect(text).toContain('Exact');
+    expect(text).toContain('Indeterminate');
+    expect(text).not.toContain('aspect-state');
+  });
+
+  it('has the exact and indeterminate labels and the four-state tooltip in both catalogues', () => {
+    expect(chartViewMessages.en.exact).toBe('Exact');
+    expect(chartViewMessages.en.indeterminate).toBe('Indeterminate');
+    expect(chartViewMessages.nl.exact).not.toBe('');
+    expect(chartViewMessages.nl.indeterminate).not.toBe('');
+    expect(chartViewMessages.en.applyingTooltip).toContain('Exact');
+    expect(chartViewMessages.nl.applyingTooltip).toContain('Exact');
+  });
+});

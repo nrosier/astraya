@@ -2861,6 +2861,17 @@ label.stacked {
   background: transparent;
 }
 
+/* Exact (#2087): a solid foreground dot, distinct from the accent fill of applying. The label carries the state, so the dot is decoration only. */
+.aspect-state--exact .aspect-state-dot {
+  background: var(--fg);
+}
+
+/* Indeterminate (#2087): a dashed muted ring, distinct from the solid ring of separating. */
+.aspect-state--indeterminate .aspect-state-dot {
+  border: 1px dashed var(--muted);
+  background: transparent;
+}
+
 /* The aspect mark before the name in the Aspects table (#1532): the family colour from the existing aspect tokens. */
 .aspect-icon {
   display: inline-block;
