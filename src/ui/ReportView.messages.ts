@@ -17,6 +17,7 @@ const en = {
   sabianOn: 'on',
   sabianOff: 'off',
   couldNotLoad: (message: string) => `Could not load the interpretation text: ${message}`,
+  retryLoad: 'Try again',
   loadingInterpretation: 'Loading interpretation…',
   keyInsightLabel: 'Key insight',
   reportScopeExcludes: (names: string) =>
@@ -80,6 +81,7 @@ const nl: typeof en = {
   sabianOn: 'aan',
   sabianOff: 'uit',
   couldNotLoad: (message: string) => `Kon de interpretatietekst niet laden: ${message}`,
+  retryLoad: 'Opnieuw proberen',
   loadingInterpretation: 'Interpretatie wordt geladen…',
   keyInsightLabel: 'Kerninzicht',
   reportScopeExcludes: (names: string) =>
