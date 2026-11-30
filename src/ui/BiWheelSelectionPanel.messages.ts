@@ -14,6 +14,8 @@ const en = {
   orbLabel: 'Orb',
   applying: 'applying',
   separating: 'separating',
+  exact: 'Exact',
+  indeterminate: 'Indeterminate',
   /** "Saturn (Transiting)" — a body together with the ring it is on. */
   onRing: (body: string, ring: string) => `${body} (${ring})`,
   /** "In Natal house 7" — where a body of one ring falls among the first ring's houses. */
@@ -32,6 +34,8 @@ const nl: typeof en = {
   orbLabel: 'Orb',
   applying: 'toenemend',
   separating: 'afnemend',
+  exact: 'Exact',
+  indeterminate: 'Onbepaald',
   onRing: (body, ring) => `${body} (${ring})`,
   inHouse: (ring, house) => `In ${ring} huis ${String(house)}`,
   noContacts: 'Geen aspecten naar de andere ring binnen de orb.',

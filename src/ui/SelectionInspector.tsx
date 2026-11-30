@@ -17,6 +17,7 @@ import type { AspectRow, PositionRow } from '../domain/chart-tables.js';
 import type { FocusContext } from '../interpretation/focus-context-schema.js';
 import type { Locale } from '../interpretation/schema.js';
 import type { SignContext } from '../interpretation/sign-context-schema.js';
+import { aspectMotionPresentationOf } from './aspect-motion.js';
 import { aspectDisplayName, bodyDisplayName, signDisplayName } from './astro-names.messages.js';
 import { chartViewMessages } from './ChartView.messages.js';
 import { FocusInterpretation } from './FocusInterpretation.js';
@@ -256,7 +257,7 @@ export function SelectionInspector({
                   return (
                     <li key={`${row.bodyAKey}-${row.aspectKey}-${row.bodyBKey}`}>
                       {aspectDisplayName(row.aspectKey, locale)} {bodyDisplayName(otherKey, locale)} (
-                      {formatOrb(row.orb)}, {row.applying ? t.applying : t.separating})
+                      {formatOrb(row.orb)}, {aspectMotionPresentationOf(row, t).label})
                     </li>
                   );
                 })}
@@ -265,7 +266,7 @@ export function SelectionInspector({
             {facts.aspectRow !== undefined && (
               <p>
                 {aspectDisplayName(facts.aspectRow.aspectKey, locale)} — {t.orbLabel} {formatOrb(facts.aspectRow.orb)},{' '}
-                {facts.aspectRow.applying ? t.applying : t.separating}
+                {aspectMotionPresentationOf(facts.aspectRow, t).label}
               </p>
             )}
             <WheelSelectionText chart={data} selectionKey={selectionKey} locale={locale} exclude={exclude} />
