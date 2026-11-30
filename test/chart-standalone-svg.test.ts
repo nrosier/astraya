@@ -67,6 +67,12 @@ describe('standaloneSvg (#67)', () => {
     expect(result).toContain('.chart-cross-aspect');
   });
 
+  it('has a non-colour CSS rule for each of the exact and indeterminate aspect states (#2087)', () => {
+    const result = standaloneSvg('<svg><g /></svg>');
+    expect(result).toContain('.chart-aspect.chart-aspect-exact');
+    expect(result).toContain('.chart-aspect.chart-aspect-indeterminate');
+  });
+
   it('is well-formed enough to still be exactly one svg document', () => {
     const result = standaloneSvg('<svg viewBox="0 0 1 1"></svg>');
     expect(result.match(/<svg/g)).toHaveLength(1);
