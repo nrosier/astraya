@@ -241,7 +241,8 @@
               "angle": { "type": "number" },
               "separation": { "type": "number" },
               "orb": { "type": "number" },
-              "applying": { "type": "boolean" }
+              "applying": { "type": "boolean" },
+              "motion": { "enum": ["applying", "exact", "separating", "indeterminate"] }
             }
           }
         },

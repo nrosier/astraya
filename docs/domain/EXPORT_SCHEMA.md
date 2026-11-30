@@ -116,6 +116,10 @@ JSON Schema file does enumerate them structurally.
 - **Breaking change — version bump required, and must be noted in this document's own changelog below:** removing
   a field, renaming a field, changing a field's type or required-ness, or changing the meaning of an existing value
   without changing its shape (e.g. a sign-index convention changing from 0-based to 1-based).
+- **Changelog (#2087):** `AspectRow` (and so each `aspects` entry) gains optional `motion`, one of `applying`, `exact`,
+  `separating` or `indeterminate`. It is additive, so the version stays v5. It is present only for `exact` (orb 0) and
+  `indeterminate` (equal speeds, not exact) aspects; `applying` and `separating` aspects omit it and keep the boolean
+  `applying` as before. An older reader ignores the key.
 - **Restore** (#587). `src/domain/full-export-importer.ts` validates and stages a restore:
   `validateFullExport` strictly checks `format` and `version` — it accepts the versions in `SUPPORTED_IMPORT_VERSIONS`
   (2, 3 and 4) and rejects anything older or newer by name, never guessing; a v2 person has no settings of their own, so
