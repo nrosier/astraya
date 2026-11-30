@@ -1,6 +1,8 @@
 /**
  * The Ptolemaic and minor aspects between two bodies, with configurable orbs
- * and applying/separating direction (#24).
+ * and motion direction (#24). Motion has four states (#2087): `applying`,
+ * `exact` (on the aspect angle), `separating`, and `indeterminate` (equal speeds
+ * away from exact); `applying` is the only one that sets `AspectMatch.applying`.
  *
  * Purely arithmetic over longitudes and longitude speeds already returned by
  * the ephemeris — no dependency on the engine itself, matching the rest of
@@ -26,7 +28,7 @@
  * @module Aspects
  * @purpose Computes Ptolemaic and minor aspects between bodies, including configurable orbs and applying/separating direction.
  * @conventions Three orb tiers (major, sextile, minor) widened for luminaries, scaled by a global percentage; Astraya's own defaults, with no verified published source (majors 7°/10° with a luminary, sextile 4°/5°30', minors flat 2°30', Astraya's convention (#869): Avelar p.238 and Marks p.73 give ranges, not this value); minor and higher-harmonic (decile, septile, novile; angles exactly 360/n; same flat 2°30' tier as the minors, no published source claimed, #1184) aspects are opt-in via enabledMinorAspects; `harmonicFamilyOf` is Addey's harmonic-number grouping, a distinct concept from the major/minor `AspectFamily`; a calculated point's orb is the aspecting body's own moiety when the config has moieties (Lilly p. 208 for the Ascendant, an Astraya extension for MC/Vertex/lots), else the tier, and the rule used is recorded (#796).
- * @exports ASPECTS, AspectTone, aspectTone, aspectKeysByTone, DEFAULT_ORB_CONFIG, orbFor, orbForPoint, matchPointAspect, pointOrbConventionOf, angularSeparation, matchAspect, findAspects, findCrossAspects, subjectsFrom, fixedSubjects, harmonicFamilyOf, aspectHarmonicFamily
+ * @exports ASPECTS, AspectTone, aspectTone, aspectKeysByTone, DEFAULT_ORB_CONFIG, orbFor, orbForPoint, matchPointAspect, pointOrbConventionOf, angularSeparation, matchAspect, findAspects, findCrossAspects, subjectsFrom, fixedSubjects, harmonicFamilyOf, aspectHarmonicFamily, AspectMotion, motionFrom, aspectMotionOf
  */
 import { bodyById, type BodyCategory } from './bodies.ts';
 import type { BodyId, BodyPosition, Degrees } from '../ephemeris/types.js';
@@ -298,8 +300,28 @@ export function angularSeparation(a: Degrees, b: Degrees): Degrees {
 }
 
 /**
- * Whether the separation between `a` and `b` is closing toward `aspectAngle`
- * (applying) or widening away from it (separating), from their instantaneous
+ * The four states of an aspect's motion (#2087): `exact` when the separation sits on the aspect
+ * angle; `indeterminate` when the two bodies have equal speeds, so neither closes nor widens;
+ * otherwise `applying` (closing toward the angle) or `separating` (widening away from it).
+ */
+export type AspectMotion = 'applying' | 'exact' | 'separating' | 'indeterminate';
+
+/**
+ * The motion state from the signed distance of the separation from its aspect angle and the rate
+ * at which that signed distance changes. Checked in this order, with strict equality and no
+ * tolerance: distance 0 is `exact` (an exact conjunction also has rate 0, so it is checked first);
+ * rate 0 is `indeterminate`; opposite signs are `applying` (the rate pushes the distance back
+ * toward the angle); anything else is `separating`.
+ */
+export function motionFrom(distanceFromExact: number, separationRate: number): AspectMotion {
+  if (distanceFromExact === 0) return 'exact';
+  if (separationRate === 0) return 'indeterminate';
+  if (distanceFromExact * separationRate < 0) return 'applying';
+  return 'separating';
+}
+
+/**
+ * The motion of the separation between `a` and `b` against `aspectAngle`, from their instantaneous
  * longitude speeds.
  *
  * Let `D` be the signed separation from `a` to `b`; its rate of change is
@@ -307,13 +329,33 @@ export function angularSeparation(a: Degrees, b: Degrees): Degrees {
  * since normalising `D` into a fixed branch only ever shifts it by a multiple
  * of 360°. `|D|`'s rate is that same quantity signed by `D`'s own sign, and the
  * aspect is applying exactly when that rate pushes `|D|` back toward
- * `aspectAngle` rather than away from it.
+ * `aspectAngle` rather than away from it. The four states are described on
+ * `AspectMotion`; `applying` is the only one that is true of `AspectMatch.applying`.
  */
-function isApplying(a: BodyPosition, b: BodyPosition, aspectAngle: Degrees): boolean {
+function motionOf(a: BodyPosition, b: BodyPosition, aspectAngle: Degrees): AspectMotion {
   const separation = signedSeparation(a.longitude, b.longitude);
   const distanceFromExact = Math.abs(separation) - aspectAngle;
   const separationRate = Math.sign(separation) * (b.longitudeSpeed - a.longitudeSpeed);
-  return distanceFromExact * separationRate < 0;
+  return motionFrom(distanceFromExact, separationRate);
+}
+
+/**
+ * The motion to record on a match (#2087, owner decision 3). Only `exact` and `indeterminate`
+ * are written, so an ordinary applying or separating aspect has no `motion` key and older
+ * calculation artifacts still verify.
+ */
+function motionEntry(motion: AspectMotion): { readonly motion?: AspectMotion } {
+  return motion === 'exact' || motion === 'indeterminate' ? { motion } : {};
+}
+
+/**
+ * The motion of a stored aspect (#2087, owner decision 2). Returns the recorded `motion` when
+ * present; otherwise derives it from the old `applying` boolean, so results saved before the
+ * four-state change keep their label. Never rewrites stored data.
+ */
+export function aspectMotionOf(aspect: { readonly applying: boolean; readonly motion?: AspectMotion }): AspectMotion {
+  if (aspect.motion !== undefined) return aspect.motion;
+  return aspect.applying ? 'applying' : 'separating';
 }
 
 export interface AspectMatch {
@@ -329,8 +371,14 @@ export interface AspectMatch {
    * against the default tiers.
    */
   readonly allowedOrb: Degrees;
-  /** True while the aspect is forming; false once it is exact or fading. */
+  /** True only while the aspect is forming (motion `applying`); false for exact, separating and indeterminate. */
   readonly applying: boolean;
+  /**
+   * The four-state motion (#2087). Written only for `exact` and `indeterminate` aspects; for an
+   * ordinary applying or separating aspect the key is absent, so older artifacts still verify.
+   * Read it through `aspectMotionOf`, which derives the label from `applying` when it is absent.
+   */
+  readonly motion?: AspectMotion;
 }
 
 /**
@@ -357,7 +405,16 @@ function bestMatch(
     const { allowedOrb, rule } = resolve(aspect.key);
     if (orb > allowedOrb) continue;
     if (best !== undefined && orb >= best.orb) continue;
-    best = { aspect, separation, orb, allowedOrb, applying: isApplying(a, b, aspect.angle), orbRule: rule };
+    const motion = motionOf(a, b, aspect.angle);
+    best = {
+      aspect,
+      separation,
+      orb,
+      allowedOrb,
+      applying: motion === 'applying',
+      ...motionEntry(motion),
+      orbRule: rule,
+    };
   }
   return best;
 }
@@ -386,6 +443,7 @@ export function matchAspect(
     orb: best.orb,
     allowedOrb: best.allowedOrb,
     applying: best.applying,
+    ...(best.motion === undefined ? {} : { motion: best.motion }),
   };
 }
 
