@@ -79,8 +79,11 @@ Run only in GitHub Actions (`.github/workflows/security-scan.yml`), never instal
   `pinDigests`, so Renovate rewrites each `FROM` to `tag@sha256:...` and opens a PR when the digest moves.
   The rule labels the PR `docker-base`, never automerges it, and tells the reviewer to run
   `npm run docker:smoke` and to confirm the runtime is still glibc and that the `@node-rs/argon2` and
-  `sweph-wasm` prebuilt binaries still load. A green `check` job is not enough: CI does not exercise the
-  built image before merge, and the Harbor scan runs only after a release.
+  `sweph-wasm` prebuilt binaries still load. A green `check` job is not enough. A pull request that
+  touches image inputs builds the amd64 image and runs the health, CSP and revision-label checks in
+  `docker.yml` (job `pr-image`). That job is path-filtered, is not a required check, and never builds
+  arm64, so the reviewer still runs `npm run docker:smoke` and the glibc and binary checks above. The
+  Harbor scan runs only after a release.
 - **`Dockerfile.alpine`.** A reference-only musl build that CI never builds. It is listed in `ignorePaths`
   so Renovate opens no PRs for it. Keep the file; do not switch the shipped image to Alpine without
   re-checking the `@node-rs/argon2` binaries (#272).
