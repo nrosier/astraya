@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { weekdayAtPlace } from '../src/astrology/planetary-hours.js';
+import { SE } from '../src/ephemeris/generated-constants.js';
 import { planetaryHourAtPlace } from '../src/domain/planetary-hour.js';
 import { getEngine } from './engine-harness.js';
 
@@ -70,6 +71,64 @@ describe('planetaryHourAtPlace (#2019)', () => {
   it('Tromsø at midsummer, where the Sun does not set: no planetary hours, not a guessed one', async () => {
     const engine = await getEngine();
     const jd = await engine.julianDayFromUtc(2000, 6, 21, 12, 0, 0);
+    expect(await planetaryHourAtPlace(engine, jd, TROMSO)).toEqual({ kind: 'no-sunrise' });
+  });
+
+  // #2086: the previous sunrise can be more than a day before the moment, so the search looks back two days.
+  // Derivation (engine values, JD UT): the previous London sunrise is 2461305.740656 and the next is 2461306.741771.
+  // The moment 2461306.7412137035 is 48 s before that next sunrise and 1.000558 d after the previous one, so the
+  // previous sunrise is more than one day before the moment. The sunset after the previous sunrise is 2461306.249261.
+  // The night runs from that sunset to the next sunrise (0.492510 d), so each night hour is 0.0410425 d. The moment is
+  // 0.491953 d after the sunset, which is 11.986 hour lengths, so it falls in night hour index 11: the twelfth.
+  // The previous sunrise is on Tuesday (weekdayAtPlace = 2), so the day ruler is Mars. Night hour number 12 + 11 = 23;
+  // Chaldean index of Mars (2) + 23 = 25, mod 7 = 4, which is Venus. The expected ruler is Venus.
+  it('London, a moment 48 s before sunrise after a rise-to-rise gap over 24 h: the twelfth night hour of the previous day (#2086)', async () => {
+    const engine = await getEngine();
+    const jd = 2461306.7412137035;
+    const result = await planetaryHourAtPlace(engine, jd, LONDON);
+    expect(result.kind).toBe('hour');
+    if (result.kind !== 'hour') return;
+    expect(jd - result.sunrise).toBeGreaterThan(1);
+    expect(result.nextSunrise).toBeGreaterThan(jd);
+    expect(result.hour.isDay).toBe(false);
+    expect(result.hour.hourOfPart).toBe(12);
+    expect(result.hour.dayRuler).toBe('mars');
+    expect(result.hour.ruler).toBe('venus');
+  });
+
+  // #2086: a rise-to-rise interval under 24 h (the normal case) keeps the same result after the lookback change.
+  // Derivation (engine values, JD UT, 16 to 17 June 2000, Friday): sunrise 2451711.654667977, next sunrise
+  // 2451712.654662793, so the interval is 0.999994816 d = 23.9999 h. Sunset after the first is 2451712.347176062.
+  // A moment one minute before the next sunrise lies in night hour index 11 (the twelfth). Friday's day ruler is Venus;
+  // night hour number 23: Chaldean index of Venus (4) + 23 = 27, mod 7 = 6, which is the Moon.
+  it('London, Friday 16 June 2000: a rise-to-rise interval under 24 h gives the twelfth night hour, ruled by the Moon (#2086)', async () => {
+    const engine = await getEngine();
+    const start = await engine.julianDayFromUtc(2000, 6, 16, 0, 0, 0);
+    const sunrise = await engine.riseTransit(start, SE.SE_SUN, LONDON, 'rise', 'visual');
+    expect(sunrise).toBeDefined();
+    if (sunrise === undefined) return;
+    const nextSunrise = await engine.riseTransit(sunrise + 0.5, SE.SE_SUN, LONDON, 'rise', 'visual');
+    expect(nextSunrise).toBeDefined();
+    if (nextSunrise === undefined) return;
+    expect(nextSunrise - sunrise).toBeLessThan(1);
+    const result = await planetaryHourAtPlace(engine, nextSunrise - 1 / 1440, LONDON);
+    expect(result.kind).toBe('hour');
+    if (result.kind !== 'hour') return;
+    expect(result.sunrise).toBeCloseTo(sunrise, 6);
+    expect(result.nextSunrise).toBeCloseTo(nextSunrise, 6);
+    expect(result.hour.isDay).toBe(false);
+    expect(result.hour.hourOfPart).toBe(12);
+    expect(result.hour.dayRuler).toBe('venus');
+    expect(result.hour.ruler).toBe('moon');
+  });
+
+  // #2086: a true polar place with no sunrise in the two-day window still returns the no-event result.
+  // Derivation: Tromsø, 10 December 2000 is in polar night, and the engine returns no rise for the search from
+  // jd - 2 (asserted below), so the result is no-sunrise, as in the midsummer case above.
+  it('Tromsø in polar night, 10 December 2000: no sunrise in the two-day window, so no planetary hour (#2086)', async () => {
+    const engine = await getEngine();
+    const jd = await engine.julianDayFromUtc(2000, 12, 10, 12, 0, 0);
+    expect(await engine.riseTransit(jd - 2, SE.SE_SUN, TROMSO, 'rise', 'visual')).toBeUndefined();
     expect(await planetaryHourAtPlace(engine, jd, TROMSO)).toEqual({ kind: 'no-sunrise' });
   });
 });
