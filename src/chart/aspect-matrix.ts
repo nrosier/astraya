@@ -31,7 +31,7 @@
  */
 /**
  * @module chart/aspect-matrix
- * @purpose Renders the Astro-Seek-style aspect grid (positions table + lower-triangular aspect staircase) that sits under the chart wheel.
+ * @purpose Renders the Astro-Seek-style aspect grid (positions table + lower-triangular aspect staircase) that sits under the chart wheel; each aspect cell carries one of four motion states, shown as the letters a (applying), s (separating), x (exact) and ? (indeterminate).
  * @conventions Only the lower triangle below the diagonal is drawn (an aspect is symmetric); orb is shown as signed whole degrees (`separation - exact angle`, negative when short of exact) with an `a`/`s`/`x`/`?` applying/separating/exact/indeterminate marker; cell/font sizes are fractions of a cell computed from panel width divided by row count, and the orb stack is hidden below `MIN_ORB_FONT_SIZE` to avoid overlapping, unreadably small text.
  * @exports renderAspectMatrixSvg, fitFontSize, formatSignedOrb, positionParts; MatrixBody, MatrixAspect, MatrixInteraction, AspectMatrixInput types.
  */
