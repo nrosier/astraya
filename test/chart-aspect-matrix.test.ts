@@ -293,3 +293,66 @@ describe('matrix aspect cells carry data-tone from aspectTone (#1532)', () => {
     expect(markup).toContain(`data-tone="${aspectTone('trine')}"`);
   });
 });
+
+describe('matrix motion letters and classes (#2087)', () => {
+  /** A single square between sun and moon, in the given motion state. */
+  function singleAspect(applying: boolean, motion?: AspectMatrixInput['aspects'][number]['motion']): string {
+    return renderAspectMatrixSvg(
+      {
+        bodies: BODIES,
+        aspects: [
+          {
+            aKey: 'sun',
+            bKey: 'moon',
+            aspectKey: 'square',
+            orb: 0,
+            signedOrb: 0,
+            applying,
+            ...(motion === undefined ? {} : { motion }),
+          },
+        ],
+      },
+      LAYOUT,
+    ).markup;
+  }
+
+  it('renders an exact cell as x with the exact class, not the applying or separating class', () => {
+    const markup = singleAspect(true, 'exact');
+    expect(markup).toContain('chart-matrix-direction chart-aspect-exact">x<');
+    expect(markup).toContain('chart-aspect-glyph chart-aspect-glyph-square chart-aspect-exact');
+    expect(markup).not.toContain('chart-aspect-applying');
+    expect(markup).not.toContain('chart-aspect-separating');
+    expect(markup).not.toContain('>a<');
+    expect(markup).not.toContain('>s<');
+  });
+
+  it('renders an indeterminate cell as ? with the indeterminate class', () => {
+    const markup = singleAspect(false, 'indeterminate');
+    expect(markup).toContain('chart-matrix-direction chart-aspect-indeterminate">?<');
+    expect(markup).toContain('chart-aspect-glyph chart-aspect-glyph-square chart-aspect-indeterminate');
+    expect(markup).not.toContain('chart-aspect-applying');
+    expect(markup).not.toContain('chart-aspect-separating');
+  });
+
+  it('renders an applying cell as a with the applying class, and a separating cell as s', () => {
+    const applying = singleAspect(true, 'applying');
+    expect(applying).toContain('chart-matrix-direction chart-aspect-applying">a<');
+    expect(applying).toContain('chart-aspect-glyph chart-aspect-glyph-square chart-aspect-applying');
+    const separating = singleAspect(false, 'separating');
+    expect(separating).toContain('chart-matrix-direction chart-aspect-separating">s<');
+    expect(separating).toContain('chart-aspect-glyph chart-aspect-glyph-square chart-aspect-separating');
+  });
+
+  it('renders a legacy cell with only the applying boolean exactly as before, for true and false', () => {
+    const legacyTrue = singleAspect(true);
+    expect(legacyTrue).toContain('chart-matrix-direction chart-aspect-applying">a<');
+    expect(legacyTrue).toContain('chart-aspect-glyph chart-aspect-glyph-square chart-aspect-applying');
+    expect(legacyTrue).not.toContain('chart-aspect-exact');
+    expect(legacyTrue).not.toContain('chart-aspect-indeterminate');
+    const legacyFalse = singleAspect(false);
+    expect(legacyFalse).toContain('chart-matrix-direction chart-aspect-separating">s<');
+    expect(legacyFalse).toContain('chart-aspect-glyph chart-aspect-glyph-square chart-aspect-separating');
+    expect(legacyFalse).not.toContain('chart-aspect-exact');
+    expect(legacyFalse).not.toContain('chart-aspect-indeterminate');
+  });
+});
