@@ -13,6 +13,7 @@ React UI: ~150 screens/components with co-located `*.messages.ts` (en/nl i18n), 
 - `use-note-autosave.ts` — Hook over the note state machine (#919): debounced store `mutate`, localStorage journal keyed by database name, flush on pagehide/unmount/reconnect. Deps: `note-autosave`, `store/db`, `store/notes`, `store/store`.
 - `note-save.messages.ts` — en/nl save-state strings for notes (#919): Saving, Autosaved, Saved on this device, Could not save, over-limit message. Deps: none.
 - `note-save-line.ts` — Pure mapping from note autosave states to the save-state line and the combined state of several notes (#919). Deps: `note-autosave`.
+- `aspect-motion.ts` — Pure mapping from an aspect's motion state (#2087) to its text label and CSS class suffix; labels passed in by the caller. Deps: `astrology/aspects`.
 - `note-mutations.ts` — Pure builders for the Birth Record and Consultation note revisions a card saves, naming the current head and forks as parents (#919). Deps: `domain/id`, `store/notes`.
 - `AutosavedNoteField.tsx` — Note text area bound to the autosave hook, reporting its save state upward (#919). Deps: `use-note-autosave`, `NoteSaveStatus`, `primitives/TextAreaField`, `store-context`.
 - `NoteSaveStatus.tsx` — The note save-state line: Saving, Autosaved, Saved on this device, and the refusal messages (#919). Deps: `note-save-line`, `note-save.messages`, `online-status`, `primitives/StatusMessage`, `store/notes`.
