@@ -14,7 +14,7 @@
  * Midheaven are rows like any body.
  *
  * Each aspect cell holds the aspect glyph and, stacked beside it, the signed whole-degree orb
- * over `a` (applying) or `s` (separating). The orb's sign is which side of exact the pair is on
+ * over a motion letter: `a` applying, `s` separating, `x` exact, `?` indeterminate (#2087). The orb's sign is which side of exact the pair is on
  * (`separation - exact angle`, so `-3` is three degrees short of a square), a separate fact from
  * applying/separating. An aspect within `TIGHT_ORB_DEG` gets a heavy border, as on the wheel.
  *
@@ -32,10 +32,10 @@
 /**
  * @module chart/aspect-matrix
  * @purpose Renders the Astro-Seek-style aspect grid (positions table + lower-triangular aspect staircase) that sits under the chart wheel.
- * @conventions Only the lower triangle below the diagonal is drawn (an aspect is symmetric); orb is shown as signed whole degrees (`separation - exact angle`, negative when short of exact) with an `a`/`s` applying/separating marker; cell/font sizes are fractions of a cell computed from panel width divided by row count, and the orb stack is hidden below `MIN_ORB_FONT_SIZE` to avoid overlapping, unreadably small text.
+ * @conventions Only the lower triangle below the diagonal is drawn (an aspect is symmetric); orb is shown as signed whole degrees (`separation - exact angle`, negative when short of exact) with an `a`/`s`/`x`/`?` applying/separating/exact/indeterminate marker; cell/font sizes are fractions of a cell computed from panel width divided by row count, and the orb stack is hidden below `MIN_ORB_FONT_SIZE` to avoid overlapping, unreadably small text.
  * @exports renderAspectMatrixSvg, fitFontSize, formatSignedOrb, positionParts; MatrixBody, MatrixAspect, MatrixInteraction, AspectMatrixInput types.
  */
-import { type OrbRuleKind, aspectByKey, aspectTone } from '../astrology/aspects.js';
+import { type AspectMotion, type OrbRuleKind, aspectByKey, aspectMotionOf, aspectTone } from '../astrology/aspects.js';
 import { SIGNS } from '../astrology/signs.js';
 import type { Degrees } from '../ephemeris/types.js';
 import { TIGHT_ORB_DEG } from './aspect-web.js';
@@ -67,6 +67,11 @@ export interface MatrixAspect {
   /** `separation - exact angle`: negative when the pair is short of exact. */
   readonly signedOrb: Degrees;
   readonly applying: boolean;
+  /**
+   * The four-state motion (#2087). Absent on a legacy aspect, which then reads from `applying`
+   * through `aspectMotionOf`, so it renders exactly as before.
+   */
+  readonly motion?: AspectMotion;
   /** For a point aspect, the orb rule that admitted it (#796); absent for body-to-body aspects. */
   readonly orbRule?: OrbRuleKind;
 }
@@ -92,6 +97,17 @@ export interface AspectMatrixInput {
  */
 const TABLE_COLUMNS = [1, 2.1, 1.1, 0.9, 1, 0.9] as const;
 const TABLE_CELLS = TABLE_COLUMNS.reduce((sum, width) => sum + width, 0);
+
+/**
+ * The letter that carries an aspect's motion state in its cell (#2087). The state is never shown
+ * by colour alone: `a` applying, `s` separating, `x` exact, `?` indeterminate.
+ */
+const MOTION_LETTER: Readonly<Record<AspectMotion, string>> = {
+  applying: 'a',
+  separating: 's',
+  exact: 'x',
+  indeterminate: '?',
+};
 
 /** Fractions of one cell's edge. */
 const GLYPH_FRACTION = 0.52;
@@ -324,7 +340,8 @@ export function renderAspectMatrixSvg(
         ),
       );
       if (!aspect) continue;
-      const direction = aspect.applying ? 'applying' : 'separating';
+      const motion = aspectMotionOf(aspect);
+      const direction = motion;
       const glyph = aspectGlyph(aspect.aspectKey);
       if (glyph) {
         parts.push(
@@ -354,7 +371,7 @@ export function renderAspectMatrixSvg(
             y + cell * 0.82,
             'middle',
             `chart-matrix-direction chart-aspect-${direction}`,
-            aspect.applying ? 'a' : 's',
+            MOTION_LETTER[motion],
             orbFont,
           ),
         );
