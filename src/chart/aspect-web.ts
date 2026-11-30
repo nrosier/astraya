@@ -10,7 +10,7 @@
  *
  * Styling and the "applying vs separating" distinction are left to CSS: each
  * line carries a class per aspect key (`chart-aspect-square`, ...) and one
- * for its direction (`chart-aspect-applying`/`chart-aspect-separating`),
+ * for its motion (`chart-aspect-applying`/`-separating`/`-exact`/`-indeterminate`, #2087),
  * matching the rest of `src/chart/**`, which never bakes colors into the
  * generated markup. `filterAspectsForDisplay` implements the toggles
  * ("by aspect type", "by orb tightness") as a plain filter over `Aspect[]`
@@ -20,11 +20,11 @@
 /**
  * @module chart/aspect-web
  * @purpose Renders computed aspects as chords across the wheel's inner circle, including a cross-ring variant for multi-ring wheels.
- * @conventions One `<line>` per `Aspect` at a fixed radius (the aspect circle, not wherever glyph collision-spreading moved a body); styling (aspect key, applying/separating, tight-orb) is carried as CSS classes plus a `data-tone` attribute from `aspectTone`, never inline colour; each chord is wrapped in a `<g>` with a wide invisible hit line for clickability and `data-aspect-*`/`data-ring-*` attributes for click-to-isolate.
+ * @conventions One `<line>` per `Aspect` at a fixed radius (the aspect circle, not wherever glyph collision-spreading moved a body); styling (aspect key, four-state motion, tight-orb) is carried as CSS classes plus a `data-tone` attribute from `aspectTone`, never inline colour; each chord is wrapped in a `<g>` with a wide invisible hit line for clickability and `data-aspect-*`/`data-ring-*` attributes for click-to-isolate.
  * @exports filterAspectsForDisplay, renderAspectWebSvg, renderCrossRingAspectWebSvg, renderCrossRingAngleWebSvg, TIGHT_ORB_DEG; AspectDisplayFilter, CrossRingAngleAspect types.
  */
 import type { AspectFamily } from '../astrology/aspects.js';
-import { type Aspect, type AspectMatch, aspectTone } from '../astrology/aspects.js';
+import { type Aspect, type AspectMatch, aspectMotionOf, aspectTone } from '../astrology/aspects.js';
 import { bodyById } from '../astrology/bodies.js';
 import type { BodyId, Degrees } from '../ephemeris/types.js';
 import type { WheelOrientationOptions } from './wheel.js';
@@ -82,9 +82,10 @@ function aspectChord(
   ringB: number,
   extraAttributes = '',
 ): string {
-  const direction = aspect.applying ? 'applying' : 'separating';
+  // The motion (#2087) is one of applying, exact, separating or indeterminate; its name is the class suffix.
+  const motion = aspectMotionOf(aspect);
   const tight = aspect.orb <= TIGHT_ORB_DEG ? ' chart-aspect-tight' : '';
-  const className = `chart-aspect${extraClass} chart-aspect-${aspect.aspect.key} chart-aspect-${direction}${tight}`;
+  const className = `chart-aspect${extraClass} chart-aspect-${aspect.aspect.key} chart-aspect-${motion}${tight}`;
   const coords = `x1="${fmt(pointA.x)}" y1="${fmt(pointA.y)}" x2="${fmt(pointB.x)}" y2="${fmt(pointB.y)}"`;
   return (
     `<g class="chart-aspect-link" data-aspect-key="${aspect.aspect.key}" data-aspect-body-a="${keyA}" data-aspect-body-b="${keyB}" data-ring-a="${String(ringA)}" data-ring-b="${String(ringB)}"${extraAttributes}>` +
