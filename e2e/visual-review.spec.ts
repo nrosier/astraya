@@ -158,6 +158,15 @@ test('capture the screens of the visual review', async ({ browser }) => {
   // The reading comes from the corpus chunks (`npm run corpus:split`); without them the page says it could not load.
   await expect(page.getByText(/Could not load the interpretation/)).toHaveCount(0, { timeout: 30_000 });
   await shoot(page, '07-interpretation');
+  // #2089: the corpus chunk fails to load, so the Interpretation screen shows its error and the retry button. The route is
+  // set before the screen mounts (it loads the corpus on mount) and removed after the shot.
+  const corpusChunk = /corpus\/(en|nl)\.json$/;
+  await page.route(corpusChunk, (route) => route.abort());
+  await page.getByRole('link', { name: 'Consultation', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Interpretation', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ timeout: 30_000 });
+  await shoot(page, '07b-interpretation-retry');
+  await page.unroute(corpusChunk);
 
   await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).first().click();
   await page.getByRole('tab', { name: 'Transits', exact: true }).click();
