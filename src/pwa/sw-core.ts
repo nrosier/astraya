@@ -17,7 +17,7 @@
  */
 import { classify } from './routing.js';
 import { cacheFirst, staleWhileRevalidate, type CacheStorageLike } from './strategies.js';
-import { ephemerisCacheName, shellCacheName, staleCaches } from './cache-names.js';
+import { corpusCacheName, ephemerisCacheName, shellCacheName, staleCaches } from './cache-names.js';
 
 export interface ExtendableEventLike {
   waitUntil(promise: Promise<unknown>): void;
@@ -134,6 +134,8 @@ export function installServiceWorker(scope: ServiceWorkerScope, config: ServiceW
 
     if (strategy === 'ephemeris') {
       event.respondWith(cacheFirst(scope.caches, ephemerisCacheName(version), event.request, fetchImpl));
+    } else if (strategy === 'corpus') {
+      event.respondWith(cacheFirst(scope.caches, corpusCacheName(version), event.request, fetchImpl));
     } else if (strategy === 'shell-asset') {
       event.respondWith(cacheFirst(scope.caches, shellCacheName(version), event.request, fetchImpl));
     } else if (strategy === 'shell-navigate') {
