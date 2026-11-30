@@ -31,9 +31,11 @@ export async function planetaryHourAtPlace(
   const nextRise = (from: JulianDayUT): Promise<JulianDayUT | undefined> =>
     provider.riseTransit(from, sun.id, place, 'rise', 'visual');
 
-  // The latest sunrise at or before the moment. Sunrises are about a day apart, so the first one after `jd - 1` is at or
-  // before `jd`; a later one can still fall in that day when days are lengthening, so step forward while one does.
-  let sunrise = await nextRise(jd - 1);
+  // The latest sunrise at or before the moment. Sunrises are about a day apart, but a rise-to-rise gap can exceed 24 h
+  // (#2086), so the search starts two days back, where the first rise after `jd - 2` is at or before `jd` unless the
+  // place has no rise in that window (the no-sunrise result). A later rise can still fall before `jd` when days are
+  // lengthening, so step forward while one does.
+  let sunrise = await nextRise(jd - 2);
   if (sunrise === undefined || sunrise > jd) return NO_SUNRISE;
   let nextSunrise = await nextRise(sunrise + 0.5);
   while (nextSunrise !== undefined && nextSunrise <= jd) {
