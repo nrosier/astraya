@@ -6,6 +6,7 @@ import { angleTransits } from '../src/domain/angle-transits.js';
 import { computeChartData, computeChartDataAtJd } from '../src/domain/chart-compute.js';
 import { julianDayFor } from '../src/time/julian.js';
 import { resolveMoment } from '../src/time/resolve.js';
+import type { BodyPosition, Degrees } from '../src/ephemeris/types.js';
 import type { BirthMomentInput } from '../src/time/types.js';
 import { getEngine } from './engine-harness.js';
 
@@ -65,6 +66,94 @@ describe('angleTransits (#678)', () => {
       expect(['jupiter', 'saturn', 'uranus', 'neptune', 'pluto', 'chiron']).toContain(contact.transitingKey);
       expect(['conjunction', 'sextile', 'square', 'trine', 'opposition']).toContain(contact.aspectKey);
       expect(contact.orb).toBeLessThanOrEqual(3.5);
+    }
+  });
+});
+
+/** A synthetic Saturn placed `offset` degrees from the natal Ascendant (`offset` = target − position), moving at `speed`. */
+function saturnAtOffset(ascendant: Degrees, offset: number, speed: number): BodyPosition {
+  const saturn = bodyByKey('saturn');
+  if (saturn === undefined) throw new Error('fixture bug: no Saturn');
+  const longitude = (((ascendant - offset) % 360) + 360) % 360;
+  return {
+    body: saturn.id,
+    longitude,
+    latitude: 0,
+    distance: 9,
+    longitudeSpeed: speed,
+    latitudeSpeed: 0,
+    distanceSpeed: 0,
+    retrograde: speed < 0,
+  };
+}
+
+describe('angleTransits motion (#2087)', () => {
+  it('reports an exact contact (delta 0) as motion exact and not applying', async () => {
+    const engine = await getEngine();
+    const natal = await computeChartData(NATAL, engine);
+    const nowJd = (await julianDayFor(engine, resolveMoment(NATAL))) + 30 * 365.2425;
+    const contacts = await angleTransits([saturnAtOffset(natal.houses.ascendant, 0, 0.5)], natal.houses, nowJd, engine);
+    const onAscendant = contacts.find((contact) => contact.aspectKey === 'conjunction' && contact.angle === 'asc');
+    if (onAscendant === undefined) throw new Error('expected a Saturn conjunction on the Ascendant');
+    expect(onAscendant.orb).toBe(0);
+    expect(onAscendant.motion).toBe('exact');
+    expect(onAscendant.applying).toBe(false);
+  });
+
+  it('reports an indeterminate contact (zero speed, nonzero delta) as motion indeterminate and not applying', async () => {
+    const engine = await getEngine();
+    const natal = await computeChartData(NATAL, engine);
+    const nowJd = (await julianDayFor(engine, resolveMoment(NATAL))) + 30 * 365.2425;
+    const contacts = await angleTransits([saturnAtOffset(natal.houses.ascendant, 1, 0)], natal.houses, nowJd, engine);
+    const onAscendant = contacts.find((contact) => contact.aspectKey === 'conjunction' && contact.angle === 'asc');
+    if (onAscendant === undefined) throw new Error('expected a Saturn conjunction on the Ascendant');
+    expect(onAscendant.motion).toBe('indeterminate');
+    expect(onAscendant.applying).toBe(false);
+  });
+
+  it('keeps the applying and separating booleans and writes no motion key for ordinary contacts', async () => {
+    const engine = await getEngine();
+    const natal = await computeChartData(NATAL, engine);
+    const nowJd = (await julianDayFor(engine, resolveMoment(NATAL))) + 30 * 365.2425;
+    const applying = await angleTransits([saturnAtOffset(natal.houses.ascendant, 1, 0.1)], natal.houses, nowJd, engine);
+    const separating = await angleTransits(
+      [saturnAtOffset(natal.houses.ascendant, 1, -0.1)],
+      natal.houses,
+      nowJd,
+      engine,
+    );
+    const applyingContact = applying.find((contact) => contact.aspectKey === 'conjunction' && contact.angle === 'asc');
+    const separatingContact = separating.find(
+      (contact) => contact.aspectKey === 'conjunction' && contact.angle === 'asc',
+    );
+    if (applyingContact === undefined || separatingContact === undefined) {
+      throw new Error('expected a Saturn conjunction on the Ascendant');
+    }
+    expect(applyingContact.applying).toBe(true);
+    expect(applyingContact).not.toHaveProperty('motion');
+    expect(separatingContact.applying).toBe(false);
+    expect(separatingContact).not.toHaveProperty('motion');
+  });
+
+  it('gives the same applying boolean as the old delta × speed > 0 test for every nonzero delta and speed in a grid', async () => {
+    const engine = await getEngine();
+    const natal = await computeChartData(NATAL, engine);
+    const nowJd = (await julianDayFor(engine, resolveMoment(NATAL))) + 30 * 365.2425;
+    for (const delta of [-3, -2, -1, -0.5, 0.5, 1, 2, 3]) {
+      for (const speed of [-1.5, -0.5, -0.1, 0.1, 0.5, 1.5]) {
+        const contacts = await angleTransits(
+          [saturnAtOffset(natal.houses.ascendant, delta, speed)],
+          natal.houses,
+          nowJd,
+          engine,
+        );
+        const contact = contacts.find(
+          (candidate) => candidate.aspectKey === 'conjunction' && candidate.angle === 'asc',
+        );
+        if (contact === undefined) throw new Error(`expected a contact for delta ${delta}, speed ${speed}`);
+        expect(contact.applying, `delta ${delta}, speed ${speed}`).toBe(delta * speed > 0);
+        expect(contact).not.toHaveProperty('motion');
+      }
     }
   });
 });
