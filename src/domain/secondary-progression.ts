@@ -35,6 +35,7 @@ import type {
   HousePositions,
   HouseSystem,
   JulianDayUT,
+  PolarMc,
   Zodiac,
 } from '../ephemeris/types.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -57,6 +58,8 @@ export interface SecondaryProgressionOptions extends BodySetOptions {
   readonly houseSystem?: HouseSystem;
   readonly mcMethod?: ProgressedMcMethod;
   readonly zodiac?: Zodiac;
+  /** MC in polar regions (#2012); default towards equator. */
+  readonly polarMc?: PolarMc;
 }
 
 export interface SecondaryProgressionData {
@@ -94,7 +97,7 @@ export async function computeSecondaryProgression(
   if (sun === undefined) throw new Error('unreachable: sun is always in BODIES');
 
   const [natalHouses, natalPositions] = await Promise.all([
-    provider.houses(natalJd, place, houseSystem, options.zodiac),
+    provider.houses(natalJd, place, houseSystem, options.zodiac, options.polarMc),
     provider.positions(natalJd, bodyIdsFor(options), positionOptions),
   ]);
   const natalSun = natalPositions.find((position) => position.body === sun.id);
@@ -111,6 +114,7 @@ export async function computeSecondaryProgression(
       mcMethod,
       houseSystem,
       ...(options.zodiac === undefined ? {} : { zodiac: options.zodiac }),
+      ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
     },
   );
 

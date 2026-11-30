@@ -110,6 +110,7 @@ function progressionOptions(settings: SearchTimingSettings): Parameters<typeof c
     ...(settings.houseSystem === undefined ? {} : { houseSystem: settings.houseSystem }),
     ...(settings.mcMethod === undefined ? {} : { mcMethod: settings.mcMethod }),
     ...(settings.zodiac === undefined ? {} : { zodiac: settings.zodiac }),
+    ...(settings.polarMc === undefined ? {} : { polarMc: settings.polarMc }),
     ...(settings.includePholus === true ? { includePholus: true } : {}),
   };
 }

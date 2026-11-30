@@ -43,7 +43,7 @@
 /**
  * @module Progressions
  * @purpose Computes secondary (day-for-year) progressions, with a selectable method (quotidian, naibod, solarArc, naibodRa, solarArcRa) for progressing the MC and houses.
- * @conventions Bodies progress by direct day-for-year substitution; 'quotidian' recomputes houses outright at the progressed moment; 'naibod' advances the MC by the mean Sun's daily motion (NAIBOD_DAILY_MOTION) times age; 'solarArc' advances it by the true solar arc traveled; naibod/solarArc then derive the other angles and cusps from the progressed MC via housesFromArmc with the progressed-date obliquity (Solar Fire Deluxe guide §30.3.2.1, #1935), sidereal charts subtracting the standard ayanamsa afterwards; Sunshine ('I' and 'i') also passes housesFromArmc the progressed Sun's tropical declination (#1935); a user-defined ayanamsa keeps the rigid rotation via shiftHouses until the engine interface takes it; both Suns and the quotidian progressed houses are read in the requested zodiac. 'naibodRa' and 'solarArcRa' (#2039, the same guide section) advance the natal ARMC by the mean-Sun rate times age or by the progressed Sun's right-ascension arc, then derive the MC and all other angles from that ARMC the same way; the Suns' right ascensions are tropical.
+ * @conventions Bodies progress by direct day-for-year substitution; 'quotidian' recomputes houses outright at the progressed moment; 'naibod' advances the MC by the mean Sun's daily motion (NAIBOD_DAILY_MOTION) times age; 'solarArc' advances it by the true solar arc traveled; naibod/solarArc then derive the other angles and cusps from the progressed MC via housesFromArmc with the progressed-date obliquity (Solar Fire Deluxe guide §30.3.2.1, #1935), sidereal charts subtracting the standard ayanamsa afterwards; Sunshine ('I' and 'i') also passes housesFromArmc the progressed Sun's tropical declination (#1935); a user-defined ayanamsa keeps the rigid rotation via shiftHouses until the engine interface takes it; the polar MC convention (#2012) is applied to every progressed house call, and the longitude methods keep the progressed ARMC on the natal ARMC's branch (#2099); both Suns and the quotidian progressed houses are read in the requested zodiac. 'naibodRa' and 'solarArcRa' (#2039, the same guide section) advance the natal ARMC by the mean-Sun rate times age or by the progressed Sun's right-ascension arc, then derive the MC and all other angles from that ARMC the same way; the Suns' right ascensions are tropical.
  * @exports ProgressedMcMethod, TROPICAL_YEAR_DAYS, NAIBOD_DAILY_MOTION, ageInYears, progressedJulianDay, mcArc, mcRaArc, progressedAnglesKeepRigidShift, shiftHouses, progressedSunDeclination, computeProgressedHouses
  */
 import {
@@ -54,6 +54,7 @@ import {
   type HousePositions,
   type HouseSystem,
   type JulianDayUT,
+  type PolarMc,
   type Zodiac,
 } from '../ephemeris/types.js';
 
@@ -161,6 +162,8 @@ export interface SecondaryProgressionOptions {
   readonly houseSystem: HouseSystem;
   /** Zodiac both Suns and the quotidian houses are read in; tropical when unset. */
   readonly zodiac?: Zodiac;
+  /** MC in polar regions (#2012); default towards equator. */
+  readonly polarMc?: PolarMc;
 }
 
 export interface ProgressedHouses {
@@ -191,7 +194,7 @@ export async function computeProgressedHouses(
 
   const method = options.mcMethod;
   if (method === 'quotidian') {
-    const houses = await provider.houses(progressedJd, place, options.houseSystem, options.zodiac);
+    const houses = await provider.houses(progressedJd, place, options.houseSystem, options.zodiac, options.polarMc);
     return { progressedJd, ageInYears: age, mcMethod: 'quotidian', houses };
   }
   if (method === 'naibodRa' || method === 'solarArcRa') {
@@ -221,8 +224,23 @@ export async function computeProgressedHouses(
   const ayanamsa = zodiac?.kind === 'sidereal' ? await provider.ayanamsa(progressedJd, zodiac.ayanamsa) : 0;
   const tropicalMc = norm360(shifted.midheaven + ayanamsa);
   const armc = rightAscensionOf(tropicalMc, obliquity);
-  const fromArmc = await housesFromProgressedArmc(provider, progressedJd, armc, obliquity, ayanamsa, place, options);
-  const houses: HousePositions = { ...fromArmc, midheaven: shifted.midheaven };
+  // An "above horizon" natal MC can be the antipode of the ARMC point (#2099); its right ascension is then the
+  // ARMC + 180. Keep the progressed ARMC on the natal ARMC's branch, so the Ascendant is cast for the same sky.
+  const expected = norm360(natalHouses.armc + arc);
+  const branchArmc = Math.abs(((armc - expected + 540) % 360) - 180) > 90 ? norm360(armc + 180) : armc;
+  const fromArmc = await housesFromProgressedArmc(
+    provider,
+    progressedJd,
+    branchArmc,
+    obliquity,
+    ayanamsa,
+    place,
+    options,
+  );
+  // Keep the MC on the convention housesFromArmc applied: turn it 180 degrees when it is on the wrong branch.
+  const mcGap = Math.abs(((shifted.midheaven - fromArmc.midheaven + 540) % 360) - 180);
+  const midheaven = mcGap > 90 ? norm360(shifted.midheaven + 180) : shifted.midheaven;
+  const houses: HousePositions = { ...fromArmc, midheaven };
   return { progressedJd, ageInYears: age, mcMethod: options.mcMethod, houses };
 }
 
@@ -243,7 +261,14 @@ async function housesFromProgressedArmc(
   const sunDeclination = needsSunDeclination(options.houseSystem)
     ? await progressedSunDeclination(provider, progressedJd)
     : undefined;
-  const angles = await provider.housesFromArmc(armc, place.latitude, obliquity, options.houseSystem, sunDeclination);
+  const angles = await provider.housesFromArmc(
+    armc,
+    place.latitude,
+    obliquity,
+    options.houseSystem,
+    sunDeclination,
+    options.polarMc,
+  );
   const unShift = (deg: Degrees): Degrees => norm360(deg - ayanamsa);
   return {
     cusps: angles.cusps.map(unShift),
