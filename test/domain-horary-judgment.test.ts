@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { bodyByKey } from '../src/astrology/bodies.js';
+import { receptionsOf } from '../src/astrology/reception.js';
 import type { Aspect } from '../src/astrology/aspects.js';
 import type { BodyPosition } from '../src/ephemeris/types.js';
 import {
@@ -56,6 +57,20 @@ function indeterminateAspect(bodyA: number, bodyB: number, orb = 1): Aspect {
   return { ...aspect(bodyA, bodyB, false, orb), motion: 'indeterminate' };
 }
 
+// Positions for the two cases. The Sun (querent) at 0 deg, the Moon (quesited) at 10 deg, the direct
+// aspect forming. A third planet between them at 5 deg interposes (prohibition). A third planet at
+// 20 deg, past the Moon, reaches only the Moon (frustration).
+const pos = (body: number, longitude: number): BodyPosition => ({
+  body,
+  longitude,
+  latitude: 0,
+  longitudeSpeed: 1,
+  latitudeSpeed: 0,
+  distance: 1,
+  distanceSpeed: 0,
+  retrograde: false,
+});
+
 describe('significatorOf (#552)', () => {
   it('is the ruler of the house cusp sign', () => {
     const cusps = [0, 10, 40, 70, 100, 130, 160, 190, 220, 250, 280, 310, 340];
@@ -85,9 +100,14 @@ describe('judgePerfection (#552)', () => {
     expect(result.thirdBody).toBe(MARS);
   });
 
-  it('finds collection of light: a third body applying from both significators at once', () => {
+  it('finds collection of light: a weightier third body applying from both significators and received by both', () => {
     const aspects = [aspect(SATURN, SUN, true), aspect(SATURN, MOON, true)];
-    const result = judgePerfection(aspects, SUN, MOON);
+    // Saturn at 255.5 deg (Sagittarius) in a day chart: receptionsOf is non-empty for both the Sun and the Moon.
+    const positions = [pos(SUN, 0), pos(MOON, 10), pos(SATURN, 255.5)];
+    const context = { sect: 'day' as const, rulershipScheme: 'traditional' as const };
+    expect(receptionsOf(SATURN, 255.5, SUN, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(SATURN, 255.5, MOON, 'day').length).toBeGreaterThan(0);
+    const result = judgePerfection(aspects, SUN, MOON, positions, undefined, context);
     expect(result.kind).toBe('collection');
     expect(result.thirdBody).toBe(SATURN);
   });
@@ -148,20 +168,6 @@ describe('judgePerfection (#552)', () => {
     const result = judgePerfection(aspects, SUN, MOON, positions);
     expect(result.kind).toBe('directAspect');
     expect(result.timeToPerfectDays).toBeCloseTo(50);
-  });
-
-  // Positions for the two cases. The Sun (querent) at 0 deg, the Moon (quesited) at 10 deg, the direct
-  // aspect forming. A third planet between them at 5 deg interposes (prohibition). A third planet at
-  // 20 deg, past the Moon, reaches only the Moon (frustration).
-  const pos = (body: number, longitude: number): BodyPosition => ({
-    body,
-    longitude,
-    latitude: 0,
-    longitudeSpeed: 1,
-    latitudeSpeed: 0,
-    distance: 1,
-    distanceSpeed: 0,
-    retrograde: false,
   });
 
   it('reports prohibition when a third planet interposes between the significators (Lilly, p. 71)', () => {
@@ -225,7 +231,14 @@ describe('judgePerfection reads the aspect motion state (#2087)', () => {
 
   it('does not translate when the third body is exact to one significator and applying to the other', () => {
     const aspects = [exactAspect(MARS, SUN), aspect(MARS, MOON, true)];
-    const result = judgePerfection(aspects, SUN, MOON);
+    // Mars at 255.5 deg in a day chart is weightier than the Sun and Moon and received by both.
+    const positions = [pos(SUN, 0), pos(MOON, 10), pos(MARS, 255.5)];
+    expect(receptionsOf(MARS, 255.5, SUN, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(MARS, 255.5, MOON, 'day').length).toBeGreaterThan(0);
+    const result = judgePerfection(aspects, SUN, MOON, positions, undefined, {
+      sect: 'day',
+      rulershipScheme: 'traditional',
+    });
     expect(result.kind).not.toBe('translation');
     // Exact applies to both, so the same pair is a collection instead.
     expect(result.kind).toBe('collection');
@@ -283,6 +296,95 @@ describe('judgePerfection reads the aspect motion state (#2087)', () => {
     const aspects = [exactAspect(SUN, MOON), exactAspect(VENUS, MOON)];
     const positions = [at(SUN, 0), at(MOON, 10), at(VENUS, 20)];
     expect(judgePerfection(aspects, SUN, MOON, positions).kind).toBe('directAspect');
+  });
+});
+
+describe('collection and order (#2100)', () => {
+  const MERCURY = bodyByKey('mercury')?.id;
+  if (MERCURY === undefined) throw new Error('fixture bug: mercury missing from BODIES');
+  const day = { sect: 'day' as const, rulershipScheme: 'traditional' as const };
+  const moving = (body: number, longitude: number, longitudeSpeed: number): BodyPosition => ({
+    ...pos(body, longitude),
+    longitudeSpeed,
+  });
+
+  it('the audit’s Mercury case: the fastest planet does not collect', () => {
+    // Audit A-07: Mars 92 deg (0.50/day), Saturn 59 deg (0.03/day), Mercury 356 deg (1.50/day) applying to both.
+    const positions = [moving(MARS, 92, 0.5), moving(SATURN, 59, 0.03), moving(MERCURY, 356, 1.5)];
+    const aspects = [aspect(MERCURY, MARS, true), aspect(MERCURY, SATURN, true)];
+    // Saturn does not receive Mercury at 356 deg, so condition (c) fails too; the next test isolates the weight.
+    expect(receptionsOf(MERCURY, 356, MARS, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(MERCURY, 356, SATURN, 'day').length).toBe(0);
+    expect(judgePerfection(aspects, MARS, SATURN, positions, undefined, day).kind).not.toBe('collection');
+  });
+
+  it('a lighter planet received by both significators does not collect: weight alone decides', () => {
+    // Mercury at 58.5 deg is received by both Mars and Saturn, but Mercury is lighter than both.
+    const positions = [moving(MARS, 92, 0.5), moving(SATURN, 59, 0.03), moving(MERCURY, 58.5, 1.5)];
+    const aspects = [aspect(MERCURY, MARS, true), aspect(MERCURY, SATURN, true)];
+    expect(receptionsOf(MERCURY, 58.5, MARS, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(MERCURY, 58.5, SATURN, 'day').length).toBeGreaterThan(0);
+    expect(judgePerfection(aspects, MARS, SATURN, positions, undefined, day).kind).not.toBe('collection');
+  });
+
+  it('a weightier planet received by both collects', () => {
+    const positions = [pos(SUN, 0), pos(MOON, 10), pos(JUPITER, 251.5)];
+    const aspects = [aspect(JUPITER, SUN, true), aspect(JUPITER, MOON, true)];
+    expect(receptionsOf(JUPITER, 251.5, SUN, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(JUPITER, 251.5, MOON, 'day').length).toBeGreaterThan(0);
+    const result = judgePerfection(aspects, SUN, MOON, positions, undefined, day);
+    expect(result.kind).toBe('collection');
+    expect(result.thirdBody).toBe(JUPITER);
+  });
+
+  it('a weightier planet received by only one does not collect', () => {
+    const positions = [pos(SUN, 100), pos(MOON, 110), pos(SATURN, 0.5)];
+    const aspects = [aspect(SATURN, SUN, true), aspect(SATURN, MOON, true)];
+    expect(receptionsOf(SATURN, 0.5, SUN, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(SATURN, 0.5, MOON, 'day').length).toBe(0);
+    expect(judgePerfection(aspects, SUN, MOON, positions, undefined, day).kind).not.toBe('collection');
+  });
+
+  it('does not establish collection without positions and context', () => {
+    const aspects = [aspect(SATURN, SUN, true), aspect(SATURN, MOON, true)];
+    expect(judgePerfection(aspects, SUN, MOON)).toEqual({ kind: 'none' });
+  });
+
+  it('refranation: a station after the estimated perfection is not refranation', () => {
+    // Relative speed 0.5 deg/day over a 5 deg orb: perfection in 10 days. The Moon stations at day 12.
+    const positions = [moving(SUN, 0, 1), moving(MOON, 125, 0.5)];
+    const aspects = [aspect(SUN, MOON, true, 5)];
+    const late = judgePerfection(aspects, SUN, MOON, positions, { stationDays: new Map([[MOON, 12]]) });
+    expect(late.kind).toBe('directAspect');
+    expect(late.timeToPerfectDays).toBeCloseTo(10);
+    const early = judgePerfection(aspects, SUN, MOON, positions, { stationDays: new Map([[MOON, 8]]) });
+    expect(early.kind).toBe('refranation');
+  });
+
+  it('interference: equal estimated times do not prohibit (strict order)', () => {
+    // Direct: orb 5 at 0.5 deg/day = 10 days. Venus to the Sun: orb 2.5 at 0.25 deg/day = 10 days.
+    const positions = [moving(SUN, 0, 1), moving(MOON, 10, 0.5), moving(VENUS, 5, 0.75)];
+    const equal = [aspect(SUN, MOON, true, 5), aspect(VENUS, SUN, true, 2.5)];
+    expect(judgePerfection(equal, SUN, MOON, positions).kind).toBe('directAspect');
+    const sooner = [aspect(SUN, MOON, true, 5), aspect(VENUS, SUN, true, 2)];
+    expect(judgePerfection(sooner, SUN, MOON, positions).kind).toBe('prohibition');
+  });
+
+  it('sign-boundary perfection: perfection before the ingress stays directAspect; after it, signChange', () => {
+    const positions = [moving(SUN, 0, 1), moving(MOON, 125, 0.5)];
+    const aspects = [aspect(SUN, MOON, true, 5)];
+    expect(judgePerfection(aspects, SUN, MOON, positions, { signChangeDays: new Map([[SUN, 12]]) }).kind).toBe(
+      'directAspect',
+    );
+    const result = judgePerfection(aspects, SUN, MOON, positions, { signChangeDays: new Map([[SUN, 8]]) });
+    expect(result.kind).toBe('signChange');
+    expect(result.impedimentBody).toBe(SUN);
+  });
+
+  it('an exact contact to one significator is not translation', () => {
+    // Exact to the Moon, applying to the Sun: exact is not separating, so nothing is carried away from the Moon.
+    const aspects = [exactAspect(MARS, MOON), aspect(MARS, SUN, true)];
+    expect(judgePerfection(aspects, SUN, MOON).kind).not.toBe('translation');
   });
 });
 

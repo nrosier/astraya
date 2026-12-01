@@ -16,7 +16,7 @@ import {
   type HoraryJudgmentRecord,
   type SavedHoraryJudgment,
 } from '../store/horary-judgments.js';
-import type { HoraryPractitionerInput } from '../domain/horary-judgment.js';
+import { orderIsEstimated, type HoraryPractitionerInput } from '../domain/horary-judgment.js';
 import type { Store } from '../store/store.js';
 import { formatOffset } from '../time/resolve.js';
 import { formatCivilDate, formatCoordinate, formatFixed, formatTimestamp } from './format.js';
@@ -252,6 +252,7 @@ function SavedRecord({
         {summary.perfection.timeToPerfectDays !== undefined && (
           <p className="hint">{t.timing(formatFixed(summary.perfection.timeToPerfectDays, 1))}</p>
         )}
+        {orderIsEstimated(summary.perfection.kind) && <p className="hint">{t.orderEstimated}</p>}
         <p>{t.reception[summary.reception.kind]}</p>
         {summary.receptionAidsPerfection && <p className="hint">{t.receptionAidsPerfection}</p>}
         {/* The stored list, never recomputed. A version 1 record has none and says so; version 2 empty shows nothing. */}

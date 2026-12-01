@@ -23,14 +23,15 @@
 /**
  * @module domain/horary-judgment
  * @purpose Horary significator selection, perfection and impediment detection, reception, and relative-motion timing.
- * @conventions Scoped to the seven classical planets; forward station forecasts are supplied by the caller because ChartData has no future ephemeris context.
- * @exports HORARY_PLANET_IDS, Significator, significatorOf, PerfectionKind, PerfectionResult, HoraryMotionForecast, judgePerfection, HoraryJudgmentOptions, HoraryMoonInput, HoraryJudgment, receptionAidsPerfection, judgeHorary, HORARY_PRACTITIONER_KEYS, HoraryPractitionerKey, HoraryPractitionerInput, HORARY_PRACTITIONER_REASON_MAX_CHARACTERS, HORARY_PRACTITIONER_REASONS, practitionerInputFor
+ * @conventions Scoped to the seven classical planets; forward station forecasts are supplied by the caller because ChartData has no future ephemeris context. Collection follows Lilly (Christian Astrology, 1647, p. 126): both significators cast an aspect to a weightier planet than themselves and both receive it in an essential dignity. The weight is the sphere order of `HORARY_PLANET_IDS` (Lilly p. 108: application goes from the lighter to the more ponderous; p. 113: Saturn, Jupiter and Mars are the ponderous planets). Without positions and a sect/rulership context, collection cannot be established and is not reported. Which contact comes first (interference, sign change, refranation) is a constant-speed estimate from the current relative speed (`timeToPerfect`), not a solved ephemeris time.
+ * @exports HORARY_PLANET_IDS, Significator, significatorOf, PerfectionKind, PerfectionResult, HoraryMotionForecast, judgePerfection, CollectionContext, orderIsEstimated, HoraryJudgmentOptions, HoraryMoonInput, HoraryJudgment, receptionAidsPerfection, judgeHorary, HORARY_PRACTITIONER_KEYS, HoraryPractitionerKey, HoraryPractitionerInput, HORARY_PRACTITIONER_REASON_MAX_CHARACTERS, HORARY_PRACTITIONER_REASONS, practitionerInputFor
  */
 import { bodyById, bodyByKey } from '../astrology/bodies.js';
 import { aspectMotionOf, type Aspect } from '../astrology/aspects.js';
 import { rulerOf, type RulershipScheme } from '../astrology/dignities.js';
 import { horaryConsiderations, isRadical, type HoraryConsideration, type HoraryInput } from '../astrology/horary.js';
-import { mutualReceptionBetween, type MutualReceptionResult } from '../astrology/reception.js';
+import { mutualReceptionBetween, receptionsOf, type MutualReceptionResult } from '../astrology/reception.js';
+import type { Sect } from '../astrology/sect.js';
 import { signIndex } from '../astrology/signs.js';
 import { findStations } from '../astrology/stations.js';
 import type { BodyId, BodyPosition, Degrees, EphemerisProvider, JulianDayUT } from '../ephemeris/types.js';
@@ -141,16 +142,41 @@ function separates(aspect: Aspect | undefined): aspect is Aspect {
   return aspect !== undefined && aspectMotionOf(aspect) === 'separating';
 }
 
-/** The first third body applying from both significators at once, if any (collection of light). */
+/** What collection needs to read reception: the chart's sect and the rulership scheme. */
+export interface CollectionContext {
+  readonly sect: Sect;
+  readonly rulershipScheme: RulershipScheme;
+}
+
+function perfectsBoth(aspects: readonly Aspect[], third: BodyId, querent: BodyId, quesited: BodyId): boolean {
+  return perfects(aspectBetween(aspects, third, querent)) && perfects(aspectBetween(aspects, third, quesited));
+}
+
+/**
+ * The third body that collects the light of both significators (Lilly, Christian Astrology, p. 126): both contacts
+ * apply, it is weightier than both significators (earlier in `HORARY_PLANET_IDS`, p. 108 and p. 113), and each
+ * significator receives it in an essential dignity. Undefined without positions and context. The first qualifying
+ * planet in `HORARY_PLANET_IDS` order wins.
+ */
 function collectorOf(
   aspects: readonly Aspect[],
   others: readonly BodyId[],
   querent: BodyId,
   quesited: BodyId,
+  positions: readonly BodyPosition[] | undefined,
+  context: CollectionContext | undefined,
 ): BodyId | undefined {
-  return others.find(
-    (third) => perfects(aspectBetween(aspects, third, querent)) && perfects(aspectBetween(aspects, third, quesited)),
-  );
+  if (positions === undefined || context === undefined) return undefined;
+  const weight = (body: BodyId): number => HORARY_PLANET_IDS.indexOf(body);
+  return others.find((third) => {
+    if (!perfectsBoth(aspects, third, querent, quesited)) return false;
+    if (weight(third) >= weight(querent) || weight(third) >= weight(quesited)) return false;
+    const at = positions.find((position) => position.body === third)?.longitude;
+    if (at === undefined) return false;
+    return [querent, quesited].every(
+      (significator) => receptionsOf(third, at, significator, context.sect, context.rulershipScheme).length > 0,
+    );
+  });
 }
 
 function collectionHolds(
@@ -158,8 +184,15 @@ function collectionHolds(
   others: readonly BodyId[],
   querent: BodyId,
   quesited: BodyId,
+  positions: readonly BodyPosition[] | undefined,
+  context: CollectionContext | undefined,
 ): boolean {
-  return collectorOf(aspects, others, querent, quesited) !== undefined;
+  return collectorOf(aspects, others, querent, quesited, positions, context) !== undefined;
+}
+
+/** Whether the order of a perfection kind rests on constant-speed estimates, so the UI labels it as estimated. */
+export function orderIsEstimated(kind: PerfectionKind): boolean {
+  return kind === 'prohibition' || kind === 'frustration' || kind === 'signChange' || kind === 'refranation';
 }
 
 /** The result with the other rules that also held, in order and without the chosen kind. Absent when there are none. */
@@ -199,6 +232,7 @@ export function judgePerfection(
   quesited: BodyId,
   positions?: readonly BodyPosition[],
   motionForecast?: HoraryMotionForecast,
+  context?: CollectionContext,
 ): PerfectionResult {
   const direct = aspectBetween(aspects, querent, quesited);
   const others = HORARY_PLANET_IDS.filter((id) => id !== querent && id !== quesited);
@@ -302,13 +336,13 @@ export function judgePerfection(
     if (carriesFromQuerent || carriesFromQuesited) {
       return withAlsoApplies(
         { kind: 'translation', thirdBody: third, thirdBodyKey: bodyById(third)?.key ?? String(third) },
-        collectionHolds(aspects, others, querent, quesited) ? ['collection'] : [],
+        collectionHolds(aspects, others, querent, quesited, positions, context) ? ['collection'] : [],
       );
     }
   }
 
   // Collection: a third body applying from both significators at once.
-  const collector = collectorOf(aspects, others, querent, quesited);
+  const collector = collectorOf(aspects, others, querent, quesited, positions, context);
   if (collector !== undefined) {
     return { kind: 'collection', thirdBody: collector, thirdBodyKey: bodyById(collector)?.key ?? String(collector) };
   }
@@ -373,6 +407,7 @@ export function judgeHorary(
     quesited.ruler,
     data.positions,
     options.motionForecast,
+    { sect: data.sect, rulershipScheme: scheme },
   );
 
   const querentPosition = data.positions.find((p) => p.body === querent.ruler);

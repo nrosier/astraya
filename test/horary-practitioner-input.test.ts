@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import type { Aspect } from '../src/astrology/aspects.js';
 import { bodyByKey } from '../src/astrology/bodies.js';
 import { horaryConsiderations } from '../src/astrology/horary.js';
+import { receptionsOf } from '../src/astrology/reception.js';
+import type { BodyPosition } from '../src/ephemeris/types.js';
 import {
   HORARY_PRACTITIONER_KEYS,
   HORARY_PRACTITIONER_REASONS,
@@ -26,6 +28,7 @@ const SUN = id('sun');
 const MOON = id('moon');
 const MERCURY = id('mercury');
 const VENUS = id('venus');
+const SATURN = id('saturn');
 
 function aspect(bodyA: number, bodyB: number, applying: boolean, orb = 1): Aspect {
   return {
@@ -177,10 +180,28 @@ describe('alsoApplies, the set of rules that held (output-neutral)', () => {
     const aspects = [
       aspect(MERCURY, SUN, false),
       aspect(MERCURY, MOON, true),
-      aspect(VENUS, SUN, true),
-      aspect(VENUS, MOON, true),
+      aspect(SATURN, SUN, true),
+      aspect(SATURN, MOON, true),
     ];
-    const result = judgePerfection(aspects, SUN, MOON);
+    // Saturn at 255.5 deg in a day chart is weightier than both significators and received by both.
+    const positions: BodyPosition[] = [
+      {
+        body: SATURN,
+        longitude: 255.5,
+        latitude: 0,
+        distance: 1,
+        longitudeSpeed: 0.03,
+        latitudeSpeed: 0,
+        distanceSpeed: 0,
+        retrograde: false,
+      },
+    ];
+    expect(receptionsOf(SATURN, 255.5, SUN, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(SATURN, 255.5, MOON, 'day').length).toBeGreaterThan(0);
+    const result = judgePerfection(aspects, SUN, MOON, positions, undefined, {
+      sect: 'day',
+      rulershipScheme: 'traditional',
+    });
     expect(result.kind).toBe('translation');
     expect(result.thirdBody).toBe(MERCURY);
     expect(result.alsoApplies).toEqual(['collection']);
