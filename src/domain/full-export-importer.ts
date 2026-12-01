@@ -34,7 +34,7 @@
  * @module full-export-importer
  * @purpose Validates an untrusted FullExport document and stages a restore as op-log mutations, without writing anything.
  * @conventions Strict, fail-closed validation reusing person.ts's own field readers rather than a second parallel validator; version checked only against the imported FULL_EXPORT_VERSION constant, never a locally declared one; staging gives only a person new to this device the default calculation profile for what their file lacks (#806), and otherwise only ever emits mutations for fields that actually differ from the current Person (never a blind overwrite, and never a clear for a field the export omits), matching person-form.ts's own diffing rule that an untouched field must not get a newer timestamp than it already has.
- * @exports Result, ImportError, RestoreItem, RestorePreview, NewPersonDefaults, ExistingNotes, validateFullExport, stageFullExportRestore
+ * @exports Result, ImportError, ValidatedFullExport, RestoreItem, RestorePreview, NewPersonDefaults, ExistingNotes, validateFullExport, stageFullExportRestore
  */
 import { isRulershipChoice, type RulershipChoice } from '../astrology/rulership.js';
 import {
@@ -46,6 +46,14 @@ import {
   type ExportedPerson,
   type FullExport,
 } from './full-export.js';
+import {
+  stageHoraryRestore,
+  validateHoraryExport,
+  type ExistingHorary,
+  type ExportedHorary,
+  type HoraryRestorePreview,
+  type ValidatedHorary,
+} from './horary-export.js';
 import { lifeEventsMutation, readLifeEvents } from './life-events.js';
 import {
   readCalendar,
@@ -91,6 +99,9 @@ import { newId } from './id.js';
 
 /** The project's first reusable success/failure container — scoped here, not shared, since nothing else needs one yet. */
 export type Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+
+/** A validated file: its horary block (#2090) carries the counts of records a restore will skip, beside the ones it can write. */
+export type ValidatedFullExport = Omit<FullExport, 'horary'> & { readonly horary?: ValidatedHorary };
 
 export type ImportError =
   | { readonly kind: 'wrong-format'; readonly got: unknown }
@@ -387,7 +398,7 @@ function validatePreferences(raw: unknown, path: string): Result<FullExport['pre
  * points. Deliberately does not validate `natalChart`/`harmonicCharts`/`chartError`/
  * `calculation` — see the module doc for why; the returned `FullExport` simply omits them.
  */
-export function validateFullExport(value: unknown): Result<FullExport, ImportError> {
+export function validateFullExport(value: unknown): Result<ValidatedFullExport, ImportError> {
   if (!isRecord(value)) return malformed('', 'not an object');
   if (value.format !== FULL_EXPORT_FORMAT) {
     return { ok: false, error: { kind: 'wrong-format', got: value.format } };
@@ -431,6 +442,14 @@ export function validateFullExport(value: unknown): Result<FullExport, ImportErr
     const read = validateResearch(value.research, 'research');
     if (!read.ok) return malformed(read.path, read.reason);
     research = read.value;
+  }
+
+  // The optional horary block (#2090). Absent in every earlier file; present, it is validated strictly.
+  let horary: ValidatedHorary | undefined;
+  if (value.horary !== undefined) {
+    const read = validateHoraryExport(value.horary, 'horary');
+    if (!read.ok) return malformed(read.path, read.reason);
+    horary = read.value;
   }
 
   const people: ExportedPerson[] = [];
@@ -478,6 +497,7 @@ export function validateFullExport(value: unknown): Result<FullExport, ImportErr
       note: readText(value.note) ?? '',
       people,
       ...(research === undefined ? {} : { research }),
+      ...(horary === undefined ? {} : { horary }),
     },
   };
 }
@@ -514,6 +534,8 @@ const NO_NOTES: ExistingNotes = { birthNotes: new Map(), consultationNotes: new 
 export interface RestorePreview {
   /** What the file's saved queries, pins and annotations would add (#1194); absent when the file has none. */
   readonly research?: ResearchPreview;
+  /** What the file's saved horary judgments would add (#2090); absent when the file has none. */
+  readonly horary?: HoraryRestorePreview;
   readonly items: readonly RestoreItem[];
   readonly newCount: number;
   readonly updatedCount: number;
@@ -695,12 +717,16 @@ function restoreMutations(
  */
 export function stageFullExportRestore(
   // Only the people are staged, so only they are required: an AAF import (#591) has people and nothing else.
-  archive: Pick<FullExport, 'people'> & Partial<Pick<FullExport, 'research'>>,
+  archive: Pick<FullExport, 'people'> &
+    Partial<Pick<FullExport, 'research'>> & {
+      readonly horary?: ExportedHorary | ValidatedHorary;
+    },
   existingPeople: ReadonlyMap<string, Person>,
   deletedPeople: ReadonlyMap<string, Person> = new Map(),
   newPersonDefaults?: NewPersonDefaults,
   existingNotes: ExistingNotes = NO_NOTES,
   existingResearch?: ExistingResearch,
+  existingHorary?: ExistingHorary,
 ): RestorePreview {
   let newCount = 0;
   let updatedCount = 0;
@@ -739,8 +765,17 @@ export function stageFullExportRestore(
     archive.research === undefined || existingResearch === undefined
       ? undefined
       : stageResearchRestore(archive.research, existingResearch);
+  const horary =
+    archive.horary === undefined || existingHorary === undefined
+      ? undefined
+      : stageHoraryRestore(
+          // A block built by this app (not read back from a file) has nothing skipped yet.
+          { skippedVersion1: 0, skippedFutureVersion: 0, skippedReasonChanged: 0, ...archive.horary },
+          existingHorary,
+        );
   return {
     ...(research === undefined ? {} : { research }),
+    ...(horary === undefined ? {} : { horary }),
     items,
     newCount,
     updatedCount,

@@ -31,9 +31,203 @@
     },
     "note": { "type": "string" },
     "people": { "type": "array", "items": { "$ref": "#/$defs/exportedPerson" } },
-    "research": { "$ref": "#/$defs/exportedResearch" }
+    "research": { "$ref": "#/$defs/exportedResearch" },
+    "horary": { "$ref": "#/$defs/exportedHorary" }
   },
   "$defs": {
+    "exportedHorary": {
+      "type": "object",
+      "description": "Saved horary judgments (#2090, additive: the version stays 5). Live, readable, current-version judgments only, ordered by id; absent when there are none. An older reader ignores it",
+      "required": ["judgments"],
+      "additionalProperties": false,
+      "properties": {
+        "judgments": { "type": "array", "items": { "$ref": "#/$defs/exportedHoraryJudgment" } },
+        "omittedUnreadable": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Live judgments this build could not read exactly, or that are still on record version 1, left out of the file"
+        },
+        "questionsExcluded": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Judgments whose question text was held back because the export did not opt in (Q1); the judgment itself is still exported"
+        }
+      }
+    },
+    "exportedHoraryJudgment": {
+      "type": "object",
+      "description": "One saved judgment: its h- id, its question text only when the export opted in, and its record as stored",
+      "required": ["id", "record"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^h-[a-z2-7]{16}$" },
+        "question": {
+          "type": "string",
+          "description": "The question text; present only when the export opted in (Q1, default off) and the question was not empty"
+        },
+        "record": { "$ref": "#/$defs/exportedHoraryRecord" }
+      }
+    },
+    "exportedHoraryRecord": {
+      "type": "object",
+      "description": "HoraryJudgmentRecord as written by the export (src/store/horary-judgments.ts recordValue). The summary is stored, never recomputed",
+      "required": [
+        "version",
+        "civil",
+        "coordinates",
+        "witness",
+        "houseSystem",
+        "rulershipScheme",
+        "summary",
+        "practitionerInput"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 2,
+          "description": "HORARY_RECORD_VERSION. The export writes only version 2; a restore skips version 1 and any higher version, counted"
+        },
+        "civil": {
+          "type": "object",
+          "required": ["year", "month", "day", "hour", "minute", "second"],
+          "additionalProperties": false,
+          "properties": {
+            "year": { "type": "integer" },
+            "month": { "type": "integer" },
+            "day": { "type": "integer" },
+            "hour": { "type": "integer" },
+            "minute": { "type": "integer" },
+            "second": { "type": "integer" }
+          }
+        },
+        "coordinates": {
+          "type": "object",
+          "required": ["latitude", "longitude"],
+          "additionalProperties": false,
+          "properties": { "latitude": { "type": "number" }, "longitude": { "type": "number" } }
+        },
+        "witness": {
+          "type": "object",
+          "required": ["offsetMinutes", "zone", "tzdbFingerprint"],
+          "additionalProperties": false,
+          "properties": {
+            "offsetMinutes": { "type": "integer" },
+            "zone": { "type": "string" },
+            "tzdbFingerprint": { "type": "string" }
+          }
+        },
+        "placeLabel": { "type": "string" },
+        "houseSystem": {
+          "type": "string",
+          "description": "A house-system code this build offers (HORARY_HOUSE_SYSTEMS)"
+        },
+        "rulershipScheme": { "const": "traditional" },
+        "summary": { "$ref": "#/$defs/exportedHoraryRecordSummary" },
+        "practitionerInput": {
+          "type": "array",
+          "description": "Practitioner notes; each reason is the fixed canonical English text for its key, frozen at save time (at most 120 code points)",
+          "items": {
+            "type": "object",
+            "required": ["key", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "enum": [
+                  "non-radical-chart",
+                  "late-ascendant-limit",
+                  "house-by-exact-cusp",
+                  "perfection-orbs",
+                  "rule-order",
+                  "sign-change"
+                ]
+              },
+              "reason": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "exportedHoraryRecordSummary": {
+      "type": "object",
+      "description": "HoraryJudgmentSummary: the significators, perfection, reception, considerations and radicality the judgment was saved with",
+      "required": [
+        "querent",
+        "quesited",
+        "perfection",
+        "reception",
+        "receptionAidsPerfection",
+        "considerations",
+        "radical"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "querent": { "$ref": "#/$defs/exportedHoraryRecordSignificator" },
+        "quesited": { "$ref": "#/$defs/exportedHoraryRecordSignificator" },
+        "perfection": {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "directAspect",
+                "translation",
+                "collection",
+                "prohibition",
+                "frustration",
+                "signChange",
+                "refranation",
+                "none"
+              ]
+            },
+            "thirdBodyKey": { "type": "string" },
+            "impedimentBodyKey": { "type": "string" },
+            "timeToPerfectDays": { "type": "number" }
+          }
+        },
+        "reception": {
+          "type": "object",
+          "required": ["kind", "sameDignityType"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["none", "oneWay", "mutual"] },
+            "sameDignityType": { "type": "boolean" }
+          }
+        },
+        "receptionAidsPerfection": { "type": "boolean" },
+        "considerations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "applies", "softened"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "enum": [
+                  "ascendant-too-early",
+                  "ascendant-too-late",
+                  "moon-void-of-course",
+                  "moon-via-combusta",
+                  "saturn-in-seventh"
+                ]
+              },
+              "applies": { "type": "boolean" },
+              "softened": { "type": "boolean" }
+            }
+          }
+        },
+        "radical": { "type": "boolean" }
+      }
+    },
+    "exportedHoraryRecordSignificator": {
+      "type": "object",
+      "required": ["house", "rulerKey"],
+      "additionalProperties": false,
+      "properties": {
+        "house": { "type": "integer" },
+        "rulerKey": { "type": "string", "description": "The planet key that rules the house (a classical planet)" }
+      }
+    },
     "degreeParts": {
       "type": "object",
       "required": ["sign", "degree", "minute", "second"],

@@ -46,6 +46,7 @@ import {
   type RestorePreview,
 } from '../domain/full-export-importer.js';
 import { checkExportedCalculations, type PersonCalculationCheck } from '../domain/full-export-check.js';
+import type { ExistingHorary } from '../domain/horary-export.js';
 import { APP_VERSION } from '../version.js';
 import { PREFERENCES_SECTIONS, routeHref, type PreferencesSection } from './route.js';
 import { replaceRoute } from './nav-history.js';
@@ -59,6 +60,7 @@ import {
   useMotion,
 } from './appearance-settings.js';
 import { Button } from './primitives/Button.js';
+import { Checkbox } from './primitives/Checkbox.js';
 import { ChoiceGroup } from './primitives/ChoiceGroup.js';
 import { FileInput } from './primitives/FileInput.js';
 import { Select } from './primitives/Select.js';
@@ -126,6 +128,8 @@ export function PreferencesView({
   const [locale, setLocale] = useLocale();
   const [theme, setTheme] = useState<Theme>(() => readStoredTheme());
   const [status, setStatus] = useState<ExportStatus | undefined>(undefined);
+  // Question text is confidential (#2090), so it leaves the export only when the reader ticks this; off by default.
+  const [includeHoraryQuestions, setIncludeHoraryQuestions] = useState(false);
   const [preview, setPreview] = useState<RestorePreview | undefined>(undefined);
   const [restoring, setRestoring] = useState(false);
   const [checks, setChecks] = useState<readonly PersonCalculationCheck[] | undefined>(undefined);
@@ -154,12 +158,13 @@ export function PreferencesView({
     [t],
   );
 
-  const run = (what: string, action: () => void | Promise<void>): void => {
+  // An action may return a note to add after "exported" (the horary counts of #2090); the others return nothing.
+  const run = (what: string, action: () => Promise<string | undefined> | string | undefined): void => {
     setStatus({ kind: 'busy', text: t.exportPreparing(what) });
     void Promise.resolve()
       .then(action)
-      .then(() => {
-        setStatus({ kind: 'done', text: t.exportDone(what) });
+      .then((note) => {
+        setStatus({ kind: 'done', text: note === undefined ? t.exportDone(what) : `${t.exportDone(what)} ${note}` });
       })
       .catch((error: unknown) => {
         setStatus({ kind: 'error', text: t.exportFailed(error instanceof Error ? error.message : String(error)) });
@@ -184,8 +189,20 @@ export function PreferencesView({
         now,
         notes: store.state,
         research: buildResearchExport(store.state),
+        horaryJudgments: store.state.horaryJudgments,
+        includeHoraryQuestions,
       });
       downloadText(fullExportFilename(now), `${JSON.stringify(archive, null, 2)}\n`, 'application/json');
+      // Question text held back and judgments that could not be read exactly are counted, so the reader is told.
+      const excluded = archive.horary?.questionsExcluded ?? 0;
+      const unreadable = archive.horary?.omittedUnreadable ?? 0;
+      const note = [
+        excluded > 0 ? t.horaryQuestionsExcluded(excluded) : '',
+        unreadable > 0 ? t.horaryUnreadableLeftOut(unreadable) : '',
+      ]
+        .filter((line) => line !== '')
+        .join(' ');
+      return note === '' ? undefined : note;
     });
   };
 
@@ -218,6 +235,13 @@ export function PreferencesView({
       { key: 'people-aaf', label: t.exportPeopleAaf, run: exportPeopleAaf },
     ].map((item) => ({ ...item, disabled: exportNeedsStore })),
   );
+
+  // What this device already holds of the horary judgments, for the restore to skip (#2090); read, never written.
+  const existingHorary = (): ExistingHorary => ({
+    judgments: store?.state.horaryJudgments ?? new Map(),
+    deleted: { judgments: store?.state.deleted.horaryJudgments ?? new Map() },
+    erased: { judgments: store?.state.erased.horaryJudgments ?? new Set() },
+  });
 
   // Validate and stage only — nothing is written here. `confirmRestore` below is the one
   // place that calls `store.mutate`, and it does so once, for every person's mutations
@@ -278,6 +302,7 @@ export function PreferencesView({
           newPersonDefaults,
           store.state,
           store.state,
+          existingHorary(),
         );
         setPreview(staged);
         // The counts themselves are shown once, inside the preview panel below (`restoreStaged`)
@@ -291,7 +316,13 @@ export function PreferencesView({
 
   const confirmRestore = (): void => {
     if (preview === undefined || store === undefined) return;
-    const mutations = [...preview.items.flatMap((item) => item.mutations), ...(preview.research?.mutations ?? [])];
+    // People, research and saved horary judgments commit together in this one batch (#2090), so a restore is all or nothing.
+    const horaryMutations = preview.horary?.mutations ?? [];
+    const mutations = [
+      ...preview.items.flatMap((item) => item.mutations),
+      ...(preview.research?.mutations ?? []),
+      ...horaryMutations,
+    ];
     if (mutations.length === 0) {
       setPreview(undefined);
       setStatus({ kind: 'done', text: t.restoreNothingToApply });
@@ -299,15 +330,23 @@ export function PreferencesView({
     }
     const peopleMutations = preview.items.some((item) => item.mutations.length > 0);
     const research = preview.research;
-    const confirmText =
+    const horaryCount = preview.horary?.newJudgments ?? 0;
+    const researchHasMutations = research !== undefined && research.mutations.length > 0;
+    const baseConfirm =
       research !== undefined && !peopleMutations
         ? t.restoreResearchConfirm(research)
         : t.restoreConfirm(
             preview.newCount,
             preview.updatedCount,
             preview.deletedLocallyCount,
-            research === undefined || research.mutations.length === 0 ? '' : t.restoreResearchAlso(research),
+            researchHasMutations ? t.restoreResearchAlso(research) : '',
           );
+    const confirmText =
+      !peopleMutations && !researchHasMutations
+        ? t.restoreHoraryConfirm(horaryCount)
+        : horaryCount > 0
+          ? `${baseConfirm} ${t.restoreHoraryAlso(horaryCount)}`
+          : baseConfirm;
     if (!window.confirm(confirmText)) return;
     setRestoring(true);
     setStatus({ kind: 'busy', text: t.restoreApplying });
@@ -319,7 +358,7 @@ export function PreferencesView({
         window.location.hash = '#/people';
         setStatus({
           kind: 'done',
-          text: `${t.restoreApplied(preview.newCount, preview.updatedCount, preview.deletedLocallyCount)}${preview.research === undefined || preview.research.mutations.length === 0 ? '' : ` ${t.restoreResearchApplied(preview.research)}`}`,
+          text: `${t.restoreApplied(preview.newCount, preview.updatedCount, preview.deletedLocallyCount)}${researchHasMutations ? ` ${t.restoreResearchApplied(research)}` : ''}${horaryCount > 0 ? ` ${t.restoreHoraryApplied(horaryCount)}` : ''}`,
         });
       })
       .catch((error: unknown) => {
@@ -525,6 +564,12 @@ export function PreferencesView({
                 {t.cardExport}
               </h2>
               <p className="hint">{t.exportEverythingHint}</p>
+              <Checkbox
+                label={t.horaryQuestionsLabel}
+                description={t.horaryQuestionsHelp}
+                checked={includeHoraryQuestions}
+                onChange={setIncludeHoraryQuestions}
+              />
               <div className="preferences-action-group">
                 <Button
                   variant="plain"
@@ -582,6 +627,7 @@ export function PreferencesView({
                     )}
                   </p>
                   {preview.research !== undefined && <p>{t.restoreResearchStaged(preview.research)}</p>}
+                  {preview.horary !== undefined && <p>{t.restoreHoraryStaged(preview.horary)}</p>}
                   <SortableTable
                     wrap
                     caption={t.restorePreviewHeading}
