@@ -212,7 +212,7 @@ export function PersonForm({ personId }: { personId: string }): React.JSX.Elemen
     <main className="shell">
       {/* Save sits in the page header's top-right slot, and the save status dot beside the name (#896 owner spec 2026-11-01). */}
       <PageHeader
-        title={current.displayName.trim() === '' ? t.newPerson : current.displayName}
+        title={t.birthRecordTitle(current.displayName.trim() === '' ? t.newPerson : current.displayName)}
         titleAside={<SaveStatusDot dirty={dirty} />}
         basis={calculation.unreadable ? undefined : basisLine}
       >
@@ -245,19 +245,17 @@ export function PersonForm({ personId }: { personId: string }): React.JSX.Elemen
 
       {saveError !== undefined && <StatusMessage kind="error">{t.saveFailed(saveError)}</StatusMessage>}
 
-      <h2>{t.birthRecordHeading}</h2>
-
       {/* Two columns of cards (#795, #896, #895). The left column holds identity, place and the timezone status row;
           the right column holds notes, timezone details, export, replace and danger. The DOM order is the narrow (single-column) order; see app.css for the columns. */}
       <div className="birth-record">
         <div className="birth-record-column">
           <section className="birth-record-card birth-record-card--identity" aria-labelledby="birth-card-identity">
-            <h3 id="birth-card-identity">
+            <h2 id="birth-card-identity">
               {t.identityCardHeading}{' '}
               <Tooltip text={t.tagline} label={t.identityInfoLabel} className="primitive-tooltip-icon">
                 ?
               </Tooltip>
-            </h3>
+            </h2>
             <TextField
               label={t.nameLabel}
               value={current.displayName}
@@ -335,7 +333,7 @@ export function PersonForm({ personId }: { personId: string }): React.JSX.Elemen
           </section>
 
           <section className="birth-record-card birth-record-card--location" aria-labelledby="birth-card-location">
-            <h3 id="birth-card-location">{t.locationCardHeading}</h3>
+            <h2 id="birth-card-location">{t.locationCardHeading}</h2>
             <div data-health-field="place">
               <BirthPlaceSearch
                 onPick={(lat, lng, placeLabel) => {
@@ -400,7 +398,7 @@ export function PersonForm({ personId }: { personId: string }): React.JSX.Elemen
               </p>
               {resolved !== undefined && resolved.warnings.length > 0 && (
                 <div>
-                  <h4>{t.worthCheckingHeading}</h4>
+                  <h3>{t.worthCheckingHeading}</h3>
                   <ul className="warnings">
                     {resolved.warnings.map((warning) => (
                       <li
@@ -420,7 +418,7 @@ export function PersonForm({ personId }: { personId: string }): React.JSX.Elemen
 
         <div className="birth-record-column">
           <section className="birth-record-card birth-record-card--notes" aria-labelledby="birth-card-notes">
-            <h3 id="birth-card-notes">{t.notesCardHeading}</h3>
+            <h2 id="birth-card-notes">{t.notesCardHeading}</h2>
             {/* Notes autosave on their own (#919, owner 2026-11-01) and never drive Save or the status dot (2026-11-02). */}
             <AutosavedNoteField
               key={`birth/${personId}`}
@@ -531,7 +529,7 @@ export function PersonForm({ personId }: { personId: string }): React.JSX.Elemen
           />
 
           <section className="birth-record-card birth-record-card--danger" aria-labelledby="birth-card-danger">
-            <h3 id="birth-card-danger">{t.deleteHeading}</h3>
+            <h2 id="birth-card-danger">{t.deleteHeading}</h2>
             <p className="hint">{t.deleteHint}</p>
             <p>
               <Button type="button" variant="danger" className="primitive-button-form-action" onClick={remove}>

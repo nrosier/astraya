@@ -55,7 +55,7 @@ export function LifeEventsCard({ personId, personName, events, unreadable }: Lif
     <section className="birth-record-card birth-record-card--life-events" aria-labelledby={headingId}>
       {unreadable ? (
         <>
-          <h3 id={headingId}>{tPerson.lifeEventsHeading}</h3>
+          <h2 id={headingId}>{tPerson.lifeEventsHeading}</h2>
           <StatusMessage kind="partial" detail={tPerson.lifeEventsUnreadableDetail}>
             {tPerson.lifeEventsUnreadable}
           </StatusMessage>
@@ -63,7 +63,7 @@ export function LifeEventsCard({ personId, personName, events, unreadable }: Lif
       ) : (
         <>
           <div className="life-events-card-header">
-            <h3 id={headingId}>{tPerson.lifeEventsHeading}</h3>
+            <h2 id={headingId}>{tPerson.lifeEventsHeading}</h2>
             <Button
               ref={manageButton}
               size="compact"

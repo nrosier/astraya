@@ -216,6 +216,47 @@ describe('PersonForm card layout (#795)', () => {
   });
 });
 
+describe('Birth record page title and heading order (#2119)', () => {
+  function h1(): string {
+    return container?.querySelector('h1')?.textContent?.trim() ?? '';
+  }
+
+  afterEach(() => {
+    act(() => {
+      setLocale('en');
+    });
+  });
+
+  it('the page title names the feature and the person', async () => {
+    expect(h1()).toBe('Birth record · Ada Lovelace');
+    await act(async () => {
+      await store.mutate([{ entity: 'person', entityId: 'ada', field: 'displayName', value: '' }]);
+    });
+    expect(h1()).toBe('Birth record · New Person');
+  });
+
+  it('no heading level is skipped: the first heading after the H1 is an H2 and no H3 comes before it', () => {
+    const levels = [...(container?.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? [])].map((heading) =>
+      Number(heading.tagName.charAt(1)),
+    );
+    expect(levels[0]).toBe(1);
+    expect(levels[1]).toBe(2);
+    expect(levels.indexOf(3)).toBeGreaterThan(levels.indexOf(2));
+    let previous = 0;
+    for (const level of levels) {
+      expect(level, `heading levels ${JSON.stringify(levels)}`).toBeLessThanOrEqual(previous + 1);
+      previous = level;
+    }
+  });
+
+  it('nl title', () => {
+    act(() => {
+      setLocale('nl');
+    });
+    expect(h1()).toBe('Geboortegegevens · Ada Lovelace');
+  });
+});
+
 describe('birth record card styling uses tokens only (#795)', () => {
   const css = readFileSync(join(import.meta.dirname, '..', 'src', 'ui', 'app.css'), 'utf8').replace(
     /\/\*[\s\S]*?\*\//g,

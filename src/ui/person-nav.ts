@@ -64,8 +64,8 @@ export const PERSON_TABS: readonly PersonTab[] = [
 ];
 
 /**
- * Groups the tabs beyond the three fixed ones (`birth-record`/`chart`/`report`) and the
- * standalone `astrocartography` into astrologically-sensible families with subtabs (#398), so the
+ * Groups the tabs beyond the three fixed ones (`birth-record`/`chart`/`report`) and
+ * `astrocartography` (which sits in no family) into astrologically-sensible families with subtabs (#398), so the
  * top-level bar doesn't keep growing linearly as more techniques get wired in. Grouping and
  * reasoning: a real astrologer's own navigation habits, not engineering convenience —
  * "Transits & Forecast" is "what is the real sky doing against this chart"; "Progressions &
@@ -73,7 +73,8 @@ export const PERSON_TABS: readonly PersonTab[] = [
  * two people's charts interact". The charts cast for one person alone (natal, draconic, harmonic, returns) are one
  * page, the Charts page, with the type picked there, so they need no family here.
  * `astrocartography` is deliberately NOT in any family — it's spatial, not a different lens on
- * the same chart data, with its own distinct vocabulary and practitioner audience.
+ * the same chart data, with its own distinct vocabulary and practitioner audience. It renders
+ * after the families, last in the rail (#2119).
  */
 export type PersonTabFamilyKey = 'transits-forecast' | 'progressions-directions' | 'relationship-charts';
 

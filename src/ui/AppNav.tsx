@@ -57,7 +57,9 @@ import { isRailIconKey, RailNavItem, type RailIconKey } from './RailNavItem.js';
 // Charts is one destination (#511): the chart type is chosen on the page, not in this navigation.
 // 'consultation' (#563) is here too, not in LEADING_KEYS below — it needs a complete birth
 // moment (isTabEnabled), unlike the two tabs that are always reachable.
-const UNGROUPED_KEYS = new Set(['overview', 'consultation', 'birth-record', 'chart', 'report', 'astrocartography']);
+const UNGROUPED_KEYS = new Set(['overview', 'consultation', 'birth-record', 'chart', 'report']);
+// Location sits last (guide §2), after the families. It is in no family and not in UNGROUPED_KEYS.
+const TRAILING_KEYS = new Set(['astrocartography']);
 // Rendered first (Birth record, then Overview, #1347) — the two tabs a person can land on
 // regardless of completeness. The order comes from PERSON_TABS, which is filtered below.
 const LEADING_KEYS = new Set(['overview', 'birth-record']);
@@ -172,6 +174,7 @@ function PersonTabEntries({
           />
         );
       })}
+      {PERSON_TABS.filter((tab) => TRAILING_KEYS.has(tab.key)).map((tab) => renderTab(tab))}
     </>
   );
 }

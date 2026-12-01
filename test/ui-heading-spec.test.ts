@@ -85,6 +85,6 @@ describe('guide records the heading spec', () => {
     expect(guide).toContain('Prose h2 and h3 follow the same spec as cards');
     expect(guide).toContain('**Exceptions**');
     expect(guide).toContain('`.shell > h2`');
-    expect(guide).toContain('`.birth-record-card h3`');
+    expect(guide).toContain('`.birth-record-card h2`');
   });
 });

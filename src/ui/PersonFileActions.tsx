@@ -226,7 +226,7 @@ export function PersonFileActions({
                 <StatusMessage kind="zero">{t.noChanges}</StatusMessage>
               ) : (
                 <div className="person-file-preview">
-                  <h4>{t.changesHeading}</h4>
+                  <h3>{t.changesHeading}</h3>
                   <dl>
                     {staged.changes.map((change) => (
                       <Fragment key={change.field}>

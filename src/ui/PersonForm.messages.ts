@@ -18,7 +18,7 @@ const en = {
     'A one-hour error moves the Ascendant about 15°, so the resolved offset and how it was decided are shown below the fields that produced them.',
   saveFailed: (message: string) => `That did not save, so nothing was changed. ${message}`,
 
-  birthRecordHeading: 'Birth record',
+  birthRecordTitle: (name: string) => `Birth record · ${name}`,
 
   identityCardHeading: 'Identity and birth timestamp',
   identityInfoLabel: 'About the identity and birth timestamp',
@@ -131,7 +131,7 @@ const nl: typeof en = {
     'Een fout van een uur verplaatst de Ascendant ongeveer 15°, dus de opgeloste afwijking en hoe die is bepaald staan hieronder bij de velden die ze hebben opgeleverd.',
   saveFailed: (message: string) => `Dat is niet opgeslagen, er is dus niets veranderd. ${message}`,
 
-  birthRecordHeading: 'Geboortegegevens',
+  birthRecordTitle: (name: string) => `Geboortegegevens · ${name}`,
 
   identityCardHeading: 'Identiteit en geboortemoment',
   identityInfoLabel: 'Over de identiteit en het geboortemoment',

@@ -42,6 +42,7 @@ const ROUTES: readonly { readonly name: string; readonly path: string }[] = [
   { name: 'Primary directions', path: 'timing/primary-directions' },
   { name: 'Synastry', path: 'relationships/synastry' },
   { name: 'Solar return', path: 'charts/solar-return/wheel' },
+  { name: 'Birth record', path: 'birth-record' },
 ];
 
 test.describe('with the shared people (#799)', () => {
@@ -73,8 +74,13 @@ test.describe('with the shared people (#799)', () => {
       }
 
       await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      // A table caption is a heading, so wait for the data table before reading the outline.
-      await expect(page.locator('table').first()).toBeVisible({ timeout: 60_000 });
+      // A table caption is a heading, so wait for the data table before reading the outline. The birth record
+      // has no table: its cards are the h2 headings, so wait for the first card heading instead.
+      if (name === 'Birth record') {
+        await expect(page.locator('.birth-record-card h2').first()).toBeVisible({ timeout: 60_000 });
+      } else {
+        await expect(page.locator('table').first()).toBeVisible({ timeout: 60_000 });
+      }
 
       const headings = await page.evaluate<string[]>(
         `Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6')).map((h) => h.tagName.toLowerCase() + ' ' + (h.textContent || '').trim())`,
