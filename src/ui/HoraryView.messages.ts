@@ -52,7 +52,7 @@ const en = {
   perfection: {
     directAspect: 'The significators form a direct applying aspect.',
     translation: 'A third planet translates light between the significators.',
-    collection: 'A third planet collects light from both significators.',
+    collection: 'A weightier planet, received by both significators, collects the light of both.',
     prohibition: 'Another application perfects first and prohibits the matter.',
     frustration:
       'A third planet reaches a significator before the applying aspect can perfect: the matter is frustrated.',
@@ -78,6 +78,8 @@ const en = {
       'A significator changes sign before the aspect perfects; practitioners differ on whether it still counts.',
   },
   timing: (days: string) => `Estimated time to perfection: ${days} days.`,
+  orderEstimated:
+    'Which contact comes first is estimated from the planets’ speeds at the question time, not solved from the ephemeris.',
   reception: {
     none: 'No essential reception is found.',
     oneWay: 'One-way essential reception is present.',
@@ -199,7 +201,7 @@ const nl: typeof en = {
   perfection: {
     directAspect: 'De significatoren vormen een direct toepassend aspect.',
     translation: 'Een derde planeet vertaalt licht tussen de significatoren.',
-    collection: 'Een derde planeet verzamelt licht van beide significatoren.',
+    collection: 'Een zwaardere planeet, door beide significatoren ontvangen, verzamelt het licht van beide.',
     prohibition: 'Een andere toepassing perfectioneert eerst en verhindert de zaak.',
     frustration:
       'Een derde planeet bereikt een significator vóór het aspect perfectioneert: de zaak wordt gefrustreerd.',
@@ -223,6 +225,8 @@ const nl: typeof en = {
       'Een significator verandert van teken voordat het aspect perfectioneert; beoefenaars verschillen of het nog telt.',
   },
   timing: (days: string) => `Geschatte tijd tot perfectionering: ${days} dagen.`,
+  orderEstimated:
+    'Welk contact eerst komt, is geschat uit de snelheden van de planeten op het moment van de vraag, niet berekend uit de efemeride.',
   reception: {
     none: 'Er is geen essentiële receptie gevonden.',
     oneWay: 'Er is eenzijdige essentiële receptie aanwezig.',
