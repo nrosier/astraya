@@ -191,6 +191,27 @@ describe('PdfAiInterpretationPicker', () => {
     expect(rule).toContain('min-width: 0');
   });
 
+  it('renders every reorder button through the circle Button primitive (#2117)', async () => {
+    list.mockResolvedValue([entry('a', 'en'), entry('b', 'en'), entry('c', 'en')]);
+    setLocale('en');
+    const c = await mount({ selectedIds: ['a', 'b', 'c'] });
+    const buttons = [...c.querySelectorAll('ol button')];
+    expect(buttons).toHaveLength(6);
+    for (const b of buttons) {
+      expect(b.classList.contains('primitive-button-circle')).toBe(true);
+      expect(b.classList.contains('pdf-ai-move')).toBe(true);
+    }
+  });
+
+  it('leaves the size of .pdf-ai-move to the circle shape (#2117)', () => {
+    const css = readFileSync('src/ui/app.css', 'utf8');
+    const rule = /\.pdf-ai-move \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).not.toBe('');
+    expect(rule).not.toMatch(/\bwidth\s*:/);
+    expect(rule).not.toMatch(/\bheight\s*:/);
+    expect(rule).not.toMatch(/\bpadding\s*:/);
+  });
+
   it('shows time, description when present, and the specific type for each entry', async () => {
     list.mockResolvedValue([
       entry('a', 'en', {

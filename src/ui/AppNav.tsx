@@ -415,8 +415,8 @@ export function AppNav({ route }: { route: Route }): React.JSX.Element {
     <div className="app-nav-wrap">
       <PaletteTrigger />
       {/* Only shown below 1024px (`app.css`), where the nav is a panel under the header. */}
-      <button
-        type="button"
+      <Button
+        variant="plain"
         ref={toggleRef}
         className="app-nav-toggle"
         aria-expanded={menuOpen}
@@ -426,7 +426,7 @@ export function AppNav({ route }: { route: Route }): React.JSX.Element {
         }}
       >
         {menuOpen ? t.menuButtonClose : t.menuButton}
-      </button>
+      </Button>
       <nav id="app-nav" className={`app-nav${menuOpen ? ' open' : ''}`} aria-label={t.mainNavAriaLabel}>
         {/* Without a person the person entries stay, disabled with a tooltip (#1697), so the sidebar is the same on every screen. */}
         {personId !== undefined && store !== undefined ? (
