@@ -597,6 +597,8 @@ export function ReportView({
   const [showDegreeSymbol, setShowDegreeSymbol] = useShowDegreeSymbol();
   const [corpus, setCorpus] = useState<readonly CorpusEntry[] | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | undefined>(undefined);
+  // Bumped by the retry button and by the window's `online` event to re-run the corpus load (#2089).
+  const [retryCount, setRetryCount] = useState(0);
   // The reader's own corrections (#1338) are laid over the loaded corpus here rather than refetching it, so saving or
   // resetting one shows at once. `corpus` stays the text without them: that is the "original" the editor offers back.
   const store = useOptionalStore();
@@ -654,12 +656,33 @@ export function ReportView({
     return () => {
       cancelled = true;
     };
-  }, [locale]);
+  }, [locale, retryCount]);
+
+  // While the corpus is unavailable, a browser that comes back online re-runs the load (#2089).
+  useEffect(() => {
+    if (loadError === undefined) return;
+    const retryOnline = (): void => {
+      setRetryCount((count) => count + 1);
+    };
+    window.addEventListener('online', retryOnline);
+    return () => {
+      window.removeEventListener('online', retryOnline);
+    };
+  }, [loadError]);
 
   if (loadError !== undefined) {
     return (
       <div className="report">
         <StatusMessage kind="error">{t.couldNotLoad(loadError)}</StatusMessage>
+        <Button
+          type="button"
+          variant="quiet"
+          onClick={() => {
+            setRetryCount((count) => count + 1);
+          }}
+        >
+          {t.retryLoad}
+        </Button>
       </div>
     );
   }
