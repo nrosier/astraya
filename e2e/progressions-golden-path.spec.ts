@@ -50,7 +50,7 @@ test('a person with a known birth time gets a Progressions screen with technique
   await openSharedPerson(page, baseUrl, EINSTEIN);
 
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Progressions', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Progressions', exact: true }).click();
   await expect(page.getByRole('heading', { name: /progressions/i, level: 2 })).toBeVisible();
   await expect(page.locator('.page-header-basis')).toHaveText(
     'Tropical · Placidus · Mean node · Standard orbs · Secondary progression · Naibod MC · angles shifted by the Naibod arc, in longitude',
@@ -83,7 +83,7 @@ test('the contacts can be measured to the natal chart, the progressed chart or t
   test.setTimeout(60_000);
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Progressions', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Progressions', exact: true }).click();
   const target = page.getByLabel('Contacts to', { exact: true });
   await expect(target).toHaveValue('natal');
   // Each choice names its own table and its own columns; a choice with no contacts in orb says so instead.
@@ -108,6 +108,6 @@ test('a person with an unknown birth time is told progressions need one', async 
   await openSharedPerson(page, baseUrl, MARIC);
 
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Progressions', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Progressions', exact: true }).click();
   await expect(page.getByText(/need a known birth time/)).toBeVisible();
 });

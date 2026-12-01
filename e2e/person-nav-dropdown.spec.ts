@@ -50,7 +50,7 @@ async function personWithChart(page: Page): Promise<void> {
 }
 
 const entry = (page: Page, name: string) => page.getByRole('banner').getByRole('link', { name, exact: true });
-const tabs = (page: Page, name: string) => page.getByRole('tablist', { name: `${name} subtabs` });
+const tabs = (page: Page, name: string) => page.getByRole('navigation', { name: `${name} subtabs` });
 
 const SECTIONS = [
   { name: 'Transits & Forecast', url: /#\/people\/[^/]+\/timing\/transits$/, tabs: ['Transits', 'Forecast'] },
@@ -63,7 +63,7 @@ const SECTIONS = [
 ];
 
 for (const section of SECTIONS) {
-  test(`${section.name} is one sidebar link that opens its first sub-view, with the rest as tabs`, async () => {
+  test(`${section.name} is one sidebar link that opens its first sub-view, with the rest as links`, async () => {
     test.setTimeout(60_000);
     await personWithChart(page);
 
@@ -74,8 +74,8 @@ for (const section of SECTIONS) {
     await expect(entry(page, section.name)).toHaveAttribute('aria-current', 'page');
     const row = tabs(page, section.name);
     await expect(row).toBeVisible();
-    await expect(row.getByRole('tab')).toHaveText(section.tabs);
-    await expect(row.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
+    await expect(row.getByRole('link')).toHaveText(section.tabs);
+    await expect(row.getByRole('link').first()).toHaveAttribute('aria-current', 'page');
   });
 }
 
@@ -84,12 +84,12 @@ test('choosing a tab opens that sub-view and keeps the section entry current', a
   await personWithChart(page);
 
   await entry(page, 'Progressions & Directions').click();
-  await tabs(page, 'Progressions & Directions').getByRole('tab', { name: 'Profections', exact: true }).click();
+  await tabs(page, 'Progressions & Directions').getByRole('link', { name: 'Profections', exact: true }).click();
   await expect(page).toHaveURL(/#\/people\/[^/]+\/timing\/profections$/);
   await expect(entry(page, 'Progressions & Directions')).toHaveAttribute('aria-current', 'page');
-  await expect(tabs(page, 'Progressions & Directions').getByRole('tab', { name: 'Profections' })).toHaveAttribute(
-    'aria-selected',
-    'true',
+  await expect(tabs(page, 'Progressions & Directions').getByRole('link', { name: 'Profections' })).toHaveAttribute(
+    'aria-current',
+    'page',
   );
 });
 
@@ -98,7 +98,7 @@ test('a chosen section tab survives a reload of the same route (#882)', async ()
   await personWithChart(page);
 
   await entry(page, 'Progressions & Directions').click();
-  await tabs(page, 'Progressions & Directions').getByRole('tab', { name: 'Profections', exact: true }).click();
+  await tabs(page, 'Progressions & Directions').getByRole('link', { name: 'Profections', exact: true }).click();
   await expect(page).toHaveURL(/#\/people\/[^/]+\/timing\/profections$/);
   const url = page.url();
 
@@ -106,11 +106,11 @@ test('a chosen section tab survives a reload of the same route (#882)', async ()
   await expect(page).toHaveURL(url);
   await expect(tabs(page, 'Progressions & Directions')).toBeVisible();
   await expect(
-    tabs(page, 'Progressions & Directions').getByRole('tab', { name: 'Profections', exact: true }),
-  ).toHaveAttribute('aria-selected', 'true');
+    tabs(page, 'Progressions & Directions').getByRole('link', { name: 'Profections', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
   await expect(
-    tabs(page, 'Progressions & Directions').getByRole('tab', { name: 'Timing timeline', exact: true }),
-  ).toHaveAttribute('aria-selected', 'false');
+    tabs(page, 'Progressions & Directions').getByRole('link', { name: 'Timing timeline', exact: true }),
+  ).not.toHaveAttribute('aria-current');
   await expect(entry(page, 'Progressions & Directions')).toHaveAttribute('aria-current', 'page');
 });
 
@@ -133,7 +133,7 @@ async function tabUntilFocused(page: Page, target: Locator, description: string)
 }
 
 // Each section: the sub-view the sidebar entry opens first, and the next sub-view, reached from the keyboard. The bar is
-// a WAI-ARIA tablist (#1175): Tab stops on the open tab and ArrowRight moves to the next one, opening it.
+// route links (#2108): Tab reaches each link in turn and Enter opens it.
 const KEYBOARD_SECTIONS = [
   { name: 'Transits & Forecast', subView: 'Forecast', subViewUrl: /#\/people\/[^/]+\/timing\/forecast$/ },
   { name: 'Progressions & Directions', subView: 'Profections', subViewUrl: /#\/people\/[^/]+\/timing\/profections$/ },
@@ -141,7 +141,7 @@ const KEYBOARD_SECTIONS = [
 ];
 
 for (const section of KEYBOARD_SECTIONS) {
-  test(`${section.name}: the tab bar is reachable with Tab and its sub-views with the arrow keys (#882, #1175)`, async () => {
+  test(`${section.name}: the link row is reachable with Tab and its sub-views open with Enter (#882, #1175, #2108)`, async () => {
     test.setTimeout(60_000);
     await personWithChart(page);
 
@@ -149,37 +149,29 @@ for (const section of KEYBOARD_SECTIONS) {
     await page.keyboard.press('Enter');
     await expect(entry(page, section.name)).toHaveAttribute('aria-current', 'page');
 
-    const openTab = tabs(page, section.name).getByRole('tab', { selected: true });
-    await tabUntilFocused(page, openTab, `the open tab of ${section.name}`);
-    await page.keyboard.press('ArrowRight');
-    const subView = tabs(page, section.name).getByRole('tab', { name: section.subView, exact: true });
+    const subView = tabs(page, section.name).getByRole('link', { name: section.subView, exact: true });
+    await tabUntilFocused(page, subView, `the "${section.subView}" link of ${section.name}`);
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(section.subViewUrl);
-    await expect(subView).toHaveAttribute('aria-selected', 'true');
+    await expect(subView).toHaveAttribute('aria-current', 'page');
     await expect(subView).toBeFocused();
   });
 }
 
-test('Tools: every tool tab is reachable from the keyboard (#882, #1139)', async () => {
+test('Tools: every tool link is reachable from the keyboard (#882, #1139, #2108)', async () => {
   test.setTimeout(60_000);
   await gotoAndSettle(page, `${baseUrl}/#/people`);
   await tabUntilFocused(page, entry(page, 'Tools'), 'the Tools sidebar entry');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/explore\/cycles$/);
 
-  // The Tools bar is a WAI-ARIA tablist: Tab stops on the open tool's tab, and the arrow keys move to the others.
-  const toolTabs = page.getByRole('tablist', { name: 'Tools subtabs' });
-  const cycles = toolTabs.getByRole('tab', { name: 'Planetary cycles', exact: true });
-  await tabUntilFocused(page, cycles, 'the open "Planetary cycles" tool tab');
-  // Wait for each step's route and focus before the next key, as subview-nav.spec.ts does.
-  // The Tools menu order puts Graphic ephemeris after Planetary cycles (#1404), then Event search, then Eclipses.
-  await page.keyboard.press('ArrowRight');
-  await expect(page).toHaveURL(/#\/explore\/graphic-ephemeris$/);
-  await expect(toolTabs.getByRole('tab', { selected: true })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page).toHaveURL(/#\/explore\/event-search$/);
-  await page.keyboard.press('ArrowRight');
+  // The Tools row is plain route links: Tab reaches each tool's link and Enter opens it.
+  const toolLinks = page.getByRole('navigation', { name: 'Tools subtabs' });
+  const eclipses = toolLinks.getByRole('link', { name: 'Eclipses', exact: true });
+  await tabUntilFocused(page, eclipses, 'the "Eclipses" tool link');
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/explore\/eclipses$/);
-  await expect(toolTabs.getByRole('tab', { name: 'Eclipses', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(eclipses).toHaveAttribute('aria-current', 'page');
 });
 
 test('the section tab row has no automatically detectable accessibility violations', async () => {

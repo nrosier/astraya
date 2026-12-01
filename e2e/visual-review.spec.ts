@@ -160,7 +160,7 @@ test('capture the screens of the visual review', async ({ browser }) => {
   await shoot(page, '07-interpretation');
 
   await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
   await page.getByRole('table', { name: 'Contacts' }).waitFor({ timeout: 60_000 });
   await shoot(page, '08-transits');
 
@@ -182,7 +182,7 @@ test('capture the screens of the visual review', async ({ browser }) => {
   await page.keyboard.press('Escape');
   await filterDialog.waitFor({ state: 'hidden' });
 
-  await page.getByRole('tab', { name: 'Forecast', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Forecast', exact: true }).click();
   await page.getByRole('heading', { name: 'Daily', level: 2 }).waitFor({ timeout: 60_000 });
   await shoot(page, '09-forecast-daily');
   await page
@@ -199,7 +199,7 @@ test('capture the screens of the visual review', async ({ browser }) => {
     ['Solar Arc', '14-solar-arc', 'table'],
     ['Primary Directions (Placidus)', '15-primary-directions', '.timing-controls'],
   ] as const) {
-    await page.getByRole('tab', { name: tab, exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: tab, exact: true }).click();
     await page.locator(ready).first().waitFor({ timeout: 90_000 });
     await page.waitForTimeout(800);
     await shoot(page, slug);
@@ -284,8 +284,8 @@ test('capture the screens of the visual review', async ({ browser }) => {
   // #1261: a saved search in Continue where you left off.
   await page.getByRole('banner').getByRole('link', { name: 'Tools', exact: true }).click();
   await page
-    .getByRole('tablist', { name: 'Tools subtabs' })
-    .getByRole('tab', { name: 'Ephemeris research', exact: true })
+    .getByRole('navigation', { name: 'Tools subtabs' })
+    .getByRole('link', { name: 'Ephemeris research', exact: true })
     .click();
   await page.getByLabel('Query name', { exact: true }).fill('Mars stations 2027');
   await page.getByRole('button', { name: 'Save query', exact: true }).click();
@@ -338,17 +338,17 @@ test('capture the screens of the visual review', async ({ browser }) => {
 
   // #1407: Progressions with the contacts measured to the transits, and Solar Arc directed in declination.
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Progressions', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Progressions', exact: true }).click();
   await page.getByLabel('Contacts to', { exact: true }).selectOption('transit');
   await page.getByRole('table', { name: 'Progressed positions' }).waitFor({ timeout: 60_000 });
   await shoot(page, '52-progressions-contacts-transit');
-  await page.getByRole('tab', { name: 'Solar Arc', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Solar Arc', exact: true }).click();
   await page.getByLabel('Directed in', { exact: true }).selectOption('declination');
   await page.getByRole('table', { name: 'Directed declinations' }).waitFor({ timeout: 60_000 });
   await shoot(page, '53-solar-arc-declination');
 
   // #1401, #1356, #1545: the timing timeline (orb windows, pass numbers, technique tags on the bars).
-  await page.getByRole('tab', { name: 'Timing timeline', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Timing timeline', exact: true }).click();
   await page.locator('.gantt').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(800);
   await shoot(page, '54-timing-timeline');
@@ -433,7 +433,7 @@ test('capture the M13 and M14 screens', async ({ browser }) => {
   // #1641: the wheel after a strict body filter (four transiting planets, four natal points, every aspect type), so it
   // draws only those bodies and the lines between them.
   await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
   await page.getByRole('table', { name: 'Contacts' }).waitFor({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Change filters', exact: true }).click();
   const transiting = page.getByRole('group', { name: 'Transiting planets', exact: true });
@@ -654,7 +654,7 @@ test('capture the #1798, #1802 and #1834 screens', async ({ browser }) => {
 
   // #1834: Progressions with its Technique, MC method and Contacts-to row in view.
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Progressions', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Progressions', exact: true }).click();
   await page.getByRole('table', { name: 'Progressed positions' }).waitFor({ timeout: 60_000 });
   // The phone shot is the whole page, taken from the top: a scrolled full-page shot draws the sticky header mid-page,
   // and the hidden skip link just above it shows up in the capture though no one can see it on a phone.
@@ -683,7 +683,7 @@ test('capture the #1798, #1802 and #1834 screens', async ({ browser }) => {
     ['Synastry', 'Compare with', '73-synastry-controls'],
   ] as const) {
     await page.getByRole('link', { name: 'Relationship Charts', exact: true }).first().click();
-    await page.getByRole('tab', { name: tab, exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: tab, exact: true }).click();
     await page.getByLabel(label).selectOption({ label: 'Max Born' });
     await page.locator('div.chart-wheel').waitFor({ timeout: 60_000 });
     await page.waitForTimeout(500);
@@ -780,7 +780,7 @@ test('capture the #2029, #2040 and #2045 screens', async ({ browser }) => {
       .first()
       .click();
     await page
-      .getByRole('tab', { name: nl ? 'Primaire directies (Placidus)' : 'Primary Directions (Placidus)', exact: true })
+      .getByRole('link', { name: nl ? 'Primaire directies (Placidus)' : 'Primary Directions (Placidus)', exact: true })
       .click();
     const controls = page.locator('.timing-controls');
     await controls.first().waitFor({ timeout: 90_000 });
@@ -870,15 +870,15 @@ test('capture the #2018, #2019, #2027 and #2028 screens', async ({ browser }) =>
   // #2027: the heading rows, signed out, on both tabs.
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
   await page.getByRole('table', { name: 'Contacts' }).waitFor({ timeout: 60_000 });
   await shoot(page, '81-transits-heading-controls', atTop);
-  await page.getByRole('tab', { name: 'Forecast', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Forecast', exact: true }).click();
   await page.getByRole('heading', { name: 'Daily', level: 2 }).waitFor({ timeout: 60_000 });
   await shoot(page, '82-forecast-heading-controls', atTop);
 
   // #2028: the placement card, idle (signed out, so the button gives its sign-in reason).
-  await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
   await page.locator('div.chart-wheel').waitFor({ timeout: 60_000 });
   const saturn = page.locator('div.chart-wheel .chart-point[data-body="saturn"][data-ring="1"] .chart-hit-area');
   const card = page.locator('.chart-isolation-panel');
@@ -908,7 +908,7 @@ test('capture the #2018, #2019, #2027 and #2028 screens', async ({ browser }) =>
   await signIn(page, 'visual-review', 'correct-horse-battery-review');
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
   await page.locator('div.chart-wheel').waitFor({ timeout: 60_000 });
   await showCard();
   await card.getByRole('button', { name: 'Interpret the tensions of this placement', exact: true }).click();
@@ -951,7 +951,7 @@ test('capture the #2018, #2019, #2027 and #2028 screens', async ({ browser }) =>
 
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Timing timeline', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Timing timeline', exact: true }).click();
   await page.locator('.gantt').first().waitFor({ timeout: 90_000 });
   await line.waitFor({ timeout: 60_000 });
   await showLine();
@@ -962,7 +962,8 @@ test('capture the #2018, #2019, #2027 and #2028 screens', async ({ browser }) =>
   await shoot(page, '88-timeline-heading-controls', atTop);
   await setLanguage(page, 'NL');
   const gantt = page.locator('.gantt').first();
-  if (!(await gantt.isVisible())) await page.getByRole('tab', { name: 'Tijdlijn', exact: true }).click();
+  if (!(await gantt.isVisible()))
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Tijdlijn', exact: true }).click();
   await gantt.waitFor({ timeout: 90_000 });
   await shoot(page, '89-timeline-heading-controls-dutch', atTop);
   await app.close();

@@ -1,11 +1,11 @@
 /**
  * The sub-view tabs of a sidebar section with sub-views (#882): Transits & Forecast, Progressions & Directions,
  * Relationship Charts. The sidebar holds one entry per section; the section's frame (`SectionLayout.tsx`, #1175) lists
- * the sub-views as a Tabs bar above the open screen. This module is the pure part: which tabs a route has.
+ * the sub-views as a row of route links above the open screen. This module is the pure part: which tabs a route has.
  */
 /**
  * @module SectionNav
- * @purpose Pure logic for the sub-view tabs of the three person sections (Transits & Forecast, Progressions & Directions, Relationship Charts): which section and tabs a route has (#882); the Tabs frame is SectionLayout (#1175), Tools has ToolsLayout (#1139).
+ * @purpose Pure logic for the sub-view tabs of the three person sections (Transits & Forecast, Progressions & Directions, Relationship Charts): which section and tabs a route has (#882); the route-link frame is SectionLayout (#1175), Tools has ToolsLayout (#1139).
  * @conventions Pure, so tab logic is tested without a DOM. Returns null on a route outside those sections, Tools included. Each tab keeps its unchanged route href.
  * @exports sectionTabsFor, SectionTabs
  */

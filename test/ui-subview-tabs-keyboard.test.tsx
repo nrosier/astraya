@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Keyboard reachability of the sub-view tabs of every multi-view person section (#882, #1175): the tab bar has one
- * tab in the tab order, and the arrow keys, Home and End open the sub-view they land on at its unchanged route.
- * Covers Transits & Forecast, Progressions & Directions and Relationship Charts; Tools is checked in
+ * Keyboard reachability of the sub-views of every multi-view person section (#882, #1175, #2108): the sub-views are
+ * plain route links, so every one is in the tab order and its href is the sub-view's unchanged route. Covers Transits & Forecast, Progressions & Directions and Relationship Charts; Tools is checked in
  * ui-tools-layout.test.tsx (#1139).
  */
 import { act } from 'react';
@@ -41,41 +40,24 @@ async function mount(href: string): Promise<HTMLElement> {
   return container;
 }
 
-function press(target: Element, key: string): void {
-  act(() => {
-    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-  });
-}
-
 const SECTIONS: readonly { readonly name: string; readonly href: string }[] = [
   { name: 'Transits & Forecast', href: '#/people/p-abcdefghijklmnop/timing/transits' },
   { name: 'Progressions & Directions', href: '#/people/p-abcdefghijklmnop/timing/profections' },
   { name: 'Relationship Charts', href: '#/people/p-abcdefghijklmnop/relationships/synastry' },
 ];
 
-describe('section sub-view tabs are keyboard reachable (#882, #1175)', () => {
+describe('section sub-view links are keyboard reachable (#882, #1175, #2108)', () => {
   for (const section of SECTIONS) {
-    it(`${section.name}: one tab in tab order, and arrow, Home and End keys open the sub-views`, async () => {
+    it(`${section.name}: every sub-view link is in tab order with its route href`, async () => {
       const box = await mount(section.href);
       const found = sectionTabsFor(parseRoute(section.href));
       if (found === null) throw new Error('fixture bug: not a section route');
-      const tabs = found.tabs;
-      const openIndex = tabs.findIndex((tab) => tab.key === found.activeKey);
-      const strip = box.querySelector('[role="tablist"]');
-      if (strip === null) throw new Error('fixture bug: no tablist');
-      expect(box.querySelectorAll('[role="tab"]')).toHaveLength(tabs.length);
-      expect(
-        Array.from(box.querySelectorAll<HTMLElement>('[role="tab"]')).filter((tab) => tab.tabIndex === 0),
-      ).toHaveLength(1);
-
-      press(strip, 'End');
-      expect(window.location.hash).toBe(tabs[tabs.length - 1]?.href);
-      press(strip, 'Home');
-      expect(window.location.hash).toBe(tabs[0]?.href);
-      // The open sub-view is what an arrow key moves from, so Home then ArrowRight lands on the second tab only
-      // when the open one is the first; here the open tab decides.
-      press(strip, 'ArrowRight');
-      expect(window.location.hash).toBe(tabs[(openIndex + 1) % tabs.length]?.href);
+      const links = Array.from(box.querySelectorAll<HTMLAnchorElement>('.tab-row__tabs a'));
+      expect(links).toHaveLength(found.tabs.length);
+      expect(links.map((link) => link.tabIndex)).toEqual(found.tabs.map(() => 0));
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(found.tabs.map((tab) => tab.href));
+      expect(box.querySelector('[role="tab"], [role="tablist"]')).toBeNull();
+      expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(1);
     });
   }
 });

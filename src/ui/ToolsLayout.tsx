@@ -1,13 +1,13 @@
 /**
- * The shared frame of every Tools page (#1139): a "Tools" page header, the tools as a tab bar in the shared Tabs
- * primitive (the same strip the Preferences and report screens use), and the open tool's screen in the tab panel,
+ * The shared frame of every Tools page (#1139): a "Tools" page header, the tools as a row of route links in the shared ScrollingTabRow
+ * primitive (the same strip the Preferences and report screens use), and the open tool's screen below the links,
  * where it keeps its own name as a section heading. Owner decision on #1139 (2026-11-04), which reverses the
  * ordinary-link row of #1050 for this section only.
  */
 /**
  * @module ToolsLayout
- * @purpose Frames the Tools screens (Planetary cycles, Ephemeris research, Eclipses, Horary, Electional, Rectification) with a "Tools" h1 and a Tabs bar, replacing the SectionNav link row for this section (#1139); the frame itself is `SectionLayout` (#1175).
- * @conventions Mounted by App.tsx around the open Tools screen; a thin wrapper that gives `SectionLayout` the tools, their hrefs and their translated labels. Tab and panel ids keep the `tools` prefix.
+ * @purpose Frames the Tools screens (Planetary cycles, Ephemeris research, Eclipses, Horary, Electional, Rectification) with a "Tools" h1 and a row of route links, replacing the SectionNav link row for this section (#1139); the frame itself is `SectionLayout` (#1175).
+ * @conventions Mounted by App.tsx around the open Tools screen; a thin wrapper that gives `SectionLayout` the tools, their hrefs and their translated labels. The heading id keeps the `tools` prefix.
  * @exports ToolsLayout
  */
 import { appNavMessages } from './AppNav.messages.js';

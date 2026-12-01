@@ -158,7 +158,7 @@ test.describe('Tone pills take clicks on their words (#1853)', () => {
     test.setTimeout(90_000);
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Relationship Charts', exact: true }).click();
-    await page.getByRole('tab', { name: 'Composite', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Composite', exact: true }).click();
     await page.getByLabel('Compose with').selectOption({ label: 'Max Born' });
     await expectToneWordsToggle(page, 'composite');
     await expectControlsInRow(page, 'composite');

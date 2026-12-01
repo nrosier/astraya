@@ -183,7 +183,7 @@ test('on Transits the text above the wheel runs as wide as the wheel (#1225)', a
   await page.setViewportSize({ width: 1280, height: 800 });
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).first().click();
-  await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
   const wheel = page.locator('div.chart-wheel');
   await expect(wheel).toBeVisible({ timeout: 60_000 });
   // The text sits in the collapsible explainer under the date bar (#1400, #1440); open it first.

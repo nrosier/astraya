@@ -44,11 +44,11 @@ test.afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('Tools is one sidebar link on every screen; its tools are tabs on the page (#882)', async ({ page }) => {
+test('Tools is one sidebar link on every screen; its tools are links on the page (#882)', async ({ page }) => {
   test.setTimeout(60_000);
   await gotoAndSettle(page, `${baseUrl}/#/people`);
   const header = page.getByRole('banner');
-  const toolsTabs = page.getByRole('tablist', { name: 'Tools subtabs' });
+  const toolsTabs = page.getByRole('navigation', { name: 'Tools subtabs' });
 
   // No sub-menu: the entry is a link, not a dropdown button, and it opens the first tool.
   await expect(header.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
@@ -64,11 +64,11 @@ test('Tools is one sidebar link on every screen; its tools are tabs on the page 
     'Electional search',
     'Birth-time rectification',
   ]) {
-    await expect(toolsTabs.getByRole('tab', { name, exact: true })).toBeVisible();
+    await expect(toolsTabs.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  await toolsTabs.getByRole('tab', { name: 'Eclipses', exact: true }).click();
+  await toolsTabs.getByRole('link', { name: 'Eclipses', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Eclipses', level: 2 })).toBeVisible();
-  await expect(toolsTabs.getByRole('tab', { name: 'Eclipses', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(toolsTabs.getByRole('link', { name: 'Eclipses', exact: true })).toHaveAttribute('aria-current', 'page');
 
   // It is there on screens that have nothing to do with a person.
   await gotoAndSettle(page, `${baseUrl}/#/about`);
