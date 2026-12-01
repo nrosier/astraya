@@ -57,7 +57,10 @@ test('changing a significator dims/undims the bi-wheel, and the result region ne
 
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Primary Directions (Placidus)', exact: true }).click();
+  await page
+    .locator('nav.section-tabs')
+    .getByRole('link', { name: 'Primary Directions (Placidus)', exact: true })
+    .click();
 
   const stack = page.locator('.timing-stack');
   await expect(stack.locator('.chart-wheel')).toBeVisible();

@@ -46,7 +46,7 @@ test.afterAll(async () => {
 async function openTimeline(): Promise<void> {
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Timing timeline', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Timing timeline', exact: true }).click();
   await expect(page.locator('.gantt')).toBeVisible({ timeout: 60_000 });
 }
 
@@ -122,7 +122,7 @@ test('cards on the timing pages are one default gap apart, whatever sits between
   expect(timeline.length).toBeGreaterThan(0);
   for (const space of timeline) expect(space).toBeCloseTo(gap, 0);
 
-  await page.getByRole('tab', { name: 'Profections', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Profections', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Profection/ }).first()).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.profection-meanings')).toBeVisible({ timeout: 60_000 });
   const profections = await between();

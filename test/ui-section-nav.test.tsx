@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The sub-view tabs of the sidebar sections (#882, #1175): Transits & Forecast, Progressions & Directions and
- * Relationship Charts each show their sub-views as a Tabs bar under a section h1, and the first tab is the sub-view the
+ * Relationship Charts each show their sub-views as a row of route links (#2108) under a section h1, and the first tab is the sub-view the
  * section's single sidebar entry opens (`AppNav.tsx`).
  */
 import { act } from 'react';
@@ -45,7 +45,7 @@ async function mount(route: Route): Promise<HTMLElement> {
 }
 
 const labels = (box: HTMLElement): (string | null)[] =>
-  Array.from(box.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent);
+  Array.from(box.querySelectorAll('.tab-row__tabs a')).map((link) => link.textContent);
 
 describe('sectionTabsFor', () => {
   it('lists each person section in order, first sub-view first, on unchanged routes', () => {
@@ -62,7 +62,7 @@ describe('sectionTabsFor', () => {
     }
   });
 
-  it('draws nothing for the Tools routes (their Tabs bar is ToolsLayout, #1139) or other routes', () => {
+  it('draws nothing for the Tools routes (their link row is ToolsLayout, #1139) or other routes', () => {
     expect(sectionTabsFor(parseRoute('#/explore/eclipses'))).toBeNull();
     expect(sectionTabsFor(parseRoute('#/people'))).toBeNull();
     expect(sectionTabsFor(parseRoute('#/people/p-abcdefghijklmnop/birth-record'))).toBeNull();
@@ -72,16 +72,17 @@ describe('sectionTabsFor', () => {
 });
 
 describe('PersonSectionLayout (#1175)', () => {
-  it('draws the Relationship Charts frame with the open tab selected and the screen in the panel', async () => {
+  it('draws the Relationship Charts frame with the open link current and the screen in the panel', async () => {
     const box = await mount(parseRoute('#/people/p-abcdefghijklmnop/relationships/composite'));
     expect(box.querySelector('h1')?.textContent).toBe('Relationship Charts');
     expect(box.querySelector('nav[aria-label="Relationship Charts subtabs"]')).not.toBeNull();
     expect(labels(box)).toEqual(['Synastry', 'Composite']);
-    expect(box.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Composite');
-    expect(box.querySelector('#relationship-charts-panel-composite h2')?.textContent).toBe('The open screen');
+    expect(box.querySelectorAll('.tab-row__tabs a[aria-current="page"]')).toHaveLength(1);
+    expect(box.querySelector('.tab-row__tabs a[aria-current="page"]')?.textContent).toBe('Composite');
+    expect(box.querySelector('.section-panel h2')?.textContent).toBe('The open screen');
   });
 
-  it('draws the Progressions & Directions and Transits & Forecast tabs', async () => {
+  it('draws the Progressions & Directions and Transits & Forecast links', async () => {
     const box = await mount(parseRoute('#/people/p-abcdefghijklmnop/timing/profections'));
     expect(box.querySelector('h1')?.textContent).toBe('Progressions & Directions');
     expect(labels(box)).toEqual([
@@ -100,16 +101,21 @@ describe('PersonSectionLayout (#1175)', () => {
     expect(labels(transits)).toEqual(['Transits', 'Forecast']);
   });
 
-  it('keeps exactly one tab in the tab order, as the Tools bar does', async () => {
+  it('draws plain links (no ARIA tabs), every one in the tab order, each at its sub-view route', async () => {
     const box = await mount(parseRoute('#/people/p-abcdefghijklmnop/timing/transits'));
-    const tabs = Array.from(box.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1]);
+    const links = Array.from(box.querySelectorAll<HTMLAnchorElement>('.tab-row__tabs a'));
+    expect(links.map((link) => link.tabIndex)).toEqual([0, 0]);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '#/people/p-abcdefghijklmnop/timing/transits',
+      '#/people/p-abcdefghijklmnop/timing/forecast',
+    ]);
+    expect(box.querySelector('[role="tab"], [role="tablist"]')).toBeNull();
   });
 
   it('draws only the screen outside the three sections', async () => {
     const box = await mount(parseRoute('#/people'));
     expect(box.querySelector('h1')).toBeNull();
-    expect(box.querySelector('[role="tablist"]')).toBeNull();
+    expect(box.querySelector('nav')).toBeNull();
     expect(box.querySelector('h2')?.textContent).toBe('The open screen');
   });
 });

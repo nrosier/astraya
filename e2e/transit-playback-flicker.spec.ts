@@ -98,7 +98,7 @@ interface Counts {
 async function openTransits(): Promise<void> {
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).click();
-  await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
   await expect(page.locator('div.chart-wheel svg')).toBeVisible();
   await expect(page.locator('.data-table')).toBeVisible();
 }

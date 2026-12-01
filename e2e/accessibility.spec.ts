@@ -367,7 +367,7 @@ test.describe('with the shared people (#799)', () => {
 
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-    await page.getByRole('tab', { name: 'Profections', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Profections', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Year' })).toBeVisible();
 
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
@@ -379,7 +379,7 @@ test.describe('with the shared people (#799)', () => {
 
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).click();
-    await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
     await expect(page.locator('div.chart-wheel')).toBeVisible();
 
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
@@ -391,7 +391,7 @@ test.describe('with the shared people (#799)', () => {
 
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Relationship Charts', exact: true }).click();
-    await page.getByRole('tab', { name: 'Synastry', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Synastry', exact: true }).click();
     await page.getByLabel('Compare with').selectOption({ label: 'Max Born' });
     await expect(page.locator('div.chart-wheel')).toBeVisible();
 
@@ -404,7 +404,7 @@ test.describe('with the shared people (#799)', () => {
 
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Relationship Charts', exact: true }).click();
-    await page.getByRole('tab', { name: 'Composite', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Composite', exact: true }).click();
     await page.getByLabel('Compose with').selectOption({ label: 'Max Born' });
     await expect(page.locator('div.chart-wheel')).toBeVisible();
 
@@ -428,7 +428,7 @@ test.describe('with the shared people (#799)', () => {
 
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).click();
-    await page.getByRole('tab', { name: 'Forecast', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Forecast', exact: true }).click();
     // The periods are tabs (#1227); the solar return is on the Yearly one.
     await page.getByRole('tab', { name: 'Yearly', exact: true }).click();
     await expect(page.getByText(/Solar return for \d{4}/)).toBeVisible();

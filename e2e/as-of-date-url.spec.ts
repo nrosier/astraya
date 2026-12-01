@@ -63,7 +63,7 @@ for (const screen of SCREENS) {
     test.setTimeout(60_000);
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: screen.link, exact: true }).click();
-    await page.getByRole('tab', { name: screen.tab, exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: screen.tab, exact: true }).click();
     await expect(page.getByRole('group', { name: 'Date and animation' })).toBeVisible();
 
     await reopenWith('date=2020-01-01');
@@ -81,7 +81,7 @@ test('Progressions: stepping forward a month moves the date field and the progre
   test.setTimeout(60_000);
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Progressions', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Progressions', exact: true }).click();
   await reopenWith('date=2020-01-15');
 
   const bar = page.getByRole('group', { name: 'Date and animation' });

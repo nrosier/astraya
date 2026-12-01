@@ -1,15 +1,15 @@
 /**
  * The sub-view navigation of the multi-view sections: the three person sections (#1175: Transits & Forecast,
- * Progressions & Directions, Relationship Charts) and Tools (#1139) share one frame, a section h1 over a Tabs bar, with
- * the open sub-view in the tab panel under its own h2. Arrow, Home and End move between tabs at their unchanged routes
- * with a visible focus ring, the labelled Select at 40rem and below sits inside a landmark (axe `region`), and the
- * frame holds at 390x844, 1280x800 and 3440x1440 in both themes.
+ * Progressions & Directions, Relationship Charts) and Tools (#1139) share one frame, a section h1 over a row of route
+ * links (#2108: plain links with aria-current="page", not ARIA tabs), with the open sub-view under its own h2. Each
+ * link is reached with Tab, has a visible focus ring and points at its unchanged route, the labelled Select at 40rem
+ * and below sits inside a landmark (axe `region`), and the frame holds at 390x844, 1280x800 and 3440x1440 in both themes.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import type { FastifyInstance } from 'fastify';
 import { build } from '../server/index.ts';
 import { EINSTEIN, newSeededContext, openSharedPerson } from './shared-people.ts';
@@ -61,13 +61,10 @@ interface Section {
   /** The section's h1. */
   readonly h1: string;
   readonly label: string;
-  /** Prefix of the tab and panel ids. */
-  readonly idBase: string;
-  /** The key of the sub-view `hash` opens. */
-  readonly openKey: string;
   readonly hash: (id: string) => string;
-  readonly firstUrl: (id: string) => RegExp;
-  readonly lastUrl: (id: string) => RegExp;
+  /** The first and last sub-view links' routes (the row's order is the section's menu order). */
+  readonly firstRoute: string;
+  readonly lastRoute: string;
 }
 
 const SECTIONS: readonly Section[] = [
@@ -75,31 +72,25 @@ const SECTIONS: readonly Section[] = [
     name: 'Transits & forecast',
     h1: 'Transits & Forecast',
     label: 'Transits & Forecast subtabs',
-    idBase: 'transits-forecast',
-    openKey: 'transit',
     hash: (id) => `#/people/${id}/timing/transits`,
-    firstUrl: (id) => new RegExp(`#/people/${id}/timing/transits$`),
-    lastUrl: (id) => new RegExp(`#/people/${id}/timing/forecast$`),
+    firstRoute: 'timing/transits',
+    lastRoute: 'timing/forecast',
   },
   {
     name: 'Progressions & directions',
     h1: 'Progressions & Directions',
     label: 'Progressions & Directions subtabs',
-    idBase: 'progressions-directions',
-    openKey: 'profections',
     hash: (id) => `#/people/${id}/timing/profections`,
-    firstUrl: (id) => new RegExp(`#/people/${id}/timing/timeline$`),
-    lastUrl: (id) => new RegExp(`#/people/${id}/timing/primary-directions$`),
+    firstRoute: 'timing/timeline',
+    lastRoute: 'timing/primary-directions',
   },
   {
     name: 'Relationship charts',
     h1: 'Relationship Charts',
     label: 'Relationship Charts subtabs',
-    idBase: 'relationship-charts',
-    openKey: 'synastry',
     hash: (id) => `#/people/${id}/relationships/synastry`,
-    firstUrl: (id) => new RegExp(`#/people/${id}/relationships/synastry$`),
-    lastUrl: (id) => new RegExp(`#/people/${id}/relationships/composite$`),
+    firstRoute: 'relationships/synastry',
+    lastRoute: 'relationships/composite',
   },
 ];
 
@@ -108,37 +99,62 @@ async function openSection(section: Section): Promise<void> {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 });
 }
 
-test('every person section has its h1, a Tabs bar with the open sub-view selected, and an h2 for the screen (#1175)', async () => {
+/** The computed outline of the focused element: a visible focus ring has a style and a width. */
+async function focusRing(): Promise<{ width: string; style: string }> {
+  return page.evaluate<{ width: string; style: string }>(
+    `(() => ({ width: getComputedStyle(document.activeElement).outlineWidth, style: getComputedStyle(document.activeElement).outlineStyle }))()`,
+  );
+}
+
+/**
+ * #2108: the sub-views are route links, not ARIA tabs. Every one is an `<a>` at its route, exactly one carries
+ * aria-current="page", and Tab reaches each in turn with a visible focus ring (the arrow, Home and End contract of the
+ * old tablist is gone with the role).
+ */
+async function expectLinkRow(nav: Locator, label: string): Promise<void> {
+  const links = nav.getByRole('link');
+  const count = await links.count();
+  expect(count, `${label}: links`).toBeGreaterThan(1);
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+  await expect(nav.getByRole('tab')).toHaveCount(0);
+  for (let index = 0; index < count; index += 1) {
+    await expect(links.nth(index)).toHaveAttribute(
+      'href',
+      /^#\/(people\/[^/]+\/(timing|relationships)|explore)\/[a-z-]+$/,
+    );
+  }
+  await links.first().focus();
+  for (let index = 0; index < count; index += 1) {
+    await expect(links.nth(index), `${label}: link ${String(index)} is in tab order`).toBeFocused();
+    const ring = await focusRing();
+    expect(ring.style, `${label}: link ${String(index)} focus ring`).not.toBe('none');
+    expect(ring.width, `${label}: link ${String(index)} focus ring width`).not.toBe('0px');
+    await page.keyboard.press('Tab');
+  }
+}
+
+test('every person section has its h1, a row of route links with the open sub-view current, and an h2 for the screen (#1175, #2108)', async () => {
   test.setTimeout(120_000);
   for (const section of SECTIONS) {
     await openSection(section);
     await expect(page.getByRole('heading', { level: 1, name: section.h1 })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    const tabs = page.getByRole('tablist', { name: section.label });
-    expect(await tabs.getByRole('tab').count(), `${section.name}: tabs`).toBeGreaterThan(1);
-    await expect(tabs.locator('[role="tab"][aria-selected="true"]')).toHaveCount(1);
-    await expect(page.locator(`#${section.idBase}-panel-${section.openKey} h2`).first()).toBeVisible();
+    await expectLinkRow(page.getByRole('navigation', { name: section.label }), section.name);
+    await expect(page.locator('.section-panel h2').first()).toBeVisible();
   }
 });
 
-test('person section tabs: arrow, Home and End move between sub-views at their unchanged routes, with a visible focus ring (#1175)', async () => {
+test('person section links: each sub-view is a link at its unchanged route (#1175, #2108)', async () => {
   test.setTimeout(120_000);
   for (const section of SECTIONS) {
     await openSection(section);
-    const tabs = page.getByRole('tablist', { name: section.label });
-    const count = await tabs.getByRole('tab').count();
-    await tabs.getByRole('tab', { selected: true }).focus();
-    await page.keyboard.press('End');
-    await expect(page).toHaveURL(section.lastUrl(personId));
-    await expect(tabs.getByRole('tab', { selected: true })).toBeFocused();
-    const outline = await page.evaluate<{ width: string; style: string }>(
-      `(() => ({ width: getComputedStyle(document.activeElement).outlineWidth, style: getComputedStyle(document.activeElement).outlineStyle }))()`,
-    );
-    expect(outline.style, `${section.name} focus ring`).not.toBe('none');
-    expect(outline.width, `${section.name} focus ring width`).not.toBe('0px');
-    await page.keyboard.press('Home');
-    await expect(page).toHaveURL(section.firstUrl(personId));
-    expect(count).toBeGreaterThan(1);
+    const nav = page.getByRole('navigation', { name: section.label });
+    const links = nav.getByRole('link');
+    await expect(links.first()).toHaveAttribute('href', `#/people/${personId}/${section.firstRoute}`);
+    await expect(links.last()).toHaveAttribute('href', `#/people/${personId}/${section.lastRoute}`);
+    await links.last().click();
+    await expect(page).toHaveURL(new RegExp(`#/people/${personId}/${section.lastRoute}$`));
+    await expect(links.last()).toHaveAttribute('aria-current', 'page');
   }
 });
 
@@ -150,7 +166,7 @@ for (const theme of THEMES) {
     for (const section of SECTIONS) {
       await openSection(section);
       await expect(page.locator('.section-select')).toBeVisible();
-      await expect(page.locator('.section-tabs')).toBeHidden();
+      await expect(page.locator('nav.section-tabs')).toBeHidden();
       const results = await new AxeBuilder({ page }).withRules(['region']).analyze();
       expect(
         results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
@@ -170,38 +186,29 @@ const TOOL_HASHES = [
   'rectification',
 ] as const;
 
-test('every Tools page has a Tools h1, a Tabs bar with the tool open, and its own name as a section heading (#1139)', async () => {
+test('every Tools page has a Tools h1, a row of route links with the tool current, and its own name as a section heading (#1139, #2108)', async () => {
   test.setTimeout(120_000);
   for (const tool of TOOL_HASHES) {
     await page.goto(`${baseUrl}/#/explore/${tool}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    const tabs = page.getByRole('tablist', { name: 'Tools subtabs' });
-    await expect(tabs.getByRole('tab')).toHaveCount(TOOL_HASHES.length);
-    await expect(tabs.locator('[role="tab"][aria-selected="true"]')).toHaveCount(1);
-    await expect(page.locator(`#tools-panel-${tool} h2`).first()).toBeVisible();
+    const nav = page.getByRole('navigation', { name: 'Tools subtabs' });
+    await expect(nav.getByRole('link')).toHaveCount(TOOL_HASHES.length);
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(page.locator('.section-panel h2').first()).toBeVisible();
   }
 });
 
-test('Tools tabs: arrow, Home and End move between tools at their unchanged routes, with a visible focus ring (#1139)', async () => {
+test('Tools links: each tool is a link at its unchanged route, reached with Tab with a visible focus ring (#1139, #2108)', async () => {
   test.setTimeout(120_000);
   await page.goto(`${baseUrl}/#/explore/cycles`);
-  const tabs = page.getByRole('tablist', { name: 'Tools subtabs' });
-  await expect(tabs).toBeVisible({ timeout: 30_000 });
-  await tabs.getByRole('tab', { selected: true }).focus();
-  // The Tools menu order puts Graphic ephemeris after Cycles (#1404), so ArrowRight moves there first.
-  await page.keyboard.press('ArrowRight');
-  await expect(page).toHaveURL(/#\/explore\/graphic-ephemeris$/);
-  await expect(tabs.getByRole('tab', { selected: true })).toBeFocused();
-  const outline = await page.evaluate<{ width: string; style: string }>(
-    `(() => ({ width: getComputedStyle(document.activeElement).outlineWidth, style: getComputedStyle(document.activeElement).outlineStyle }))()`,
-  );
-  expect(outline.style).not.toBe('none');
-  expect(outline.width).not.toBe('0px');
-  await page.keyboard.press('End');
-  await expect(page).toHaveURL(/#\/explore\/rectification$/);
-  await page.keyboard.press('Home');
-  await expect(page).toHaveURL(/#\/explore\/cycles$/);
+  const nav = page.getByRole('navigation', { name: 'Tools subtabs' });
+  await expect(nav).toBeVisible({ timeout: 30_000 });
+  await expectLinkRow(nav, 'Tools');
+  const links = nav.getByRole('link');
+  for (let index = 0; index < TOOL_HASHES.length; index += 1) {
+    await expect(links.nth(index)).toHaveAttribute('href', `#/explore/${TOOL_HASHES[index] ?? ''}`);
+  }
 });
 
 for (const theme of THEMES) {
@@ -219,7 +226,7 @@ for (const theme of THEMES) {
         expect(sideways, `${what}: scrolls sideways`).toBe(false);
         const narrow = viewport.width <= 640;
         await expect(page.locator('.section-select')).toBeVisible({ visible: narrow });
-        await expect(page.locator('.section-tabs')).toBeVisible({ visible: !narrow });
+        await expect(page.locator('nav.section-tabs')).toBeVisible({ visible: !narrow });
         const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
         expect(
           axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
@@ -244,7 +251,7 @@ for (const theme of THEMES) {
         expect(sideways, `${what}: scrolls sideways`).toBe(false);
         const narrow = viewport.width <= 640;
         await expect(page.locator('.section-select')).toBeVisible({ visible: narrow });
-        await expect(page.locator('.section-tabs')).toBeVisible({ visible: !narrow });
+        await expect(page.locator('nav.section-tabs')).toBeVisible({ visible: !narrow });
         const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
         expect(
           axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),

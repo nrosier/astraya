@@ -50,7 +50,7 @@ test('a person with a known birth time gets a Solar Arc screen with directed pos
   await openSharedPerson(page, baseUrl, EINSTEIN);
 
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Solar Arc', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Solar Arc', exact: true }).click();
   await expect(page.getByRole('heading', { name: /solar arc/i, level: 2 })).toBeVisible();
   await expect(page.locator('.page-header-basis')).toHaveText(
     'Tropical · Placidus · Mean node · Standard orbs · Solar arc (the Sun’s progressed arc) · directed in longitude only',
@@ -74,7 +74,7 @@ test('the Solar Arc screen can direct in declination: parallels to the natal bod
   test.setTimeout(60_000);
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Solar Arc', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Solar Arc', exact: true }).click();
   const directedIn = page.getByLabel('Directed in', { exact: true });
   await expect(directedIn).toHaveValue('longitude');
 
@@ -103,7 +103,7 @@ test('the Solar Arc screen takes an arc, a multiplier and converse, and hides th
   test.setTimeout(90_000);
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Solar Arc', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Solar Arc', exact: true }).click();
   const arc = page.getByLabel('Arc', { exact: true });
   const multiplier = page.getByLabel('Multiplier', { exact: true });
   const converse = page.getByLabel('Converse (backwards in time)', { exact: true });
@@ -144,7 +144,7 @@ test('the Solar Arc converse control shares its bottom edge with the Arc select 
   await page.setViewportSize({ width: 1280, height: 800 });
   await openSharedPerson(page, baseUrl, EINSTEIN);
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Solar Arc', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Solar Arc', exact: true }).click();
   const arc = page.getByLabel('Arc', { exact: true });
   const converse = page.getByLabel('Converse (backwards in time)', { exact: true });
   await expect(converse).toBeVisible();
@@ -163,6 +163,6 @@ test('a person with an unknown birth time is told solar arc directions need one'
   await openSharedPerson(page, baseUrl, MARIC);
 
   await page.getByRole('link', { name: 'Progressions & Directions', exact: true }).click();
-  await page.getByRole('tab', { name: 'Solar Arc', exact: true }).click();
+  await page.locator('nav.section-tabs').getByRole('link', { name: 'Solar Arc', exact: true }).click();
   await expect(page.getByText(/need a known birth time/)).toBeVisible();
 });

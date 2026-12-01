@@ -1,6 +1,6 @@
 # UI behaviour baseline
 
-The end-to-end suite pins 190 behaviours across 82 specs (Playwright, against the built `dist/`).
+The end-to-end suite pins 232 behaviours across 100 specs (Playwright, against the built `dist/`).
 This is the behaviour any redesign must keep, or change on purpose with the test changed in the same commit.
 Each line is a test title, so the record is the tests; regenerate with `node scripts/generate-ui-baseline.mjs`.
 Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATION_PLAN.md §4); routes and UI are not.
@@ -25,13 +25,13 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 ### `e2e/app-nav.spec.ts`
 
-- Tools is one sidebar link on every screen; its tools are tabs on the page (#882)
+- Tools is one sidebar link on every screen; its tools are links on the page (#882)
 
 ### `e2e/person-nav-dropdown.spec.ts`
 
 - choosing a tab opens that sub-view and keeps the section entry current
 - a chosen section tab survives a reload of the same route (#882)
-- Tools: every tool tab is reachable from the keyboard (#882, #1139)
+- Tools: every tool link is reachable from the keyboard (#882, #1139, #2108)
 - the section tab row has no automatically detectable accessibility violations
 
 ## Inputs: the birth record and place
@@ -72,6 +72,8 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 ### `e2e/cycles-golden-path.spec.ts`
 
 - the cycles screen lists the great conjunctions with a diagram, and narrows to the Venus pentagram
+- the Retrograde tooltip sits on the word inside the option, and clicking the word selects it (#1867)
+- the Retrograde tooltip opens when the radio is reached from the keyboard, and Escape closes it (#1867)
 - a diagram point and its table row select each other (#418)
 - the cycles screen has no automatically detectable accessibility violations
 - a bad year is reported inline instead of searching
@@ -98,7 +100,13 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 - a person with a known birth time gets a Harmonic screen with a wheel and data tables
 - a custom harmonic number renders its own chart
+- Age at a date multiplies by the exact age, and Age+1 by the age plus one (#1407)
+- the arc transform brings the chosen pair into exact conjunction (#1407)
 - a person with an unknown birth time is told a harmonic chart needs one
+
+### `e2e/heliocentric-golden-path.spec.ts`
+
+- a person with a known birth time gets a Heliocentric chart: Earth for the Sun, no Moon, no houses
 
 ### `e2e/horary-golden-path.spec.ts`
 
@@ -129,6 +137,7 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 ### `e2e/progressions-golden-path.spec.ts`
 
 - a person with a known birth time gets a Progressions screen with technique/MC selectors and tables
+- the contacts can be measured to the natal chart, the progressed chart or the transits (#1407)
 - a person with an unknown birth time is told progressions need one
 
 ### `e2e/rectification-golden-path.spec.ts`
@@ -144,6 +153,9 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 ### `e2e/solar-arc-golden-path.spec.ts`
 
 - a person with a known birth time gets a Solar Arc screen with directed positions and contacts
+- the Solar Arc screen can direct in declination: parallels to the natal bodies (#1407)
+- the Solar Arc screen takes an arc, a multiplier and converse, and hides them for declination (#1407)
+- the Solar Arc converse control shares its bottom edge with the Arc select at 1280x800 (#1407)
 - a person with an unknown birth time is told solar arc directions need one
 
 ### `e2e/synastry-golden-path.spec.ts`
@@ -158,15 +170,22 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 ### `e2e/chart-selection-overhang-screens.spec.ts`
 
+### `e2e/chart-tone-pill-click.spec.ts`
+
 ### `e2e/chart-type-selector-keyboard.spec.ts`
 
-- Tab reaches chart type, aspects shown and consultation preset in order, each with a visible focus ring (#1224)
+- Tab reaches chart type and consultation preset in order, each with a visible focus ring (#1224, #1532)
 
 ### `e2e/chart-type-selector-layout.spec.ts`
 
 ### `e2e/chart-workbench.spec.ts`
 
 ### `e2e/extended-settings.spec.ts`
+
+### `e2e/people-chart-query.spec.ts`
+
+- a house condition lists the person with no birth time under Could not be evaluated
+- a saved search reopens into the query from Saved searches, and does not run
 
 ### `e2e/rulership-setting.spec.ts`
 
@@ -178,9 +197,27 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 ## Calculation screens
 
+### `e2e/harmonic-arc-transform-warning.spec.ts`
+
+- an arc transform harmonic above 360 warns that the other points are unreliable (#1407)
+
+### `e2e/horary-export.spec.ts`
+
+- a saved horary judgment survives an export and restore into a clean profile (#2090)
+
 ### `e2e/horary-form-mobile.spec.ts`
 
 - the horary form fits a 390px phone in English and in Dutch
+
+### `e2e/transit-filter-footer-fit.spec.ts`
+
+- EN at 1280x800: the desktop footer stays one row
+- EN at 390x844: the phone presets and orb tolerance use the standard radius, not a pill (#2106)
+- EN at 1280x800: the desktop segmented controls keep the pill radius
+
+### `e2e/transit-placement-ai.spec.ts`
+
+- the placement card holds its AI interpretation: idle, generated with Regenerate, and reset on a new placement (#2028)
 
 ### `e2e/transit-playback-flicker.spec.ts`
 
@@ -202,13 +239,14 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 ### `e2e/accessibility.spec.ts`
 
-- the bare landing page (the empty home) has no automatically detectable accessibility violations
+- the bare landing page (the root, People) has no automatically detectable accessibility violations
 - a gated chart-type tab renders as a genuinely disabled control (#234)
 - the empty People list has no automatically detectable accessibility violations
 - the AI-Customized Generate button renders as a genuinely disabled control with an accessible reason (#360)
 - the admin screen has no automatically detectable accessibility violations (#357)
 - the corpus-overrides admin screen has no automatically detectable accessibility violations (#357)
 - the corpus-overrides table wraps its text instead of scrolling sideways, at desktop and phone width (#428)
+- the corpus editor’s tag field and Add button share a height and a bottom edge, at desktop and phone width (#1933)
 - a sub-view page at phone width has no axe region violations, so the sub-view select sits in a landmark (#1050)
 
 ### `e2e/admin-roles.spec.ts`
@@ -242,15 +280,28 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 - the Admin sections label and select are inset inside the card at 390px and unchanged at 1280px (#1188)
 
+### `e2e/as-of-date-url.spec.ts`
+
+- Progressions: stepping forward a month moves the date field and the progressed table (#1400)
+- Chart: ?transit= opens the transit ring on that date, and an edited ring date reaches the URL on Apply (#1400)
+
 ### `e2e/back-link.spec.ts`
 
 - opened fresh, Documents has no back link and its one heading is the builder
 - opened directly, a screen has no back link at all (#1225)
-- the bare #/ stays on #/ and Back never loops (#1058)
+- the bare #/ becomes #/people and Back never loops (#1730, reverses #1058)
+
+### `e2e/birth-record-card-height.spec.ts`
+
+- birth record cards are sized by their content at 1280x800 and 390x844 (#1729)
+
+### `e2e/command-palette.spec.ts`
 
 ### `e2e/document-titles.spec.ts`
 
 - every screen titles its tab with its heading and the app name, and the titles differ (#1078)
+
+### `e2e/drawer-deep-links.spec.ts`
 
 ### `e2e/event-search-ics.spec.ts`
 
@@ -269,11 +320,12 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 ### `e2e/home-route.spec.ts`
 
-- with nobody stored, #/ shows the first-use empty state and stays on #/
-- with people but none viewed, #/ shows the picker; choosing one shows their timeline
-- on #/ with a last-viewed person, the person section links are in the sidebar (#965)
-- a stored id that no longer exists falls back to the picker
-- after viewing a person, #/ shows their timeline, survives reload, and Back does not loop
+- with nobody stored, / shows the People page and the address bar becomes #/people
+- an unknown hash also lands on the People page, at #/people (#1730)
+- after viewing Einstein, / shows the People page and the sidebar keeps his sections (#1730)
+- Back from the People page does not loop back to /, and a reload stays on #/people (#1730)
+- #/people/<id>/timing/timeline still opens the timing timeline (#1730)
+- the root People page renders at 390x844 and 1920x1080 (#1730)
 
 ### `e2e/interpretation-config.spec.ts`
 
@@ -288,6 +340,7 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 ### `e2e/journey-3-directions-filter.spec.ts`
 
 - the Primary Directions time key can be changed to Ptolemy and the arc for the age follows it
+- the Time key pills stay inside their strip, with unclipped corners, when they wrap at 390 px (#2029)
 - the transit filter narrows the list of transits, and choosing All restores them
 - a target date entered on Primary Directions sets the age, and a date before birth is refused in words
 
@@ -306,6 +359,16 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 - incomplete data: Save stays off with a reason beside it, and filling the missing fields turns it on
 - offline: a network-only action says it needs a connection, keeps manual entry, and recovers when back online
 - calculation failure: Primary Directions at a birthplace beyond the polar circle explains why, and correcting the place recovers
+
+### `e2e/life-event-picker-header.spec.ts`
+
+### `e2e/life-events-footer-fit.spec.ts`
+
+### `e2e/lunar-phase-return.spec.ts`
+
+- a lunar phase return chart with the natal phase angle, a date, a choice, and the list of returns (#1407)
+- the lunar phase return screen has no automatically detectable accessibility violations (#1407)
+- a person with an unknown birth time is told a lunar phase return needs one (#1407)
 
 ### `e2e/note-save-states.spec.ts`
 
@@ -353,10 +416,18 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 - a matching person’s birth record shows the overlay, and it removes itself
 - nothing runs when the reader asks for reduced motion
 - positive control: the same wait sees the overlay for a matching person
+- a signed-out reader sends no check and sees nothing (#1808)
 
 ### `e2e/research-export.spec.ts`
 
 - export everything, then restore into an empty profile (#1194)
+
+### `e2e/rise-set-chart.spec.ts`
+
+- a rise and set chart for a body, an event and a horizon, with the event moment in the basis line (#1407)
+- a culmination has no horizon to choose (#1407)
+- the rise and set screen has no automatically detectable accessibility violations (#1407)
+- a person with an unknown birth time is told a rise and set chart needs one (#1407)
 
 ### `e2e/saved-interpretations-person.spec.ts`
 
@@ -369,6 +440,8 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 - an over-long name is refused before it is saved (#1061)
 
 ### `e2e/scroll-cue-edges-1229.spec.ts`
+
+### `e2e/search-trigger-position.spec.ts`
 
 ### `e2e/shared-people-state.spec.ts`
 
@@ -392,10 +465,10 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 ### `e2e/subview-nav.spec.ts`
 
-- every person section has its h1, a Tabs bar with the open sub-view selected, and an h2 for the screen (#1175)
-- person section tabs: arrow, Home and End move between sub-views at their unchanged routes, with a visible focus ring (#1175)
-- every Tools page has a Tools h1, a Tabs bar with the tool open, and its own name as a section heading (#1139)
-- Tools tabs: arrow, Home and End move between tools at their unchanged routes, with a visible focus ring (#1139)
+- every person section has its h1, a row of route links with the open sub-view current, and an h2 for the screen (#1175, #2108)
+- person section links: each sub-view is a link at its unchanged route (#1175, #2108)
+- every Tools page has a Tools h1, a row of route links with the tool current, and its own name as a section heading (#1139, #2108)
+- Tools links: each tool is a link at its unchanged route, reached with Tab with a visible focus ring (#1139, #2108)
 
 ### `e2e/table-column-resize.spec.ts`
 
@@ -406,6 +479,7 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 
 ### `e2e/timing-timeline.spec.ts`
 
+- the centre date, range, Now and Export share one compact height in the heading row (#2059)
 - shows every technique as a row of the chart, with the centre date marked, and the same events in the table
 - cards on the timing pages are one default gap apart, whatever sits between them (#1236, #1237)
 - the bodies filter keeps events without a body and splits the rest between major planets and asteroids (#1260)
@@ -415,6 +489,14 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 ### `e2e/tool-basis-lines.spec.ts`
 
 ### `e2e/tool-page-layout.spec.ts`
+
+### `e2e/tools-one-session.spec.ts`
+
+- Graphic ephemeris (5 years, every body), Event search and Eclipses all complete in one session (#1856)
+
+### `e2e/totp-enrolment.spec.ts`
+
+- a local account turns on two-step sign-in and saves its recovery codes
 
 ### `e2e/touch-targets.spec.ts`
 
@@ -437,3 +519,11 @@ Persisted person data is the compatibility boundary (docs/ui/UI-UX_IMPLEMENTATIO
 ### `e2e/visual-review.spec.ts`
 
 - capture the screens of the visual review
+- capture the M13 and M14 screens
+- capture the review PDFs
+- capture the #1747 and #1770 screens
+- capture the #1850 sidebar footer
+- capture the #1798, #1802 and #1834 screens
+- capture the #1853 and #1867 screens
+- capture the #2029, #2040 and #2045 screens
+- capture the #2018, #2019, #2027 and #2028 screens

@@ -62,7 +62,7 @@ test.describe('with the shared people (#799)', () => {
     await openSharedPerson(page, baseUrl, EINSTEIN);
 
     await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).click();
-    await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: /transits/i })).toBeVisible();
     await expect(page.locator('.page-header-basis')).toHaveText(
       'Tropical · Placidus · Mean node · Modern rulers · Standard orbs',
@@ -130,7 +130,7 @@ test.describe('with the shared people (#799)', () => {
 
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).click();
-    await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
     await expect(page.locator('div.chart-wheel svg')).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Change filters', exact: true }).click();
@@ -164,7 +164,7 @@ test.describe('with the shared people (#799)', () => {
 
     await openSharedPerson(page, baseUrl, EINSTEIN);
     await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).click();
-    await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
     await expect(page.locator('div.chart-wheel svg')).toHaveCount(1);
 
     const rows = page.getByRole('table', { name: 'Contacts' }).locator('tbody tr');
@@ -215,7 +215,7 @@ test.describe('with the shared people (#799)', () => {
       await page.getByRole('link', { name: nl ? 'Transits & prognose' : 'Transits & Forecast', exact: true }).click();
       for (const tab of nl ? ['Transits', 'Prognose'] : ['Transits', 'Forecast']) {
         await page.setViewportSize({ width: 1280, height: 800 });
-        await page.getByRole('tab', { name: tab, exact: true }).click();
+        await page.locator('nav.section-tabs').getByRole('link', { name: tab, exact: true }).click();
         const filterButton = page.getByRole('button', {
           name: nl ? 'Filters wijzigen' : 'Change filters',
           exact: true,
@@ -255,7 +255,7 @@ test.describe('with the shared people (#799)', () => {
     await openSharedPerson(page, baseUrl, MARIC);
 
     await page.getByRole('link', { name: 'Transits & Forecast', exact: true }).click();
-    await page.getByRole('tab', { name: 'Transits', exact: true }).click();
+    await page.locator('nav.section-tabs').getByRole('link', { name: 'Transits', exact: true }).click();
     await expect(page.getByText(/needs a known birth time/)).toBeVisible();
   });
 });
