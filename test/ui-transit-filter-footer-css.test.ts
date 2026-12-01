@@ -34,6 +34,18 @@ describe('Change filters footer wraps at phone width (#2106)', () => {
     expect(button?.[1]).toContain('height: var(--control-height);');
   });
 
+  it('gives the phone filter presets and orb tolerance the standard radius, scoped to the transit filter sheet (#2106)', () => {
+    const block = phoneBlock?.[1] ?? '';
+    expect(block).toMatch(
+      /\.primitive-staged-dialog\.transit-filter-dialog\[data-sheet='phone'\] \.primitive-choice-group-segmented,\s*\.primitive-staged-dialog\.transit-filter-dialog\[data-sheet='phone'\]\s+\.primitive-choice-group-segmented\s+\.primitive-choice \{\s*border-radius: var\(--radius\);\s*\}/,
+    );
+    // The desktop segmented control keeps the global pill radius (the owner's desktop verdict is OK).
+    const segmented = /\n\.primitive-choice-group-segmented \{([^}]*)\}/.exec(css);
+    expect(segmented?.[1]).toContain('border-radius: var(--radius-full);');
+    const option = /\n\.primitive-choice-group-segmented \.primitive-choice \{([^}]*)\}/.exec(css);
+    expect(option?.[1]).toContain('border-radius: var(--radius-full);');
+  });
+
   it('does not make every footer group wrap (only the transit filter dialog is scoped to wrap)', () => {
     const block = phoneBlock?.[1] ?? '';
     expect(block).not.toMatch(/^\s*\.settings-card-footer-group \{\s*flex-wrap: wrap;/m);
