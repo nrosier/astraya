@@ -57,7 +57,12 @@ import { voidOfCourseSentence } from './void-of-course-text.js';
 import type { BirthMomentInput } from '../time/types.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { formatFixed } from './format.js';
-import { judgeHoraryWithMotion, practitionerInputFor, type HoraryJudgment } from '../domain/horary-judgment.js';
+import {
+  judgeHoraryWithMotion,
+  orderIsEstimated,
+  practitionerInputFor,
+  type HoraryJudgment,
+} from '../domain/horary-judgment.js';
 import { replaceRoute } from './nav-history.js';
 import { PageHeader } from './PageHeader.js';
 import { PlanetaryHourLine } from './PlanetaryHourLine.js';
@@ -385,6 +390,7 @@ export function HoraryView({ view }: { readonly view?: ChartViewKind | undefined
                 {judgment.perfection.timeToPerfectDays !== undefined && (
                   <p className="hint">{t.timing(formatFixed(judgment.perfection.timeToPerfectDays, 1))}</p>
                 )}
+                {orderIsEstimated(judgment.perfection.kind) && <p className="hint">{t.orderEstimated}</p>}
                 <p>{t.reception[judgment.reception.kind]}</p>
                 {judgment.receptionAidsPerfection && <p className="hint">{t.receptionAidsPerfection}</p>}
               </section>
