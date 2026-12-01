@@ -28,6 +28,7 @@ interface FullExport {
   note: string; // human-readable summary of which settings were in force
   people: ExportedPerson[];
   research?: ExportedResearch; // #1194 — saved queries, pins and annotations; absent when there are none
+  horary?: ExportedHorary; // #2090 — saved horary judgments and their record versions; absent when there are none
 }
 
 // #1194 — live items only, so deleted queries and unpinned pins are not carried.
@@ -217,6 +218,36 @@ mismatched id is refused with the path. A restored pin writes its target only, n
 cannot undo an unpin made on another device, and an id erased on the device is never written back. Unknown keys in a
 saved query definition are dropped. As for notes, restoring an annotation revision can change which text is shown as
 the head, since a revision is stamped with its write time; every version stays visible.
+
+#2090 added the optional top-level `horary` block (saved horary judgments). It is additive, so the version stays v5 and
+no version bump is made. An older reader ignores the block, and a file with no judgments has no `horary` key at all.
+Each judgment carries its own record version (2 today), separate from the export version. Only live, readable,
+current-version judgments are exported, ordered by id; a judgment this build cannot read exactly, or one still on
+record version 1, is left out and counted in `omittedUnreadable`. The record is written as stored: the summary is never
+recomputed, so a reopened judgment shows what was judged when it was saved.
+
+The question text is written only when the user ticks "Include question text" in Preferences (off by default, Q1). When
+it is held back, the judgment still exports and `questionsExcluded` counts the judgments whose text was left out. A
+judgment with an empty question carries no `question` key either way.
+
+Restore (#2090) adds what the device lacks and never changes what it already has. Its rules:
+
+- **No overwrite.** A judgment whose id is already on the device is counted in `alreadyHere` and is left as it is.
+- **No undelete.** A judgment the reader deleted on this device is counted in `deletedHere` and is never brought back.
+- **No write-back of an erased judgment.** An id erased by a purge on this device is counted in `deletedHere` and is
+  never written again.
+- **The summary is never recomputed.** A restored judgment keeps the summary written in the file, exactly as the file
+  holds it.
+- **Version 1 and future-version records are skipped and counted** (Q3). A record on version 1 is counted in
+  `skippedVersion1`; a record above version 2 is counted in `skippedFutureVersion`. Neither is refused, and the rest of
+  the file still restores.
+- **A reason text that no longer matches is skipped and counted** (Q5). Each practitioner reason is the canonical English
+  text frozen at save time. If a reason in an older backup no longer matches the text its key now has, that judgment is
+  counted in `skippedReasonChanged`, and the rest of the file still restores.
+- **The save time does not travel.** A restored judgment is a new write, so it shows the restore date (Q4). No field
+  carries the original save time.
+- **Anything else that is malformed refuses the whole block**, with a path, before the store is touched: an unknown key,
+  a repeated or non-`h-` id, a bad question, or a record the reader cannot read.
 
 ## Calculation artifact
 

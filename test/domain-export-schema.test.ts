@@ -12,6 +12,8 @@ import { buildFullExport, FULL_EXPORT_VERSION } from '../src/domain/full-export.
 import type { Person } from '../src/domain/person.js';
 import type { EphemerisProvider } from '../src/ephemeris/types.js';
 import { DEFAULT_EXTENDED_SETTINGS } from '../src/chart/extended-settings.js';
+import { HORARY_PRACTITIONER_REASONS } from '../src/domain/horary-judgment.js';
+import type { HoraryJudgmentRecord, SavedHoraryJudgment } from '../src/store/horary-judgments.js';
 import { getEngine } from './engine-harness.js';
 
 const SCHEMA_PATH = fileURLToPath(new URL('../docs/schema/astraya-export.schema.json', import.meta.url));
@@ -115,6 +117,95 @@ describe('docs/schema/astraya-export.schema.json (#561)', () => {
     assertKeysKnown(schema, archive as unknown as Record<string, unknown>, 'FullExport');
     const defs = (schema as unknown as { $defs: { exportedResearch: JsonSchemaLike } }).$defs;
     assertKeysKnown(defs.exportedResearch, archive.research as unknown as Record<string, unknown>, 'ExportedResearch');
+  });
+
+  describe('horary block (#2090, additive)', () => {
+    const HORARY_ID = 'h-abcdefghijklmnop';
+    const HORARY_RECORD: HoraryJudgmentRecord = {
+      version: 2,
+      civil: { year: 2026, month: 11, day: 24, hour: 20, minute: 15, second: 0 },
+      coordinates: { latitude: 52.3676, longitude: 4.9041 },
+      witness: { offsetMinutes: 60, zone: 'Europe/Amsterdam', tzdbFingerprint: 'tzdb-2026a' },
+      placeLabel: 'Amsterdam',
+      houseSystem: 'R',
+      rulershipScheme: 'traditional',
+      summary: {
+        querent: { house: 1, rulerKey: 'venus' },
+        quesited: { house: 7, rulerKey: 'mars' },
+        perfection: { kind: 'translation', thirdBodyKey: 'mercury', timeToPerfectDays: 12.5 },
+        reception: { kind: 'oneWay', sameDignityType: false },
+        receptionAidsPerfection: false,
+        considerations: [{ key: 'moon-void-of-course', applies: true, softened: true }],
+        radical: true,
+      },
+      practitionerInput: [{ key: 'rule-order', reason: HORARY_PRACTITIONER_REASONS['rule-order'] }],
+    };
+    const HORARY_SAVED: SavedHoraryJudgment = {
+      status: 'ready',
+      id: HORARY_ID,
+      question: 'Is it lost?',
+      record: HORARY_RECORD,
+      savedAt: '0000000000001-0000-node',
+    };
+
+    it('knows every key a real export with one judgment produces, down to the record and summary', async () => {
+      const schema = loadSchema();
+      const archive = await buildFullExport({
+        people: [],
+        provider: engine,
+        appVersion: '9.9.9',
+        settings: DEFAULT_EXTENDED_SETTINGS,
+        rulership: 'modern',
+        symbolClass: 'drawn',
+        now: new Date('2026-10-13T00:00:00.000Z'),
+        horaryJudgments: new Map([[HORARY_ID, HORARY_SAVED]]),
+        includeHoraryQuestions: true,
+      });
+      expect(archive.version).toBe(FULL_EXPORT_VERSION);
+      assertKeysKnown(schema, archive as unknown as Record<string, unknown>, 'FullExport');
+
+      const defs = (schema as unknown as { $defs: Record<string, JsonSchemaLike> }).$defs;
+      const block = archive.horary;
+      expect(block).toBeDefined();
+      if (block === undefined) return;
+      const judgment = block.judgments[0];
+      expect(judgment).toBeDefined();
+      if (judgment === undefined) return;
+      const horarySchema = defs.exportedHorary;
+      const judgmentSchema = defs.exportedHoraryJudgment;
+      const recordSchema = defs.exportedHoraryRecord;
+      const summarySchema = defs.exportedHoraryRecordSummary;
+      expect(horarySchema, 'the schema defines exportedHorary').toBeDefined();
+      expect(judgmentSchema, 'the schema defines exportedHoraryJudgment').toBeDefined();
+      expect(recordSchema, 'the schema defines exportedHoraryRecord').toBeDefined();
+      expect(summarySchema, 'the schema defines exportedHoraryRecordSummary').toBeDefined();
+      if (horarySchema === undefined || judgmentSchema === undefined) return;
+      if (recordSchema === undefined || summarySchema === undefined) return;
+      assertKeysKnown(horarySchema, block as unknown as Record<string, unknown>, 'ExportedHorary');
+      assertKeysKnown(judgmentSchema, judgment as unknown as Record<string, unknown>, 'ExportedHoraryJudgment');
+      assertKeysKnown(recordSchema, judgment.record as unknown as Record<string, unknown>, 'ExportedHoraryRecord');
+      assertKeysKnown(
+        summarySchema,
+        judgment.record.summary as unknown as Record<string, unknown>,
+        'ExportedHoraryRecordSummary',
+      );
+    });
+
+    it('a file with no horary block has no horary key, and the schema still accepts its keys', async () => {
+      const schema = loadSchema();
+      const archive = await buildFullExport({
+        people: [ADA],
+        provider: engine,
+        appVersion: '9.9.9',
+        settings: DEFAULT_EXTENDED_SETTINGS,
+        rulership: 'modern',
+        symbolClass: 'drawn',
+        now: new Date('2026-10-13T00:00:00.000Z'),
+      });
+      expect('horary' in archive).toBe(false);
+      assertKeysKnown(schema, archive as unknown as Record<string, unknown>, 'FullExport');
+      expect(schema.required ?? []).not.toContain('horary');
+    });
   });
 
   describe('aspect motion (#2087)', () => {
