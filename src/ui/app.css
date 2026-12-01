@@ -7394,6 +7394,13 @@ svg text.chart-symbol-text-unicode {
   .life-events-drawer .settings-card-footer-group {
     flex-wrap: wrap;
   }
+
+  /* The Change filters footer has four buttons (#2106): at phone width its two groups wrap, Reset to Default and
+     Apply as Default first, then Cancel and Apply at the right, so Apply stays inside the 390px sheet. */
+  .primitive-staged-dialog.transit-filter-dialog[data-sheet='phone'] .settings-card-footer,
+  .transit-filter-dialog .settings-card-footer-group {
+    flex-wrap: wrap;
+  }
 }
 
 /* The visibility matrix (#824) is a SortableTable; these rules only place its group header rows (#1544) and centre its checks. */
