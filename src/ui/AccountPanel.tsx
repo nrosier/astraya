@@ -16,9 +16,10 @@
  * @module AccountPanel
  * @purpose Renders the sign-in/sign-out control mounted in the sticky app header, plus the one-time account-adoption prompt and local-data-removal flow.
  * @conventions Mounted globally alongside SyncBadge; reads session state via `useSession()`/`session-context.js`; the sign-in is a centred `StagedDialog` that swaps between an OpenID stage (when SSO is configured, #651) and a local-form stage (#781); `AccountTwoStepSignIn` is the mount point of the two-step sign-in enrolment panel (#1500), shown for a signed-in account and hidden for a guest, in demo mode, and (by the panel itself) for an OIDC account (403) or when the server has enrolment off (503); text comes from co-located `AccountPanel.messages.ts` via `useMessages()`.
- * @exports AccountPanel, AccountTwoStepSignIn
+ * @exports AccountPanel, AccountTwoStepSignIn, RemoveAccountData
  */
 import { Button } from './primitives/Button.js';
+import { ConfirmDialog } from './primitives/ConfirmDialog.js';
 import { PasswordField } from './primitives/PasswordField.js';
 import { StagedDialog } from './primitives/StagedDialog.js';
 import { TextField } from './primitives/TextField.js';
@@ -343,17 +344,19 @@ function SignInForm({
  * Offered only once signed out of `userId`'s account (#327) — never while its store is
  * the one currently open, since deleting that database out from under a live `Store`
  * instance is exactly the kind of write-after-close bug `store.ts` closing on sign-out
- * already exists to avoid. Uses `window.confirm`, matching `People.tsx`'s convention for
+ * already exists to avoid. Confirms in the shared `ConfirmDialog`, like `People.tsx`, for
  * a destructive, no-undo local action: the data is still safe in the account itself (the
  * next sign-in re-syncs it), but there's no in-app undo for the local copy once it's gone.
  */
-function RemoveAccountData({ userId, onRemoved }: { userId: string; onRemoved: () => void }): React.JSX.Element {
+export function RemoveAccountData({ userId, onRemoved }: { userId: string; onRemoved: () => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const t = useMessages(accountPanelMessages);
+  const [confirming, setConfirming] = useState(false);
+  const trigger = useRef<HTMLElement | null>(null);
 
   const remove = (): void => {
-    if (!window.confirm(t.removeDataConfirm)) return;
+    setConfirming(false);
     setBusy(true);
     setError(undefined);
     void removeAccountData(userId)
@@ -369,10 +372,28 @@ function RemoveAccountData({ userId, onRemoved }: { userId: string; onRemoved: (
       <p>{t.removeDataPrompt}</p>
       {error !== undefined && <StatusMessage kind="error">{t.removeDataFailed(error)}</StatusMessage>}
       <p className="actions">
-        <Button disabled={busy} onClick={remove}>
+        <Button
+          disabled={busy}
+          onClick={(event) => {
+            trigger.current = event.currentTarget;
+            setConfirming(true);
+          }}
+        >
           {t.removeDataButton}
         </Button>
       </p>
+      <ConfirmDialog
+        open={confirming}
+        heading={t.removeDataConfirmHeading}
+        body={t.removeDataConfirm}
+        confirmLabel={t.removeDataButton}
+        returnFocusTo={trigger}
+        busy={busy}
+        onCancel={() => {
+          setConfirming(false);
+        }}
+        onConfirm={remove}
+      />
     </div>
   );
 }

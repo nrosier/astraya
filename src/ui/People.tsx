@@ -28,6 +28,7 @@ import { trace } from '../trace.js';
 import { appMessages } from './App.messages.js';
 import { Button } from './primitives/Button.js';
 import { EmptyState } from './primitives/EmptyState.js';
+import { ConfirmDialog } from './primitives/ConfirmDialog.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { useRulershipChoice } from './rulership-setting.js';
 import { clearNoteJournalsForPerson } from './use-note-autosave.js';
@@ -67,6 +68,9 @@ export function People(): React.JSX.Element {
   const [defaultRulership] = useRulershipChoice();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // The person whose permanent delete awaits confirmation; the Delete permanently button that opened it gets focus back.
+  const [confirming, setConfirming] = useState<{ readonly id: string; readonly name: string }>();
+  const purgeTrigger = useRef<HTMLElement | null>(null);
   // The chart query's draft and run live here, so the page owns them (#1731). Empty until the lazy panel's first edit:
   // the panel builds the starting draft itself, so this file never loads the draft model eagerly.
   const [draft, setDraft] = useState<ChartSearchDraft | undefined>(undefined);
@@ -136,11 +140,10 @@ export function People(): React.JSX.Element {
     });
   };
 
-  const purge = (id: string, name: string): void => {
-    // Confirmed here rather than left to a second screen: purge has no undo, unlike every
-    // other action this page offers, so the warning has to land before the store call, not
-    // instead of it.
-    if (!window.confirm(t.confirmDelete(name))) return;
+  // Confirmed in an in-app dialog rather than left to a second screen: purge has no undo, unlike every
+  // other action this page offers, so the warning has to land before the store call, not instead of it.
+  const purge = (id: string): void => {
+    setConfirming(undefined);
     // Pending note text goes with the person (#919): the journal holds plaintext until it commits.
     const rootIds = (store.state.consultationNotes.get(id) ?? []).map((note) => note.rootId);
     void store
@@ -335,8 +338,12 @@ export function People(): React.JSX.Element {
                 <Button
                   type="button"
                   variant="danger"
-                  onClick={() => {
-                    purge(person.id, person.displayName === '' ? t.unnamedPersonPlaceholder : person.displayName);
+                  onClick={(event) => {
+                    purgeTrigger.current = event.currentTarget;
+                    setConfirming({
+                      id: person.id,
+                      name: person.displayName === '' ? t.unnamedPersonPlaceholder : person.displayName,
+                    });
                   }}
                 >
                   {t.deletePermanently}
@@ -346,6 +353,19 @@ export function People(): React.JSX.Element {
           </ul>
         </section>
       )}
+      <ConfirmDialog
+        open={confirming !== undefined}
+        heading={t.confirmHeading}
+        body={confirming === undefined ? '' : t.confirmDelete(confirming.name)}
+        confirmLabel={t.deletePermanently}
+        returnFocusTo={purgeTrigger}
+        onCancel={() => {
+          setConfirming(undefined);
+        }}
+        onConfirm={() => {
+          if (confirming !== undefined) purge(confirming.id);
+        }}
+      />
     </main>
   );
 }

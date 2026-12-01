@@ -3,7 +3,7 @@
  * Preferences carries saved horary judgments (#2090, task 2090-3): the export writes them by default, question text
  * only when the reader ticks the opt-in checkbox (off by default), the preview counts them, and a restore adds them in
  * the same single store.mutate batch as the people. Real store, real engine and the real export and restore code; only
- * the file download and the confirm dialog are stubbed.
+ * the file download is stubbed and the in-app confirmation dialog is answered with its Restore now button.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -203,7 +203,6 @@ describe('restore: saved horary judgments (#2090)', () => {
       false,
     );
     const mutate = vi.spyOn(store, 'mutate');
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await chooseFile(text);
     expect(container?.textContent).toContain(
       'Saved judgments: 1 new, 1 already here (not changed), 0 deleted here (not brought back), 0 skipped (version 1), 0 skipped (newer version), 0 skipped (changed reason).',
@@ -213,8 +212,15 @@ describe('restore: saved horary judgments (#2090)', () => {
       (button) => button.textContent === preferencesViewMessages.en.restoreApply,
     );
     if (apply === undefined) throw new Error('test fixture bug: no apply button');
-    await act(async () => {
+    act(() => {
       apply.click();
+    });
+    const restoreNow = [...document.querySelectorAll('dialog button')].find(
+      (button) => button.textContent === preferencesViewMessages.en.restoreConfirmButton,
+    );
+    if (restoreNow === undefined) throw new Error('test fixture bug: no Restore now button');
+    await act(async () => {
+      (restoreNow as HTMLButtonElement).click();
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 0);
       });

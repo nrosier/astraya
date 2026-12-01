@@ -33,6 +33,8 @@ const en = {
   restoreLabel: (name: string) => `Undo delete of ${name}`,
   erase: 'Erase permanently',
   eraseLabel: (name: string) => `Erase ${name} permanently`,
+  confirmHeading: 'Erase this saved query?',
+  confirmEraseButton: 'Erase permanently',
   confirmErase: (name: string) => `Permanently erase “${name}”? This cannot be undone.`,
   unreadable: {
     'future-version': 'Saved by a newer version of Astraya, so this version cannot open it. It is kept.',
@@ -70,6 +72,8 @@ const nl: typeof en = {
   restoreLabel: (name: string) => `Verwijderen van ${name} ongedaan maken`,
   erase: 'Definitief wissen',
   eraseLabel: (name: string) => `${name} definitief wissen`,
+  confirmHeading: 'Deze opgeslagen zoekopdracht wissen?',
+  confirmEraseButton: 'Definitief wissen',
   confirmErase: (name: string) => `“${name}” definitief wissen? Dit kan niet ongedaan worden gemaakt.`,
   unreadable: {
     'future-version':

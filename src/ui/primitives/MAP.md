@@ -7,6 +7,7 @@ Shared UI primitives for the #506 UI/UX overhaul (Phase 1, #508). Business logic
 - `TextField.tsx` — Single-line text input via `Field`. Deps: `./Field`.
 - `PasswordField.tsx` — Masked input via `Field` with a required autocomplete purpose; opt-in show/hide toggle. Deps: `./Field`.
 - `StagedDialog.tsx` — Draft card (modal by default; `modal={false}` for a non-modal drawer, #817) with one discard path (Escape, ×, backdrop, leaving the page), focus restored to its trigger, sticky footer; optional `placement="right"` drawer, `phoneSheet` bottom sheet below 40rem (#1508) and pinned `subheader` row (#824). Deps: none.
+- `ConfirmDialog.tsx` + `ConfirmDialog.messages.ts` — Confirmation of one named action (Cancel, then a danger or primary confirm) on `StagedDialog`; focus returns to the trigger. Deps: `./StagedDialog`, `./Button`.
 - `TimeField.tsx` — Time-of-day input via `Field`, with an optional extra describing id. Deps: `./Field`.
 - `TextAreaField.tsx` — Multi-line text input via `Field`; label can be visually hidden. Deps: `./Field`.
 - `NumberField.tsx` — Numeric input with the standard Decrease/Increase stepper via `Field`; reports the raw typed string, not a coerced number. Deps: `./Field`.

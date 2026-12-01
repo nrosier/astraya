@@ -85,8 +85,8 @@ test('export everything, then restore into an empty profile (#1194)', async ({ p
   await expect(
     other.getByText(/Research: 1 new saved query, 1 new pin, 1 new note version; 0 already here/),
   ).toBeVisible();
-  other.once('dialog', (dialog) => void dialog.accept());
   await other.getByRole('button', { name: 'Apply restore', exact: true }).click();
+  await other.getByRole('dialog').getByRole('button', { name: 'Restore now', exact: true }).click();
   // #1921: after a restore the app opens the people list, with no person selected.
   await expect.poll(() => new URL(other.url()).hash).toBe('#/people');
 

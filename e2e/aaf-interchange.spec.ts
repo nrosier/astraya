@@ -75,8 +75,8 @@ test('imports an AAF file from another program as a reviewed restore, and adds t
   expect(axe.passes.length).toBeGreaterThan(0);
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 
-  page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: 'Apply restore', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Restore now', exact: true }).click();
   await gotoAndSettle(page, `${baseUrl}/#/people`);
   await expect(page.getByText('Tobias Ferber')).toBeVisible();
 });

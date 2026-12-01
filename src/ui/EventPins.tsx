@@ -7,7 +7,7 @@
  * @conventions A pin id is derived from the result's identity, so pinning is idempotent and unpinning then pinning again restores the same entity; unpin is a delete with Undo (no erase: a sky event holds no personal data); store refusals are mapped to wording here; an annotation is saved as one new revision that names every leaf it saw as a parent, so forks stay visible and resolvable; all parts render nothing or an unavailable note until the store has opened.
  * @exports PinButton, PinnedEvents
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EventSearchResult } from '../domain/event-search.js';
 import { derivedPinId, newId } from '../domain/id.js';
 import { ANNOTATION_MAX_CHARACTERS, AnnotationRefusedError, annotationRevision } from '../store/annotations.js';
@@ -25,6 +25,7 @@ import type { Store } from '../store/store.js';
 import { eventPinsMessages } from './EventPins.messages.js';
 import { useMessages } from './messages.js';
 import { Button } from './primitives/Button.js';
+import { ConfirmDialog } from './primitives/ConfirmDialog.js';
 import { EmptyState } from './primitives/EmptyState.js';
 import { Notice } from './primitives/Notice.js';
 import { NoteForks } from './NoteForks.js';
@@ -224,6 +225,9 @@ function PinAnnotation({
   // visible fork instead of being closed off by this save.
   const [draft, setDraft] = useState<{ readonly text: string; readonly parents: readonly string[] }>();
   const [saving, setSaving] = useState(false);
+  // Whether the erase dialog is open; the Erase note button that opened it gets focus back.
+  const [confirming, setConfirming] = useState(false);
+  const eraseTrigger = useRef<HTMLElement | null>(null);
   // A new entity id (after an erase) drops the draft, whose parents belong to the old one; the status line stays.
   const [draftEntity, setDraftEntity] = useState(entityId);
   if (draftEntity !== entityId) {
@@ -265,8 +269,8 @@ function PinAnnotation({
   };
 
   const erase = (): void => {
-    // Confirmed before the store call: an erase has no undo, and it leaves the device and the account.
-    if (!window.confirm(t.annotationEraseConfirm(label))) return;
+    // Confirmed in the dialog before the store call: an erase has no undo, and it leaves the device and the account.
+    setConfirming(false);
     setStatus(undefined);
     setSaving(true);
     store
@@ -312,13 +316,28 @@ function PinAnnotation({
             size="compact"
             aria-label={t.annotationEraseLabel(label)}
             disabled={!store.writable || saving}
-            onClick={erase}
+            onClick={(event) => {
+              eraseTrigger.current = event.currentTarget;
+              setConfirming(true);
+            }}
           >
             {t.annotationErase}
           </Button>
         )}
       </div>
       {status !== undefined && <StatusMessage kind={status.kind}>{status.text}</StatusMessage>}
+      <ConfirmDialog
+        open={confirming}
+        heading={t.annotationEraseConfirmHeading}
+        body={t.annotationEraseConfirm(label)}
+        confirmLabel={t.annotationEraseConfirmButton}
+        returnFocusTo={eraseTrigger}
+        busy={saving}
+        onCancel={() => {
+          setConfirming(false);
+        }}
+        onConfirm={erase}
+      />
     </>
   );
 }

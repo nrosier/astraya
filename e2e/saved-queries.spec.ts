@@ -80,11 +80,10 @@ test('save, reload, reopen, delete with Undo, and erase a saved event-search que
 
   // Erase permanently: confirmed, then gone from both lists and after a reload.
   await page.getByRole('button', { name: 'Delete Mars stations 2027', exact: true }).click();
-  page.once('dialog', (dialog) => {
-    expect(dialog.message()).toContain('Mars stations 2027');
-    void dialog.accept();
-  });
   await page.getByRole('button', { name: 'Erase Mars stations 2027 permanently', exact: true }).click();
+  const confirmation = page.getByRole('dialog');
+  await expect(confirmation).toContainText('Mars stations 2027');
+  await confirmation.getByRole('button', { name: 'Erase permanently', exact: true }).click();
   await expect(page.getByRole('heading', { level: 3, name: 'Deleted queries' })).toHaveCount(0);
   await reloadAndSettle(page);
   await expect(page.locator('.saved-query-list')).toHaveCount(0);
