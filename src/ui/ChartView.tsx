@@ -146,7 +146,7 @@ import { type TableSelection } from './table-selection.js';
 import { SelectionInspector, type WheelIsolationFacts } from './SelectionInspector.js';
 import type { RulershipChoice } from '../astrology/rulership.js';
 import type { BoundsScheme } from '../astrology/bounds.js';
-import { PageHeader } from './PageHeader.js';
+import { BASIS_EDIT_HREF, PageHeader } from './PageHeader.js';
 import { PersonNotFound } from './PersonNotFound.js';
 import { useStore, useStoreState } from './store-context.js';
 import type { EphemerisProvider } from '../ephemeris/types.js';
@@ -1654,6 +1654,8 @@ export function ChartView({
     unreadable: settingsUnreadable,
     setSettings: setSettings,
     rulership,
+    source: settingsSource,
+    rulershipSource,
   } = usePersonCalculationSettings(personId);
   // The natal chart uses the card's orbs unless the device chose a named orb profile for natal charts (#590); the
   // settings it resolves to are what the chart, its snapshot and its share link all record.
@@ -1665,6 +1667,19 @@ export function ChartView({
   );
   // The basis names the card's settings and the device's natal orb profile, not the orb-overridden `settings` (#806).
   const basisLine = useCalculationBasisLine(cardSettings, rulership, orbSourceName(orbLibrary, orbSources, 'natal'));
+  // The Edit link opens the person's Extended settings drawer when the person owns the value, else Preferences (#2120).
+  const personOwnsBasis = settingsSource === 'person' || rulershipSource === 'person';
+  const basisEditHref = personOwnsBasis
+    ? routeHref({
+        kind: 'chart',
+        personId,
+        chartType: 'natal',
+        view: view ?? 'wheel',
+        ...(compareType === undefined ? {} : { compareType }),
+        drawer: 'extended-settings',
+      })
+    : BASIS_EDIT_HREF;
+  const basisEditTarget = personOwnsBasis ? 'person' : 'preferences';
   const lastChartKey = useRef('');
   // The page title names the chart type as well as the person (#885): "Name’s Natal Chart", or "Name’s Natal and Harmonic Charts" when comparing (#1140).
   const titleName = person === undefined || person.displayName === '' ? undefined : person.displayName;
@@ -1885,7 +1900,13 @@ export function ChartView({
 
     return (
       <main className="shell shell--wide">
-        <PageHeader title={pageTitle} basis={basisLine} titleAside={<ChartHelpTooltip />}>
+        <PageHeader
+          title={pageTitle}
+          basis={basisLine}
+          basisEditHref={basisEditHref}
+          basisEditTarget={basisEditTarget}
+          titleAside={<ChartHelpTooltip />}
+        >
           <PdfCreatorLink href={creatorHref} />
         </PageHeader>
         <div className="comparison-container comparison-layout">
@@ -1951,7 +1972,13 @@ export function ChartView({
 
   return (
     <main className="shell shell--wide">
-      <PageHeader title={pageTitle} basis={basisLine} titleAside={<ChartHelpTooltip />}>
+      <PageHeader
+        title={pageTitle}
+        basis={basisLine}
+        basisEditHref={basisEditHref}
+        basisEditTarget={basisEditTarget}
+        titleAside={<ChartHelpTooltip />}
+      >
         <PdfCreatorLink href={creatorHref} />
       </PageHeader>
       <ChartDataView
