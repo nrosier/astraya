@@ -42,7 +42,7 @@ describe('card token set', () => {
   });
 
   it.each([
-    '.birth-record-card h3',
+    '.birth-record-card h2',
     '.selection-inspector-title',
     '.relationship-summary h2',
     '.consultation-section > h2,\n.consultation-glance > h2',

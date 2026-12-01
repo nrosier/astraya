@@ -157,6 +157,17 @@ test.describe('with the shared people (#799)', () => {
     await expect(header.getByText('Albert Einstein', { exact: true })).toBeVisible();
   });
 
+  test('the person rail ends with Relationship Charts, then Astrocartography (#2119)', async () => {
+    test.setTimeout(60_000);
+    await openSharedPerson(page, baseUrl, EINSTEIN);
+    const names = await page
+      .getByRole('banner')
+      .locator('.rail-nav-item .app-nav-item .rail-nav-label')
+      .allInnerTexts();
+    const trimmed = names.map((name) => name.trim());
+    expect(trimmed.slice(-4)).toEqual(['Relationship Charts', 'Astrocartography', 'Tools', 'PDF']);
+  });
+
   test('the rail holds brand, then navigation, then the utilities at its foot, with and without a person', async () => {
     test.setTimeout(60_000);
     await gotoAndSettle(page, `${baseUrl}/#/people`);

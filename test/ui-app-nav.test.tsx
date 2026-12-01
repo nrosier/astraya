@@ -453,17 +453,17 @@ describe('the sidebar on every route (#965)', () => {
 });
 
 // The person options the sidebar lists for a person, in English (`PERSON_TABS` that are not in a
-// family, then the three families), as `AppNav.tsx` renders them.
+// family, then the three families, then Astrocartography last), as `AppNav.tsx` renders them.
 const EXPECTED_PERSON_LABELS_EN = [
   'Birth record',
   'Overview',
   'Consultation',
   'Charts',
   'Interpretation',
-  'Astrocartography',
   'Transits & Forecast',
   'Progressions & Directions',
   'Relationship Charts',
+  'Astrocartography',
 ];
 const EXPECTED_PERSON_LABELS_NL = [
   'Geboortegegevens',
@@ -471,10 +471,10 @@ const EXPECTED_PERSON_LABELS_NL = [
   'Consultatie',
   'Horoscopen',
   'Interpretatie',
-  'Astrocartografie',
   'Transits & prognose',
   'Progressies & directies',
   'Relatiehoroscopen',
+  'Astrocartografie',
 ];
 
 /** The person options rendered as disabled buttons in the sidebar, by their visible text. */
@@ -624,10 +624,10 @@ const ICON_BY_LABEL = {
   Consultation: MessageSquareText,
   Charts: Compass,
   Interpretation: BookOpen,
-  Astrocartography: Globe,
   'Transits & Forecast': CalendarClock,
   'Progressions & Directions': TrendingUp,
   'Relationship Charts': GitMerge,
+  Astrocartography: Globe,
   Tools: Wrench,
   PDF: FileDown,
 } as const;
