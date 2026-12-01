@@ -7401,6 +7401,15 @@ svg text.chart-symbol-text-unicode {
   .transit-filter-dialog .settings-card-footer-group {
     flex-wrap: wrap;
   }
+
+  /* The phone filter presets and orb tolerance sit in a standard rounded square box, not a pill (#2106 owner review):
+     the strip and each option take the standard radius token. The desktop sheet keeps the global pill radius. */
+  .primitive-staged-dialog.transit-filter-dialog[data-sheet='phone'] .primitive-choice-group-segmented,
+  .primitive-staged-dialog.transit-filter-dialog[data-sheet='phone']
+    .primitive-choice-group-segmented
+    .primitive-choice {
+    border-radius: var(--radius);
+  }
 }
 
 /* The visibility matrix (#824) is a SortableTable; these rules only place its group header rows (#1544) and centre its checks. */

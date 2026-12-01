@@ -150,3 +150,57 @@ test('EN at 1280x800: the desktop footer stays one row', async ({ browser }) => 
   expect(cancel.right).toBeLessThanOrEqual(apply.left + 0.5);
   await context.close();
 });
+
+/** The computed border-radius of the presets and orb tolerance strips and their options, plus the resolved --radius token. */
+interface SegmentedRadius {
+  token: string;
+  strips: { strip: string; options: string[] }[];
+}
+
+async function measureSegmentedRadius(page: Page): Promise<SegmentedRadius> {
+  return page.evaluate<SegmentedRadius>(`(() => {
+    const probe = document.createElement('div');
+    probe.style.borderRadius = 'var(--radius)';
+    document.body.appendChild(probe);
+    const token = getComputedStyle(probe).borderRadius;
+    probe.remove();
+    const strips = [...document.querySelectorAll('dialog.transit-filter-dialog .primitive-choice-group-segmented')];
+    return {
+      token,
+      strips: strips.map((strip) => ({
+        strip: getComputedStyle(strip).borderRadius,
+        options: [...strip.querySelectorAll('.primitive-choice')].map((option) => getComputedStyle(option).borderRadius),
+      })),
+    };
+  })()`);
+}
+
+test('EN at 390x844: the phone presets and orb tolerance use the standard radius, not a pill (#2106)', async ({
+  browser,
+}) => {
+  const viewport = { width: 390, height: 844 };
+  const context = await newSeededContext(browser, baseUrl, { viewport, hasTouch: true });
+  const page = await openFilterDialog(context, 'EN');
+  const radius = await measureSegmentedRadius(page);
+
+  expect(radius.strips.length).toBeGreaterThan(0);
+  for (const { strip, options } of radius.strips) {
+    expect(strip, 'segmented strip radius').toBe(radius.token);
+    expect(options.length).toBeGreaterThan(0);
+    for (const option of options) expect(option, 'segmented option radius').toBe(radius.token);
+  }
+  await context.close();
+});
+
+test('EN at 1280x800: the desktop segmented controls keep the pill radius', async ({ browser }) => {
+  const context = await newSeededContext(browser, baseUrl, { viewport: DESKTOP });
+  const page = await openFilterDialog(context, 'EN');
+  const radius = await measureSegmentedRadius(page);
+
+  expect(radius.strips.length).toBeGreaterThan(0);
+  for (const { strip, options } of radius.strips) {
+    expect(strip, 'desktop segmented strip radius').not.toBe(radius.token);
+    for (const option of options) expect(option, 'desktop segmented option radius').not.toBe(radius.token);
+  }
+  await context.close();
+});
