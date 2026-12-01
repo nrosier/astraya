@@ -19,6 +19,7 @@ const en = {
   chartQueryCount: (n: string) => `Chart query (${n})`,
   savedSearches: 'Saved searches',
   noFilterMatch: 'No one matches this filter.',
+  clearFilter: 'Clear the filter',
   importData: 'Import data',
   empty:
     'Nobody yet. Add a person and their birth record; a chart can be drawn once the date, time and coordinates are in.',
@@ -46,6 +47,7 @@ const nl: typeof en = {
   chartQueryCount: (n: string) => `Horoscoopzoekopdracht (${n})`,
   savedSearches: 'Opgeslagen zoekopdrachten',
   noFilterMatch: 'Niemand voldoet aan dit filter.',
+  clearFilter: 'Filter wissen',
   importData: 'Gegevens importeren',
   empty:
     'Nog niemand. Voeg een persoon en hun geboortegegevens toe; een horoscoop kan worden getekend zodra de datum, tijd en coördinaten bekend zijn.',

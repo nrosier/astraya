@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync(join(process.cwd(), 'src/ui/app.css'), 'utf-8');
 const source = (file: string): string => readFileSync(join(process.cwd(), 'src/ui/primitives', file), 'utf-8');
 
+const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 describe('single-line inputs are pills (#1600 WP7)', () => {
   it('the pill input rule uses var(--radius-full), var(--space-4) padding and 2.75rem', () => {
     const rule =
@@ -58,6 +60,33 @@ describe('single-line inputs are pills (#1600 WP7)', () => {
     expect(source('TextField.tsx')).toContain("shape = 'pill'");
     expect(source('NumberField.tsx')).toContain("'primitive-field-pill'");
     expect(source('DateField.tsx')).toContain('className="primitive-field-pill"');
+  });
+
+  describe('the compact pill (#2122)', () => {
+    const plain = "\n.primitive-field input.primitive-field-pill:not([type='checkbox']):not([type='radio']) {";
+    const compactSelector =
+      ".primitive-field input.primitive-field-pill.primitive-control-compact:not([type='checkbox']):not([type='radio'])";
+
+    it('keeps the compact control height on desktop', () => {
+      const rule = new RegExp(`\\n${escapeRe(compactSelector)} \\{([^}]*)\\}`).exec(css)?.[1];
+      expect(rule).toContain('min-height: var(--control-height-compact);');
+    });
+
+    it('returns to the touch target on a coarse pointer', () => {
+      const coarse = new RegExp(
+        `@media \\(pointer: coarse\\) \\{[^@]*?\\n  ${escapeRe(compactSelector)} \\{([^}]*)\\}`,
+      ).exec(css)?.[1];
+      expect(coarse).toContain('min-height: max(var(--control-height), var(--target-min));');
+    });
+
+    it('is declared after the plain pill rule, and the coarse rule after the compact rule', () => {
+      const plainAt = css.indexOf(plain);
+      const compactAt = css.indexOf(`\n${compactSelector} {`);
+      const coarseAt = css.indexOf(`\n  ${compactSelector} {`);
+      expect(plainAt).toBeGreaterThan(-1);
+      expect(compactAt).toBeGreaterThan(plainAt);
+      expect(coarseAt).toBeGreaterThan(compactAt);
+    });
   });
 
   it('form action buttons are 2.75rem capsules', () => {

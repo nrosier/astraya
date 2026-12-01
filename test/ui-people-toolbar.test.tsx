@@ -158,6 +158,46 @@ describe('People toolbar (#1731)', () => {
     expect(card?.hidden).toBe(true);
   });
 
+  it('the zero state offers Clear, which empties the filter and shows the list again', async () => {
+    await addPeople([
+      { id: 'p-aaaaaaaaaaaaaaaa', name: 'Ada', place: 'London' },
+      { id: 'p-bbbbbbbbbbbbbbbb', name: 'Bo', place: 'Zürich' },
+    ]);
+    await mountPeople();
+    const input = container.querySelector<HTMLInputElement>('.people-toolbar input');
+    expect(input).not.toBeNull();
+    if (input === null) return;
+    await type(input, 'zzzz');
+    expect(names()).toEqual([]);
+    const status = container.querySelector('[role="status"]');
+    expect(status?.textContent).toContain('No one matches this filter.');
+    const clear = buttonNamed('Clear the filter');
+    expect(clear).toBeDefined();
+    expect(status?.contains(clear ?? null)).toBe(true);
+    await click(clear);
+    expect(input.value).toBe('');
+    expect(names()).toEqual(['Ada', 'Bo']);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('the quick filter is a compact pill', async () => {
+    await addPeople([{ id: 'p-aaaaaaaaaaaaaaaa', name: 'Ada', place: 'London' }]);
+    await mountPeople();
+    const input = container.querySelector<HTMLInputElement>('.people-toolbar input');
+    expect(input?.classList.contains('primitive-field-pill')).toBe(true);
+    expect(input?.classList.contains('primitive-control-compact')).toBe(true);
+  });
+
+  it('labels the Clear action in Dutch', async () => {
+    setLocale('nl');
+    await addPeople([{ id: 'p-aaaaaaaaaaaaaaaa', name: 'Ada', place: 'London' }]);
+    await mountPeople();
+    const input = container.querySelector<HTMLInputElement>('.people-toolbar input');
+    if (input === null) throw new Error('no filter input');
+    await type(input, 'zzzz');
+    expect(buttonNamed('Filter wissen')).toBeDefined();
+  });
+
   it('labels the toolbar in Dutch', async () => {
     setLocale('nl');
     await addPeople([{ id: 'p-aaaaaaaaaaaaaaaa', name: 'Ada', place: 'London' }]);
