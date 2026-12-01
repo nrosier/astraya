@@ -61,3 +61,31 @@ describe('no literal 0.875rem or 0.9rem in app.css (#1352, owner decision 2026-1
     expect(css).toMatch(/^\s*--text-sm-compact:\s*0\.875rem;/m);
   });
 });
+
+describe('no literal font-size outside the recorded exceptions (#2118)', () => {
+  const ALLOWED = new Set(['87.5%', '0', '0.875em', '44px', '78px', '0.65rem']);
+
+  it('keeps only the recorded literals', () => {
+    const offenders = lines
+      .map((text, i) => ({ line: i + 1, text }))
+      .filter((l) => {
+        const m = /font-size:\s*(-?[\d.]+(?:rem|em|px|%)?)\s*[;}]/.exec(l.text);
+        return m?.[1] !== undefined && !ALLOWED.has(m[1]);
+      });
+    expect(offenders.map((l) => `${String(l.line)}: ${l.text.trim()}`)).toEqual([]);
+  });
+});
+
+describe('heading and backdrop tokens (#2118)', () => {
+  it('uses --backdrop for the command palette backdrop', () => {
+    expect(css).toMatch(/\.command-palette::backdrop\s*\{[^}]*background:\s*var\(--backdrop\);/);
+  });
+
+  it('has no .transit-filter-heading rule', () => {
+    expect(css).not.toContain('transit-filter-heading');
+  });
+
+  it('sizes the global h1 with --text-display', () => {
+    expect(css).toMatch(/^h1\s*\{[^}]*font-size:\s*var\(--text-display\);/m);
+  });
+});

@@ -732,10 +732,22 @@ body::before {
 
 h1 {
   margin: 0 0 var(--space-1);
-  font-size: clamp(1.9rem, 1.4rem + 2vw, 2.6rem);
+  font-size: var(--text-display);
   font-weight: 620;
   line-height: 1.15;
   letter-spacing: -0.022em;
+}
+
+h2 {
+  margin: var(--h2-margin);
+  font-size: var(--h2-size);
+  font-weight: var(--h2-weight);
+}
+
+h3 {
+  margin: var(--h3-margin);
+  font-size: var(--h3-size);
+  font-weight: var(--h3-weight);
 }
 
 /*
@@ -2188,7 +2200,7 @@ pre {
 .prose h4 {
   margin: var(--space-6) 0 var(--space-1);
   color: var(--accent);
-  font-size: 0.95rem;
+  font-size: var(--text-base);
 }
 
 .prose ul {
@@ -3420,7 +3432,7 @@ button.app-nav-search.primitive-button-circle {
 
 .app-nav-group-toggle::after {
   content: ' \25BE';
-  font-size: 0.75em;
+  font-size: var(--text-2xs);
   color: var(--muted);
 }
 
@@ -3450,7 +3462,7 @@ button.app-nav-search.primitive-button-circle {
   color: var(--muted);
   font: inherit;
   font-weight: 500;
-  font-size: 0.9em;
+  font-size: var(--text-sm);
   text-align: left;
   text-decoration: none;
   white-space: nowrap;
@@ -4231,7 +4243,7 @@ button.app-nav-search.primitive-button-circle {
 }
 
 .sabian-degree {
-  font-size: 0.95rem;
+  font-size: var(--text-base);
   font-weight: 650;
 }
 
@@ -4284,7 +4296,7 @@ button.app-nav-search.primitive-button-circle {
 .tier2-result h4 {
   margin: 0 0 var(--space-2);
   color: var(--accent);
-  font-size: 0.95rem;
+  font-size: var(--text-base);
 }
 
 .tier2-result p {
@@ -6297,7 +6309,7 @@ svg text.chart-symbol-text-unicode {
 .chart-isolation-interpretation h4 {
   margin: 0 0 var(--space-2);
   color: var(--accent);
-  font-size: 0.95rem;
+  font-size: var(--text-base);
 }
 
 .chart-isolation-texts {
@@ -7627,7 +7639,7 @@ svg text.chart-symbol-text-unicode {
   border-radius: var(--radius-sm);
   background: color-mix(in oklab, var(--accent) 9%, transparent);
   color: var(--fg);
-  font-size: 0.9em;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -8229,7 +8241,7 @@ button.primitive-button-form-action {
   border-left: 3px solid var(--line);
   background: var(--surface);
   color: var(--muted);
-  font-size: 0.9em;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -8747,7 +8759,7 @@ button.primitive-button-form-action {
 
 .page-header-export-toggle::after {
   content: ' \25BE';
-  font-size: 0.75em;
+  font-size: var(--text-2xs);
   color: var(--muted);
 }
 
@@ -8821,7 +8833,7 @@ button.transit-filter-trigger {
   color: var(--muted);
   font: inherit;
   font-weight: 500;
-  font-size: 0.9em;
+  font-size: var(--text-sm);
   text-align: left;
   text-decoration: none;
   white-space: nowrap;
@@ -9036,14 +9048,6 @@ button.primitive-disclosure-trigger:hover:not(:disabled) {
 
 .settings-card-block {
   margin-bottom: var(--space-4);
-}
-
-/* The transit filter heading is an h2 for document structure (#1163); this keeps the
-   h3 size, weight and spacing it had before the level change. */
-.transit-filter-heading {
-  margin: 1em 0;
-  font-size: 1.17em;
-  font-weight: bold;
 }
 
 /* The Change filters dialog (#1508). Wide enough for two equal card columns: the approved mockup's dialog is
@@ -11240,7 +11244,7 @@ a.quiet,
 }
 
 .command-palette::backdrop {
-  background: rgb(0 0 0 / 40%);
+  background: var(--backdrop);
 }
 
 .command-palette[open] {
