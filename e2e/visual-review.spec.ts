@@ -243,6 +243,16 @@ test('capture the screens of the visual review', async ({ browser }) => {
   await gotoAndSettle(page, `${baseUrl}/#/people`);
   await page.getByRole('heading', { level: 1 }).first().waitFor();
   await shoot(page, '19-people-list');
+  // #2107: the open Saved searches card. A resize closes it, so reopen it before each shot.
+  const reopenSavedSearches = async (): Promise<void> => {
+    const card = page.getByRole('dialog', { name: 'Saved searches', exact: true });
+    if (!(await card.isVisible())) {
+      await page.getByRole('button', { name: 'Saved searches', exact: true }).click();
+    }
+    await card.waitFor({ state: 'visible' });
+  };
+  await reopenSavedSearches();
+  await shoot(page, '90-people-saved-searches-open', reopenSavedSearches);
   await gotoAndSettle(page, `${baseUrl}/#/preferences`);
   await page.getByRole('tab', { name: 'Astrology Defaults', exact: true }).click();
   await page.waitForTimeout(500);

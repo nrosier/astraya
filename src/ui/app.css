@@ -1486,6 +1486,23 @@ footer {
   margin: 0;
 }
 
+/* At 40rem and below the open card sits in flow under its pill, at the toolbar's full width (#2107, guide §10), so it
+   never starts off screen when the toolbar has wrapped. The wrapper stays the dismissal group (use-exclusive-open). */
+@media (max-width: 40rem) {
+  .people-saved-searches.open {
+    display: grid;
+    flex: 1 0 100%;
+    justify-items: start;
+    gap: var(--space-1);
+  }
+
+  .people-saved-searches-card {
+    position: static;
+    justify-self: stretch;
+    width: auto;
+  }
+}
+
 .people-query-panel {
   margin-block-end: var(--space-3);
 }

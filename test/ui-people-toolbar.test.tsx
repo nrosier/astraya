@@ -174,4 +174,17 @@ describe('People toolbar CSS (#1731)', () => {
     const css = readFileSync('src/ui/app.css', 'utf-8');
     expect(css).toMatch(/\.people-saved-searches-card\[hidden\] \{\s*display: none;\s*\}/);
   });
+
+  it('puts the open Saved searches card in flow at 40rem and below (#2107)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync('src/ui/app.css', 'utf-8');
+    const block =
+      /\.people-saved-searches-card \.saved-query-list \{[^}]*\}\s*\/\*[^]*?\*\/\s*@media \(max-width: 40rem\) \{([^]*?)\n\}\n/.exec(
+        css,
+      );
+    expect(block).not.toBeNull();
+    const body = block?.[1] ?? '';
+    expect(body).toMatch(/\.people-saved-searches\.open \{[^}]*flex: 1 0 100%;[^}]*\}/);
+    expect(body).toMatch(/\.people-saved-searches-card \{[^}]*position: static;[^}]*\}/);
+  });
 });
