@@ -388,6 +388,99 @@ describe('collection and order (#2100)', () => {
   });
 });
 
+describe('fixtures for #2100', () => {
+  const MERCURY = bodyByKey('mercury')?.id;
+  if (MERCURY === undefined) throw new Error('fixture bug: mercury missing from BODIES');
+  const day = { sect: 'day' as const, rulershipScheme: 'traditional' as const };
+  const moving = (body: number, longitude: number, longitudeSpeed: number): BodyPosition => ({
+    ...pos(body, longitude),
+    longitudeSpeed,
+  });
+
+  it('interference: two third bodies at equal estimated times do not prohibit (strict order, #2100)', () => {
+    // Direct Sun–Moon: orb 5 at relative 0.5 deg/day = 10 days. Each interferer to the Sun: orb 2.5 at relative
+    // 0.25 deg/day = 10 days. Both sit between the Sun (0 deg) and the Moon (10 deg), so each would interpose.
+    const positions = [moving(SUN, 0, 1), moving(MOON, 10, 0.5), moving(VENUS, 4, 0.75), moving(MERCURY, 6, 1.25)];
+    const direct = aspect(SUN, MOON, true, 5);
+    // Precondition: the direct timing is 10 days, and an interferer at orb 2.4 (9.6 days) does prohibit, which
+    // shows the same formula puts orb 2.5 at exactly 10 days.
+    expect(judgePerfection([direct], SUN, MOON, positions)).toEqual({
+      kind: 'directAspect',
+      aspect: direct,
+      timeToPerfectDays: 10,
+    });
+    const sooner = judgePerfection([direct, aspect(VENUS, SUN, true, 2.4)], SUN, MOON, positions);
+    expect(sooner.kind).toBe('prohibition');
+    expect(sooner.timeToPerfectDays).toBeCloseTo(9.6);
+    // Each equal-time third body alone, and both together, do not prohibit under the strict `<`.
+    expect(judgePerfection([direct, aspect(VENUS, SUN, true, 2.5)], SUN, MOON, positions).kind).toBe('directAspect');
+    expect(judgePerfection([direct, aspect(MERCURY, SUN, true, 2.5)], SUN, MOON, positions).kind).toBe('directAspect');
+    const both = [direct, aspect(VENUS, SUN, true, 2.5), aspect(MERCURY, SUN, true, 2.5)];
+    expect(judgePerfection(both, SUN, MOON, positions).kind).toBe('directAspect');
+  });
+
+  it('sign-boundary perfection: perfection before the ingress stays directAspect; after it, signChange (#2100)', () => {
+    // Direct Sun–Moon: orb 5 at relative 0.5 deg/day = 10 days. The Moon is the significator that changes sign.
+    const positions = [moving(SUN, 0, 1), moving(MOON, 125, 0.5)];
+    const aspects = [aspect(SUN, MOON, true, 5)];
+    // Precondition: the perfection falls at 10 days.
+    expect(judgePerfection(aspects, SUN, MOON, positions).timeToPerfectDays).toBeCloseTo(10);
+    // Ingress at 10.1 days: perfection (10) falls before it, so the direct aspect stands.
+    const before = judgePerfection(aspects, SUN, MOON, positions, { signChangeDays: new Map([[MOON, 10.1]]) });
+    expect(before.kind).toBe('directAspect');
+    // Ingress at 9.9 days: perfection (10) falls after it, so it is a sign change.
+    const after = judgePerfection(aspects, SUN, MOON, positions, { signChangeDays: new Map([[MOON, 9.9]]) });
+    expect(after.kind).toBe('signChange');
+    expect(after.impedimentBody).toBe(MOON);
+  });
+
+  it('simultaneous links: two prohibitors perfecting at the same estimated time give a stable kind (#2100)', () => {
+    // Venus (4 deg) and Mercury (6 deg) both sit between the Sun and the Moon. Each applies to the Sun at orb 2 and
+    // relative 0.25 deg/day = 8 days, sooner than the direct 10 days. Which of the two is reported is not asserted:
+    // the owner's "Heaviest wins" decision (#2100) covers collection only, not a tie between prohibitors.
+    const positions = [moving(SUN, 0, 1), moving(MOON, 10, 0.5), moving(VENUS, 4, 0.75), moving(MERCURY, 6, 1.25)];
+    const direct = aspect(SUN, MOON, true, 5);
+    // Precondition: each contact alone reports 8 days, and the direct aspect reports 10.
+    expect(judgePerfection([direct, aspect(VENUS, SUN, true, 2)], SUN, MOON, positions).timeToPerfectDays).toBeCloseTo(
+      8,
+    );
+    expect(
+      judgePerfection([direct, aspect(MERCURY, SUN, true, 2)], SUN, MOON, positions).timeToPerfectDays,
+    ).toBeCloseTo(8);
+    expect(judgePerfection([direct], SUN, MOON, positions).timeToPerfectDays).toBeCloseTo(10);
+    const aspects = [direct, aspect(VENUS, SUN, true, 2), aspect(MERCURY, SUN, true, 2)];
+    const first = judgePerfection(aspects, SUN, MOON, positions);
+    expect(first.kind).toBe('prohibition');
+    expect([VENUS, MERCURY]).toContain(first.thirdBody);
+    expect(first.timeToPerfectDays).toBeCloseTo(8);
+    // Repeated calls and a reversed array give the same result: nothing depends on array order here.
+    expect(judgePerfection(aspects, SUN, MOON, positions)).toEqual(first);
+    expect(judgePerfection([...aspects].reverse(), SUN, MOON, positions)).toEqual(first);
+  });
+
+  it('simultaneous links: two collectors applying to both significators give the same kind in any array order (#2100)', () => {
+    // Saturn (255.5 deg) and Jupiter (251.5 deg) are both weightier than the Sun and Moon, and both receive
+    // the Sun and Moon by dignity in a day chart. Both apply to both significators with equal orbs.
+    const positions = [pos(SUN, 0), pos(MOON, 10), pos(SATURN, 255.5), pos(JUPITER, 251.5)];
+    const aspects = [
+      aspect(SATURN, SUN, true, 1),
+      aspect(SATURN, MOON, true, 1),
+      aspect(JUPITER, SUN, true, 1),
+      aspect(JUPITER, MOON, true, 1),
+    ];
+    // Precondition: each of the four links has a reception by its significator.
+    expect(receptionsOf(SATURN, 255.5, SUN, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(SATURN, 255.5, MOON, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(JUPITER, 251.5, SUN, 'day').length).toBeGreaterThan(0);
+    expect(receptionsOf(JUPITER, 251.5, MOON, 'day').length).toBeGreaterThan(0);
+    const first = judgePerfection(aspects, SUN, MOON, positions, undefined, day);
+    expect(first.kind).toBe('collection');
+    // Owner decision (#2100, "Heaviest wins"): the first qualifying planet in weight order collects, so Saturn.
+    expect(first.thirdBody).toBe(SATURN);
+    expect(judgePerfection([...aspects].reverse(), SUN, MOON, positions, undefined, day)).toEqual(first);
+  });
+});
+
 describe('reception-aided perfection (#552)', () => {
   const mutualReception = { kind: 'mutual' as const, aFromB: [], bFromA: [], sameDignityType: false };
 
