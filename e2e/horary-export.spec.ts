@@ -123,8 +123,8 @@ test('a saved horary judgment survives an export and restore into a clean profil
       await gotoAndSettle(other, `${baseUrl}/#/preferences/data`);
       await stageRestoreFile(other, withText);
       await expect(other.getByText(/Saved judgments: 1 new, 0 already here/)).toBeVisible();
-      other.once('dialog', (dialog) => void dialog.accept());
       await other.getByRole('button', { name: 'Apply restore', exact: true }).click();
+      await other.getByRole('dialog').getByRole('button', { name: 'Restore now', exact: true }).click();
       // After a restore the app opens the people list (#1921).
       await expect.poll(() => new URL(other.url()).hash).toBe('#/people');
     });
@@ -170,8 +170,8 @@ test('a saved horary judgment survives an export and restore into a clean profil
       await gotoAndSettle(fresh, `${baseUrl}/#/preferences/data`);
       await stageRestoreFile(fresh, withoutText);
       await expect(fresh.getByText(/Saved judgments: 1 new, 0 already here/)).toBeVisible();
-      fresh.once('dialog', (dialog) => void dialog.accept());
       await fresh.getByRole('button', { name: 'Apply restore', exact: true }).click();
+      await fresh.getByRole('dialog').getByRole('button', { name: 'Restore now', exact: true }).click();
       await expect.poll(() => new URL(fresh.url()).hash).toBe('#/people');
 
       await openTool(fresh, 'Horary chart');
