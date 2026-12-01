@@ -1451,7 +1451,8 @@ footer {
 }
 
 /* People toolbar (#1731): the quick filter, the Chart query toggle and the Saved searches dropdown in one wrapping row
-   above the one list. The filter takes the free width; the two pills keep their compact size. Tokens only. */
+   above the one list. The filter and the two pills share the compact height on desktop (guidelines §6) and return to the
+   44px touch target on a coarse pointer. The filter takes the free width. Tokens only. */
 .people-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -8195,6 +8196,12 @@ button.primitive-button-circle {
   min-height: 2.75rem;
 }
 
+/* A compact pill (dense desktop data tools, guidelines §6) keeps the compact height; touch returns to the standard target below. */
+.primitive-field input.primitive-field-pill.primitive-control-compact:not([type='checkbox']):not([type='radio']) {
+  min-height: var(--control-height-compact);
+  padding-block: 0;
+}
+
 /* The date and time pills never shrink below the width that shows a full date (or time) and its picker icon (#1653).
    Measured on the system UI font: a date field's natural width is 156px at 1920 and 362px at 390; the 9rem quick-add
    column squeezed it to 126px and the year ran under the icon. The icon sits inside the content box, so padding cannot
@@ -8229,6 +8236,10 @@ button.primitive-button-form-action {
   .primitive-button-form-action,
   button.primitive-button-form-action {
     min-height: max(2.75rem, var(--target-min));
+  }
+
+  .primitive-field input.primitive-field-pill.primitive-control-compact:not([type='checkbox']):not([type='radio']) {
+    min-height: max(var(--control-height), var(--target-min));
   }
 }
 

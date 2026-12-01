@@ -70,6 +70,7 @@ export function People(): React.JSX.Element {
   const [error, setError] = useState<string>();
   // The person whose permanent delete awaits confirmation; the Delete permanently button that opened it gets focus back.
   const [confirming, setConfirming] = useState<{ readonly id: string; readonly name: string }>();
+  const quickInput = useRef<HTMLInputElement>(null);
   const purgeTrigger = useRef<HTMLElement | null>(null);
   // The chart query's draft and run live here, so the page owns them (#1731). Empty until the lazy panel's first edit:
   // the panel builds the starting draft itself, so this file never loads the draft model eagerly.
@@ -184,6 +185,8 @@ export function People(): React.JSX.Element {
           <div className="people-toolbar-filter">
             <TextField
               label={t.quickFilterLabel}
+              size="compact"
+              inputRef={quickInput}
               hideLabel
               placeholder={t.quickFilterLabel}
               value={quick}
@@ -282,7 +285,21 @@ export function People(): React.JSX.Element {
         <>
           {/* With a query applied, an empty match list is already said by the status line above. */}
           {listed.length === 0 ? (
-            query === undefined && <StatusMessage kind="zero">{t.noFilterMatch}</StatusMessage>
+            query === undefined && (
+              <StatusMessage kind="zero">
+                {t.noFilterMatch}{' '}
+                <Button
+                  size="compact"
+                  shape="capsule"
+                  onClick={() => {
+                    setQuick('');
+                    quickInput.current?.focus();
+                  }}
+                >
+                  {t.clearFilter}
+                </Button>
+              </StatusMessage>
+            )
           ) : (
             <ul className="people">
               {listed.map((person) => (
