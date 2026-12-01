@@ -83,6 +83,8 @@ import { sortLifeEvents, type LifeEvent } from './life-events.js';
 import type { BirthSourceKind, ChosenFixedStar, CustomPointDefinition, Person, RelocationPlace } from './person.js';
 import type { FoldedNotes, NoteRevisionView } from '../store/notes.js';
 import type { ExportedResearch } from './research-export.js';
+import { buildHoraryExport, type ExportedHorary } from './horary-export.js';
+import type { SavedHoraryJudgment } from '../store/horary-judgments.js';
 import type { EphemerisProvider } from '../ephemeris/types.js';
 
 export const FULL_EXPORT_FORMAT = 'astraya-export';
@@ -215,6 +217,11 @@ export interface FullExport {
    * are none, so a file without them reads exactly as it always did.
    */
   readonly research?: ExportedResearch;
+  /**
+   * Saved horary judgments (#2090, additive: the version stays 5). Absent when there are none, so a file without them
+   * reads exactly as it always did. Built by `buildHoraryExport`; its own record version travels with each judgment.
+   */
+  readonly horary?: ExportedHorary;
 }
 
 /**
@@ -352,6 +359,10 @@ export async function buildFullExport(params: {
   readonly notes?: FoldedNotes;
   /** The store's research block (#1194), from `buildResearchExport(store.state)`. Omitted, the export carries none. */
   readonly research?: ExportedResearch | undefined;
+  /** The store's live horary judgments (#2090, `store.state.horaryJudgments`). Omitted, the export carries none. */
+  readonly horaryJudgments?: ReadonlyMap<string, SavedHoraryJudgment> | undefined;
+  /** Whether question text travels with the judgments (#2090 Q1/Q2): included by default; false holds it back and counts it. */
+  readonly includeHoraryQuestions?: boolean | undefined;
 }): Promise<FullExport> {
   const people: ExportedPerson[] = [];
   for (const person of params.people) {
@@ -431,6 +442,10 @@ export async function buildFullExport(params: {
       people.push({ ...base, chartError: error instanceof Error ? error.message : String(error) });
     }
   }
+  const horary =
+    params.horaryJudgments === undefined
+      ? undefined
+      : buildHoraryExport(params.horaryJudgments, { includeQuestions: params.includeHoraryQuestions ?? true });
   return {
     format: FULL_EXPORT_FORMAT,
     version: FULL_EXPORT_VERSION,
@@ -440,6 +455,7 @@ export async function buildFullExport(params: {
     note: noteFor(params.settings, params.rulership),
     people,
     ...(params.research === undefined ? {} : { research: params.research }),
+    ...(horary === undefined ? {} : { horary }),
   };
 }
 
