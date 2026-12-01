@@ -15,20 +15,13 @@ const UI_ROOT = 'src/ui';
 const PRIMITIVES = 'src/ui/primitives';
 
 /**
- * Bare `<button>` elements that stay for now. None is one of the G-05 shared controls (sort, dropdown, close, sync).
- * Each is a bespoke nav, corner-pill or page-header control with its own class and layout, and migrating it is
- * outside the G-05 scope, so it is recorded here rather than silently left in.
+ * Bare `<button>` elements that stay. The list holds only the owner-approved page-header Export controls; every
+ * other button goes through the `Button` primitive.
  */
 const ALLOWED_BARE_BUTTONS: Readonly<Record<string, number>> = {
-  // The narrow-viewport menu toggle (`app-nav-toggle`): bespoke `app-nav-*` classes.
-  'src/ui/AppNav.tsx': 1,
   // Page-header export dropdown toggle and its item buttons: bespoke page-header classes. The toggle is already a pill
   // and the items are menu rows (small radius, owner answer 4); the owner decided to keep them bare (#1865, 2026-11-21).
   'src/ui/PageHeader.tsx': 2,
-  // Saved-interpretation trigger and the up/down move icons: bespoke `pdf-ai-move` picker controls.
-  'src/ui/PdfAiInterpretationPicker.tsx': 3,
-  // Relationship-summary trigger and history entries: bespoke summary markup.
-  'src/ui/RelationshipSummary.tsx': 2,
 };
 
 /** Every `.tsx` file under `dir`, recursively, as a path relative to the repository root. */

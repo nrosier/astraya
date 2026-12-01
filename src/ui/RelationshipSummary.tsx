@@ -15,6 +15,7 @@
  * @conventions Follows FocusInterpretation.tsx's consent/generate/saved-history structure for the Tier 2 panel; uses RelationshipSummary.messages.ts for en/nl text via useMessages().
  * @exports RelationshipSummary
  */
+import { Button } from './primitives/Button.js';
 import { Checkbox } from './primitives/Checkbox.js';
 import { useOnline } from './online-status.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
@@ -268,14 +269,16 @@ export function RelationshipSummary({
           }}
         />
       )}
-      <button
-        type="button"
-        disabled={disabledReason !== undefined || generating || !online}
+      <Button
+        variant="plain"
+        busy={generating}
+        busyLabel={t.tier2Generating}
+        disabled={disabledReason !== undefined || !online}
         aria-describedby={disabledReason === undefined ? undefined : reasonId}
         onClick={generate}
       >
-        {generating ? t.tier2Generating : t.tier2Generate}
-      </button>
+        {t.tier2Generate}
+      </Button>
       {!online && <StatusMessage kind="offline">{shared.offlineNeeded}</StatusMessage>}
       {disabledReason !== undefined && (
         <span id={reasonId} className="hint">
@@ -300,9 +303,8 @@ export function RelationshipSummary({
           <ul>
             {history.map((entry) => (
               <li key={entry.id}>
-                <button
-                  type="button"
-                  className="quiet"
+                <Button
+                  variant="quiet"
                   disabled={openingId !== undefined}
                   onClick={() => {
                     openSaved(entry.id);
@@ -311,7 +313,7 @@ export function RelationshipSummary({
                   {formatSavedTime(entry.createdAt, locale)}
                   {entry.description === null ? '' : ` (${entry.description})`}
                   {entry.basis === null ? '' : ` (${basisLabel(entry.basis, locale)})`}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

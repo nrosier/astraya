@@ -153,16 +153,16 @@ export function PdfAiInterpretationPicker({
       <legend>{t.interpretationSavedLabel}</legend>
       <p className="hint">{t.interpretationSavedHint}</p>
       {!signedIn && <p className="hint">{t.interpretationSavedSignedOut}</p>}
-      <button
+      <Button
+        variant="plain"
         ref={triggerRef}
-        type="button"
         disabled={!signedIn}
         onClick={() => {
           setModalOpen(true);
         }}
       >
         {t.interpretationSavedChoose}
-      </button>
+      </Button>
       <StagedDialog
         open={modalOpen && signedIn}
         heading={t.interpretationSavedModalHeading}
@@ -204,9 +204,10 @@ export function PdfAiInterpretationPicker({
               <span className="pdf-ai-row-label" title={describe(entry, locale, t.interpretationSavedTypeNeutral)}>
                 {describe(entry, locale, t.interpretationSavedTypeNeutral)}
               </span>
-              <button
-                type="button"
-                className="quiet pdf-ai-move"
+              <Button
+                variant="quiet"
+                shape="circle"
+                className="pdf-ai-move"
                 aria-label={t.interpretationSavedMoveUp}
                 disabled={index === 0}
                 onClick={() => {
@@ -214,10 +215,11 @@ export function PdfAiInterpretationPicker({
                 }}
               >
                 <ArrowIcon direction="up" />
-              </button>
-              <button
-                type="button"
-                className="quiet pdf-ai-move"
+              </Button>
+              <Button
+                variant="quiet"
+                shape="circle"
+                className="pdf-ai-move"
                 aria-label={t.interpretationSavedMoveDown}
                 disabled={index === chosen.length - 1}
                 onClick={() => {
@@ -225,7 +227,7 @@ export function PdfAiInterpretationPicker({
                 }}
               >
                 <ArrowIcon direction="down" />
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
