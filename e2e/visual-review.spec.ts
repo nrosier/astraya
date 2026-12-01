@@ -968,3 +968,47 @@ test('capture the #2018, #2019, #2027 and #2028 screens', async ({ browser }) =>
   await shoot(page, '89-timeline-heading-controls-dutch', atTop);
   await app.close();
 });
+
+/**
+ * #2100: the estimated-order hint on Horary. A prohibition is ordered by constant-speed estimates, so the hint shows
+ * under the judgment. London, Saturday 2 March 2024, 12:00, with the matter in house 2, reaches a prohibition with
+ * real inputs (found by scanning the real ephemeris, March 2024, 12:00 and 06:00 and 18:00, houses 1 to 12).
+ */
+test('capture the #2100 estimated-order screen', async ({ browser }) => {
+  test.setTimeout(300_000);
+  mkdirSync(OUT ?? '', { recursive: true });
+  process.env.LOG_LEVEL = 'silent';
+  const app = await build({ dbPath: join(mkdtempSync(join(tmpdir(), 'visual-review-')), 'astraya.db') });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const address = app.server.address();
+  if (address === null || typeof address === 'string') throw new Error('server did not bind to a port');
+  const baseUrl = `http://127.0.0.1:${String(address.port)}`;
+  const page = await (await newSeededContext(browser, baseUrl)).newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await gotoAndSettle(page, `${baseUrl}/#/explore/horary`);
+  await page.getByLabel('Date the question was asked').fill('2024-03-02');
+  await page.getByLabel('Local time').fill('12:00');
+  await page.getByLabel('Latitude', { exact: true }).fill('51.5072');
+  await page.getByLabel('Longitude', { exact: true }).fill('-0.1276');
+  await page.getByLabel('House of the matter asked about', { exact: true }).selectOption('2');
+  await page.getByRole('button', { name: 'Cast chart', exact: true }).click();
+
+  const judgment = page.locator('section[aria-labelledby="horary-judgment-heading"]');
+  await judgment.getByText('Another application perfects first and prohibits the matter.', { exact: true }).waitFor({
+    timeout: 90_000,
+  });
+  const hint = judgment.locator('p.hint', {
+    hasText: 'Which contact comes first is estimated from the planets’ speeds',
+  });
+  await expect(hint).toHaveCount(1);
+  console.log(`#2100 hint text: ${(await hint.textContent()) ?? ''}`);
+  const showHint = async (): Promise<void> => {
+    if ((page.viewportSize()?.width ?? 0) <= 390) await hint.scrollIntoViewIfNeeded();
+    else await judgment.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+  };
+  await showHint();
+  await shoot(page, '91-horary-order-estimated', showHint);
+  await app.close();
+});
