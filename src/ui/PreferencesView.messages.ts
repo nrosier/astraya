@@ -195,6 +195,8 @@ const en = {
     deletedLocally: 'deleted on this device',
   },
   restoreApply: 'Apply restore',
+  restoreConfirmHeading: 'Restore from this file?',
+  restoreConfirmButton: 'Restore now',
   restoreConfirm: (newCount: number, updatedCount: number, deletedLocallyCount: number, extra = ''): string => {
     const affected = updatedCount + deletedLocallyCount;
     const note =
@@ -349,6 +351,8 @@ const nl: typeof en = {
     deletedLocally: 'verwijderd op dit apparaat',
   },
   restoreApply: 'Herstel toepassen',
+  restoreConfirmHeading: 'Herstellen uit dit bestand?',
+  restoreConfirmButton: 'Nu herstellen',
   restoreConfirm: (newCount: number, updatedCount: number, deletedLocallyCount: number, extra?: string): string => {
     const affected = updatedCount + deletedLocallyCount;
     const note =

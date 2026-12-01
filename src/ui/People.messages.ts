@@ -30,6 +30,7 @@ const en = {
   restore: 'Restore',
   deletePermanently: 'Delete permanently',
   unnamedPersonPlaceholder: 'this person',
+  confirmHeading: 'Delete this person permanently?',
   confirmDelete: (name: string) => `Permanently delete ${name}? This cannot be undone.`,
 };
 
@@ -56,6 +57,7 @@ const nl: typeof en = {
   restore: 'Herstellen',
   deletePermanently: 'Definitief verwijderen',
   unnamedPersonPlaceholder: 'deze persoon',
+  confirmHeading: 'Deze persoon definitief verwijderen?',
   confirmDelete: (name: string) => `${name} definitief verwijderen? Dit kan niet ongedaan worden gemaakt.`,
 };
 

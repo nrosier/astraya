@@ -61,6 +61,7 @@ import {
 } from './appearance-settings.js';
 import { Button } from './primitives/Button.js';
 import { Checkbox } from './primitives/Checkbox.js';
+import { ConfirmDialog } from './primitives/ConfirmDialog.js';
 import { ChoiceGroup } from './primitives/ChoiceGroup.js';
 import { FileInput } from './primitives/FileInput.js';
 import { Select } from './primitives/Select.js';
@@ -132,6 +133,9 @@ export function PreferencesView({
   const [includeHoraryQuestions, setIncludeHoraryQuestions] = useState(false);
   const [preview, setPreview] = useState<RestorePreview | undefined>(undefined);
   const [restoring, setRestoring] = useState(false);
+  // The restore summary shown in the confirmation dialog, or undefined while it is closed; Apply restore gets focus back.
+  const [confirmingRestore, setConfirmingRestore] = useState<string>();
+  const restoreTrigger = useRef<HTMLElement | null>(null);
   const [checks, setChecks] = useState<readonly PersonCalculationCheck[] | undefined>(undefined);
   // Two near-identical result tables can be on screen at once (restore, then check, or vice versa); each has its
   // own caption, so a reader is not left telling them apart by column header text alone.
@@ -314,7 +318,8 @@ export function PreferencesView({
       });
   };
 
-  const confirmRestore = (): void => {
+  // First call (`confirmed` false) only opens the confirmation dialog with the summary text; the dialog's confirm calls it again with `true`.
+  const confirmRestore = (confirmed: boolean): void => {
     if (preview === undefined || store === undefined) return;
     // People, research and saved horary judgments commit together in this one batch (#2090), so a restore is all or nothing.
     const horaryMutations = preview.horary?.mutations ?? [];
@@ -347,7 +352,10 @@ export function PreferencesView({
         : horaryCount > 0
           ? `${baseConfirm} ${t.restoreHoraryAlso(horaryCount)}`
           : baseConfirm;
-    if (!window.confirm(confirmText)) return;
+    if (!confirmed) {
+      setConfirmingRestore(confirmText);
+      return;
+    }
     setRestoring(true);
     setStatus({ kind: 'busy', text: t.restoreApplying });
     void store
@@ -636,7 +644,15 @@ export function PreferencesView({
                     getRowKey={(item) => item.id}
                   />
                   <div className="preferences-action-group">
-                    <Button variant="primary" busy={restoring} busyLabel={t.restoreApplying} onClick={confirmRestore}>
+                    <Button
+                      variant="primary"
+                      busy={restoring}
+                      busyLabel={t.restoreApplying}
+                      onClick={(event) => {
+                        restoreTrigger.current = event.currentTarget;
+                        confirmRestore(false);
+                      }}
+                    >
                       {t.restoreApply}
                     </Button>
                   </div>
@@ -676,6 +692,21 @@ export function PreferencesView({
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmingRestore !== undefined}
+        heading={t.restoreConfirmHeading}
+        body={confirmingRestore ?? ''}
+        confirmLabel={t.restoreConfirmButton}
+        tone="primary"
+        returnFocusTo={restoreTrigger}
+        onCancel={() => {
+          setConfirmingRestore(undefined);
+        }}
+        onConfirm={() => {
+          setConfirmingRestore(undefined);
+          confirmRestore(true);
+        }}
+      />
     </main>
   );
 }

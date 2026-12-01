@@ -87,14 +87,11 @@ test('pin a result, keep it across a reload, unpin with Undo (#1061)', async ({ 
   await expect(page.getByLabel(`Note on ${label}`, { exact: true })).toHaveValue('Edited note.');
 
   // Erase the note for good: confirmed, no undo, and the pin can be annotated again afterwards (#1195).
-  let confirmation = '';
-  page.once('dialog', (dialog) => {
-    confirmation = dialog.message();
-    void dialog.accept();
-  });
   await page.getByRole('button', { name: `Erase the note on ${label}`, exact: true }).click();
+  const confirmation = page.getByRole('dialog');
+  await expect(confirmation).toContainText('cannot be undone');
+  await confirmation.getByRole('button', { name: 'Erase the note', exact: true }).click();
   await expect(page.getByText('Note erased.')).toBeVisible();
-  expect(confirmation).toContain('cannot be undone');
   await expect(page.getByLabel(`Note on ${label}`, { exact: true })).toHaveValue('');
   await expect(page.getByRole('button', { name: `Erase the note on ${label}`, exact: true })).toHaveCount(0);
   await reloadAndSettle(page);

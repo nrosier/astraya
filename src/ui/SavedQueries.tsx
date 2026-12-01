@@ -23,6 +23,7 @@ import {
 import { useLocale } from './locale.js';
 import { useMessages } from './messages.js';
 import { Button } from './primitives/Button.js';
+import { ConfirmDialog } from './primitives/ConfirmDialog.js';
 import { EmptyState } from './primitives/EmptyState.js';
 import { Notice } from './primitives/Notice.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
@@ -69,6 +70,9 @@ function Panel({
   const [message, setMessage] = useState<React.ReactNode>();
   const [error, setError] = useState<string>();
   const [lastDeleted, setLastDeleted] = useState<SavedQuery>();
+  // The saved search whose erase awaits confirmation; the Erase button that opened it gets focus back.
+  const [confirming, setConfirming] = useState<SavedQuery>();
+  const eraseTrigger = useRef<HTMLElement | null>(null);
   const max = String(SAVED_QUERY_NAME_MAX_CHARACTERS);
 
   const queries = sortedSavedQueries(state.savedQueries, locale);
@@ -139,8 +143,8 @@ function Panel({
   };
 
   const erase = (query: SavedQuery): void => {
-    // Confirmed before the store call: an erase has no undo, unlike every other action here.
-    if (!window.confirm(t.confirmErase(label(query)))) return;
+    // Confirmed in the dialog before the store call: an erase has no undo, unlike every other action here.
+    setConfirming(undefined);
     setError(undefined);
     void store
       .purge(SAVED_QUERY_ENTITY, query.id)
@@ -267,8 +271,9 @@ function Panel({
                   variant="danger"
                   aria-label={t.eraseLabel(label(query))}
                   disabled={!store.writable}
-                  onClick={() => {
-                    erase(query);
+                  onClick={(event) => {
+                    eraseTrigger.current = event.currentTarget;
+                    setConfirming(query);
                   }}
                 >
                   {t.erase}
@@ -278,6 +283,19 @@ function Panel({
           </ul>
         </div>
       )}
+      <ConfirmDialog
+        open={confirming !== undefined}
+        heading={t.confirmHeading}
+        body={confirming === undefined ? '' : t.confirmErase(label(confirming))}
+        confirmLabel={t.confirmEraseButton}
+        returnFocusTo={eraseTrigger}
+        onCancel={() => {
+          setConfirming(undefined);
+        }}
+        onConfirm={() => {
+          if (confirming !== undefined) erase(confirming);
+        }}
+      />
     </>
   );
 }

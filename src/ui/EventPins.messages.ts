@@ -36,6 +36,8 @@ const en = {
   annotationInvalid: 'This note cannot be saved.',
   annotationErase: 'Erase note',
   annotationEraseLabel: (event: string) => `Erase the note on ${event}`,
+  annotationEraseConfirmHeading: 'Erase this note?',
+  annotationEraseConfirmButton: 'Erase the note',
   annotationEraseConfirm: (event: string) =>
     `Erase the note on “${event}” for good? Every version of it that this device holds is deleted from this device and from your synced account. This cannot be undone.`,
   annotationErased: 'Note erased.',
@@ -73,6 +75,8 @@ const nl: typeof en = {
   annotationInvalid: 'Deze notitie kan niet worden opgeslagen.',
   annotationErase: 'Notitie wissen',
   annotationEraseLabel: (event: string) => `De notitie bij ${event} wissen`,
+  annotationEraseConfirmHeading: 'Deze notitie wissen?',
+  annotationEraseConfirmButton: 'Notitie wissen',
   annotationEraseConfirm: (event: string) =>
     `De notitie bij “${event}” definitief wissen? Elke versie ervan die dit apparaat bewaart, wordt verwijderd van dit apparaat en uit je gesynchroniseerde account. Dit kan niet ongedaan worden gemaakt.`,
   annotationErased: 'Notitie gewist.',

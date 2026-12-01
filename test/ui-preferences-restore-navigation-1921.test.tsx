@@ -2,7 +2,7 @@
 /**
  * After a Preferences restore of a file with several people (#1921), the app opens the people list at `#/people` with
  * no person selected, and every restored person is listed there. Real store, real AAF parsing and the real restore
- * components; the file is chosen through the Data card's own file input, and the confirm dialog is stubbed.
+ * components; the file is chosen through the Data card's own file input, and the in-app confirmation dialog is answered with its Restore now button.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -86,8 +86,15 @@ async function applyRestore(): Promise<void> {
     (b) => b.textContent === 'Apply restore',
   );
   if (apply === undefined) throw new Error('test fixture bug: no Apply restore button');
-  await act(async () => {
+  act(() => {
     apply.click();
+  });
+  const confirmRestore = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+    (b) => b.textContent === 'Restore now',
+  );
+  if (confirmRestore === undefined) throw new Error('test fixture bug: no Restore now button');
+  await act(async () => {
+    confirmRestore.click();
     await pendingWrite?.catch(() => undefined);
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 0);
@@ -107,7 +114,6 @@ function watchWrite(): void {
 
 describe('post-restore navigation to the people list, several people (#1921)', () => {
   it('restores two people, goes to #/people, opens no person, and lists both', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await chooseAafFile(AAF_TWO_PEOPLE);
     watchWrite();
     await applyRestore();
@@ -127,7 +133,39 @@ describe('post-restore navigation to the people list, several people (#1921)', (
         </StoreProvider>,
       );
     });
+    // People lazy-loads its chart-search pieces; let that chunk resolve inside act (#1802).
+    await act(async () => {
+      await import('../src/ui/ChartSearchPanel.js');
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
     const listed = [...(container?.querySelectorAll('ul.people .name') ?? [])].map((node) => node.textContent);
     expect(listed.sort()).toEqual(['Peter Niehenke', 'Tobias Ferber']);
+  });
+
+  it('Cancel in the confirmation dialog restores nothing, stays on the page and focuses Apply restore (#2121)', async () => {
+    await chooseAafFile(AAF_TWO_PEOPLE);
+    const apply = [...importCard().querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent === 'Apply restore',
+    );
+    if (apply === undefined) throw new Error('test fixture bug: no Apply restore button');
+    act(() => {
+      apply.focus();
+      apply.click();
+    });
+    const dialog = document.querySelector('dialog');
+    expect(dialog?.textContent).toContain('Restore from this file?');
+    const cancel = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+      (b) => b.textContent === 'Cancel',
+    );
+    if (cancel === undefined) throw new Error('test fixture bug: no Cancel button');
+    act(() => {
+      cancel.click();
+    });
+    expect(dialog?.hasAttribute('open')).toBe(false);
+    expect(store.state.people.size).toBe(0);
+    expect(window.location.hash).toBe('#/preferences/data');
+    expect(document.activeElement).toBe(apply);
   });
 });
