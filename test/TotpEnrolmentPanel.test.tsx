@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clipboardMessages } from '../src/ui/clipboard.messages.js';
 import { setLocale } from '../src/ui/locale.js';
 import { TotpEnrolmentPanel } from '../src/ui/TotpEnrolmentPanel.js';
 import { totpEnrolmentPanelMessages } from '../src/ui/TotpEnrolmentPanel.messages.js';
@@ -258,6 +259,38 @@ describe('the recovery-code file and copy', () => {
     await click(en.copyCodes);
     expect(writeText).toHaveBeenCalledWith(CODES.join('\n'));
   });
+
+  it('announces a successful copy in a status region and keeps the Download button', async () => {
+    await toRecoveryScreen();
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
+    await click(en.copyCodes);
+    expect(container.querySelector('[role=status]')?.textContent).toContain(clipboardMessages.en.copied);
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(button(en.downloadCodes)).toBeInstanceOf(HTMLButtonElement);
+  });
+
+  it('announces a denied copy as an alert with the fallback advice and keeps the Download button', async () => {
+    await toRecoveryScreen();
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: () => Promise.reject(new DOMException('denied', 'NotAllowedError')) },
+    });
+    await click(en.copyCodes);
+    const alert = container.querySelector('[role=alert]');
+    expect(alert?.textContent).toContain(clipboardMessages.en.failed);
+    expect(alert?.textContent).toContain(en.copyFallback);
+    expect(container.querySelector('[role=status]')).toBeNull();
+    expect(button(en.downloadCodes)).toBeInstanceOf(HTMLButtonElement);
+  });
+
+  it('announces a missing clipboard API as an alert and keeps the Download button', async () => {
+    await toRecoveryScreen();
+    vi.stubGlobal('navigator', {});
+    await click(en.copyCodes);
+    const alert = container.querySelector('[role=alert]');
+    expect(alert?.textContent).toContain(clipboardMessages.en.unavailable);
+    expect(alert?.textContent).toContain(en.copyFallback);
+    expect(button(en.downloadCodes)).toBeInstanceOf(HTMLButtonElement);
+  });
 });
 
 describe('the QR module is loaded by dynamic import only', () => {
@@ -431,7 +464,7 @@ describe('en and nl parity', () => {
     const enKeys = Object.keys(totpEnrolmentPanelMessages.en).sort();
     const nlKeys = Object.keys(totpEnrolmentPanelMessages.nl).sort();
     expect(nlKeys).toEqual(enKeys);
-    expect(enKeys).toHaveLength(19);
+    expect(enKeys).toHaveLength(20);
     for (const locale of ['en', 'nl'] as const) {
       for (const value of Object.values(totpEnrolmentPanelMessages[locale])) expect(value).not.toBe('');
     }

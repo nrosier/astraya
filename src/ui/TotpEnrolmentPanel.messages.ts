@@ -27,6 +27,7 @@ const en = {
   recoveryWarning:
     'Each code works once, if you lose your authenticator app. They are shown only now: store them somewhere safe.',
   copyCodes: 'Copy codes',
+  copyFallback: 'Download them as a text file or write them down instead.',
   downloadCodes: 'Download as text file',
   savedThem: "I've saved them",
   enabled: 'Two-step sign-in is on. Other devices have been signed out.',
@@ -51,6 +52,7 @@ const nl: typeof en = {
   recoveryWarning:
     'Elke code werkt één keer, als je je authenticator-app kwijt bent. Ze worden alleen nu getoond: bewaar ze op een veilige plek.',
   copyCodes: 'Codes kopiëren',
+  copyFallback: 'Download ze als tekstbestand of schrijf ze op.',
   downloadCodes: 'Downloaden als tekstbestand',
   savedThem: 'Ik heb ze bewaard',
   enabled: 'Inloggen in twee stappen staat aan. Andere apparaten zijn uitgelogd.',
