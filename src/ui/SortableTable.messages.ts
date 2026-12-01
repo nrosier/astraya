@@ -16,6 +16,7 @@ const en = {
   resizeColumn: (column: string) => `Resize ${column} column`,
   columnWidth: (pixels: number) => `${String(pixels)} pixels wide`,
   resetWidths: 'Reset widths',
+  copyFallback: 'Use Download CSV instead.',
 };
 
 const nl: typeof en = {
@@ -27,6 +28,7 @@ const nl: typeof en = {
   resizeColumn: (column: string) => `Kolom ${column} verbreden of versmallen`,
   columnWidth: (pixels: number) => `${String(pixels)} pixels breed`,
   resetWidths: 'Breedtes herstellen',
+  copyFallback: 'Gebruik in plaats daarvan CSV downloaden.',
 };
 
 export const sortableTableMessages = { en, nl };

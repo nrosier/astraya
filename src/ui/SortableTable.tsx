@@ -14,13 +14,16 @@
  * @conventions Thin wiring over table-sort.ts's sorting/serialization logic; `memoizeRows` (#1440) re-renders a plain row only when its displayed text changes and table-column-width.ts's width arithmetic; uses SortableTable.messages.ts for en/nl text via useMessages(). Column widths are component state only (session-only, owner decision on #1301): never persisted, reset by the Reset action or a fresh mount.
  * @exports SortableTable, CsvExportTable, csvExportTable, useCsvExports
  */
-import { Fragment, memo, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { copyText, type CopyOutcome } from './clipboard.js';
+import { clipboardMessages } from './clipboard.messages.js';
 import { downloadText } from './download.js';
 import { type GlossaryTermId } from './astro-glossary.messages.js';
 import { GlossaryTerm } from './GlossaryTerm.js';
 import { useRegisterExports } from './export-registry.js';
 import { useMessages } from './messages.js';
 import { Button } from './primitives/Button.js';
+import { StatusMessage } from './primitives/StatusMessage.js';
 import { Tooltip } from './primitives/Tooltip.js';
 import { sortableTableMessages } from './SortableTable.messages.js';
 import { dragColumnWidth, keyboardColumnWidth, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from './table-column-width.js';
@@ -205,7 +208,17 @@ export function SortableTable<T>({
 }): React.JSX.Element {
   const t = useMessages(sortableTableMessages);
   const [sort, setSort] = useState<SortState>();
-  const [copied, setCopied] = useState(false);
+  const [copyResult, setCopyResult] = useState<CopyOutcome>();
+  const c = useMessages(clipboardMessages);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(copyTimer.current);
+    };
+  }, []);
   // Column widths (#1301): empty until the first resize, then every column's measured width in px. They live in
   // state only, so they reset on each visit (owner decision on the issue); nothing is stored.
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
@@ -248,17 +261,17 @@ export function SortableTable<T>({
   const aligns = new Map(columns.map((column) => [column.key, columnAlign(column, sorted)]));
 
   const copy = (): void => {
-    void navigator.clipboard.writeText(rowsToTsv(columns, sorted)).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => {
-          setCopied(false);
+    void copyText(rowsToTsv(columns, sorted)).then((outcome) => {
+      // A copy that resolves after unmount must not set state, and must not start the 'copied' timer.
+      if (!mounted.current) return;
+      clearTimeout(copyTimer.current);
+      setCopyResult(outcome);
+      if (outcome === 'copied') {
+        copyTimer.current = setTimeout(() => {
+          setCopyResult(undefined);
         }, 2000);
-      },
-      // A denied clipboard permission leaves the table exactly as it was; there is
-      // nothing else to recover from, so this is deliberately silent.
-      () => undefined,
-    );
+      }
+    });
   };
 
   const download = (): void => {
@@ -291,7 +304,7 @@ export function SortableTable<T>({
             {downloadFilename !== undefined && (
               <>
                 <Button variant="quiet" size="compact" shape="capsule" onClick={copy}>
-                  {copied ? t.copied : t.copy}
+                  {copyResult === 'copied' ? t.copied : t.copy}
                 </Button>
                 <Button variant="quiet" size="compact" shape="capsule" onClick={download}>
                   {t.downloadCsv}
@@ -306,6 +319,17 @@ export function SortableTable<T>({
           </div>
         )}
       </div>
+      {/* The button already reads "Copied", so a success is announced but not drawn, which avoids a layout jump. */}
+      {copyResult === 'copied' && (
+        <StatusMessage kind="success" className="sr-only">
+          {c.copied}
+        </StatusMessage>
+      )}
+      {(copyResult === 'failed' || copyResult === 'unavailable') && (
+        <StatusMessage kind="error" detail={t.copyFallback}>
+          {c[copyResult]}
+        </StatusMessage>
+      )}
       {/* A sideways-scrolling frame is a named region a keyboard can focus and scroll (#1076); the edge fade is its cue. */}
       <div
         className={sorted.length > TALL_TABLE_ROWS ? 'data-table-scroll data-table-scroll-tall' : 'data-table-scroll'}
