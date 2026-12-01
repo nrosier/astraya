@@ -49,6 +49,36 @@ const nlCheckOutcomeWord: CheckOutcomeWords = {
   changed: 'gewijzigd',
 };
 
+/** What a check row says it covered (#2098); tables are compared only in #2132. */
+interface CheckScopeWords {
+  /** Replaces the outcome word on a `verified` row: the natal calculation was recomputed and matched. */
+  readonly natalVerified: string;
+  /** Appended to every row: exported chart tables are never compared by this check. */
+  readonly tablesNotCompared: string;
+}
+
+function formatCheckResult(
+  outcome: CalculationCheckOutcome,
+  words: CheckOutcomeWords,
+  fieldWords: ProvenanceFieldWords,
+  scope: CheckScopeWords,
+): string {
+  if (outcome.kind === 'verified') return `${scope.natalVerified} ${scope.tablesNotCompared}`;
+  const base = formatCheckOutcome(outcome, words, fieldWords);
+  const sentence = /[.!?]$/.test(base) ? base : `${base}.`;
+  return `${sentence} ${scope.tablesNotCompared}`;
+}
+
+const enCheckScopeWord: CheckScopeWords = {
+  natalVerified: 'Natal calculation verified.',
+  tablesNotCompared: 'Exported chart tables not compared.',
+};
+
+const nlCheckScopeWord: CheckScopeWords = {
+  natalVerified: 'Geboortehoroscoop-berekening geverifieerd.',
+  tablesNotCompared: 'Geëxporteerde horoscooptabellen niet vergeleken.',
+};
+
 const enProvenanceFieldWord: ProvenanceFieldWords = {
   astrayaVersion: 'app version',
   swephVersion: 'ephemeris engine version',
@@ -213,9 +243,9 @@ const en = {
   checkResultsHeading: 'What this file’s calculations check against',
   checkResultColumn: 'Result',
   checkResult: (outcome: CalculationCheckOutcome): string =>
-    formatCheckOutcome(outcome, enCheckOutcomeWord, enProvenanceFieldWord),
+    formatCheckResult(outcome, enCheckOutcomeWord, enProvenanceFieldWord, enCheckScopeWord),
   checkStaged: (verified: number, changed: number, inconsistent: number, noArtifact: number, error: number): string =>
-    `${String(verified)} verified, ${String(changed)} changed, ${String(inconsistent)} inconsistent, ${String(noArtifact)} with no calculation to check, ${String(error)} could not be checked.`,
+    `${String(verified)} verified, ${String(changed)} changed, ${String(inconsistent)} inconsistent, ${String(noArtifact)} with no calculation to check, ${String(error)} could not be checked. Only natal calculations were checked; the exported chart tables were not compared.`,
   checkFailed: (message: string): string => `The check failed: ${message}`,
 };
 
@@ -369,9 +399,9 @@ const nl: typeof en = {
   checkResultsHeading: 'Waartegen de berekeningen uit dit bestand zijn gecontroleerd',
   checkResultColumn: 'Resultaat',
   checkResult: (outcome: CalculationCheckOutcome): string =>
-    formatCheckOutcome(outcome, nlCheckOutcomeWord, nlProvenanceFieldWord),
+    formatCheckResult(outcome, nlCheckOutcomeWord, nlProvenanceFieldWord, nlCheckScopeWord),
   checkStaged: (verified: number, changed: number, inconsistent: number, noArtifact: number, error: number): string =>
-    `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(inconsistent)} inconsistent, ${String(noArtifact)} zonder berekening om te controleren, ${String(error)} konden niet worden gecontroleerd.`,
+    `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(inconsistent)} inconsistent, ${String(noArtifact)} zonder berekening om te controleren, ${String(error)} konden niet worden gecontroleerd. Alleen geboortehoroscoop-berekeningen zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.`,
   checkFailed: (message: string): string => `De controle is mislukt: ${message}`,
 };
 

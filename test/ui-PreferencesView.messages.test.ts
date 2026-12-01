@@ -28,6 +28,46 @@ describe('restoreConfirm/restoreApplied pluralization', () => {
   });
 });
 
+describe('checkResult states the natal verification and that tables were not compared (#2098)', () => {
+  const outcomes = [
+    { kind: 'verified' },
+    { kind: 'inconsistent' },
+    { kind: 'changed', differences: [] },
+    { kind: 'error', message: 'boom' },
+    { kind: 'no-artifact' },
+  ] as const;
+
+  it('English: a verified natal calculation is stated, and the exported tables are said not to be compared', () => {
+    expect(preferencesViewMessages.en.checkResult({ kind: 'verified' })).toBe(
+      'Natal calculation verified. Exported chart tables not compared.',
+    );
+  });
+
+  it('Dutch: a verified natal calculation is stated, and the exported tables are said not to be compared', () => {
+    expect(preferencesViewMessages.nl.checkResult({ kind: 'verified' })).toBe(
+      'Geboortehoroscoop-berekening geverifieerd. Geëxporteerde horoscooptabellen niet vergeleken.',
+    );
+  });
+
+  it('every outcome, in both locales, still ends with the tables-not-compared statement', () => {
+    for (const outcome of outcomes) {
+      expect(preferencesViewMessages.en.checkResult(outcome)).toContain('Exported chart tables not compared.');
+      expect(preferencesViewMessages.nl.checkResult(outcome)).toContain(
+        'Geëxporteerde horoscooptabellen niet vergeleken.',
+      );
+    }
+  });
+
+  it('the staged summary says only natal calculations were checked, in both locales', () => {
+    expect(preferencesViewMessages.en.checkStaged(1, 0, 0, 0, 0)).toContain(
+      'Only natal calculations were checked; the exported chart tables were not compared.',
+    );
+    expect(preferencesViewMessages.nl.checkStaged(1, 0, 0, 0, 0)).toContain(
+      'Alleen geboortehoroscoop-berekeningen zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.',
+    );
+  });
+});
+
 describe('restoreStatusWord labels every status in both locales', () => {
   it('each status has its own non-English-coincidence Dutch word', () => {
     for (const status of ['new', 'updated', 'unchanged', 'deletedLocally'] as const) {
