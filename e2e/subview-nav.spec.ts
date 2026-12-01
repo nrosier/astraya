@@ -261,3 +261,87 @@ for (const theme of THEMES) {
     }
   });
 }
+
+test.describe('route focus (#2108)', () => {
+  const rail = (name: string): Locator => page.getByRole('banner').getByRole('link', { name, exact: true });
+
+  test('keyboard entry into a section moves focus to its h1', async () => {
+    test.setTimeout(120_000);
+    for (const [link, h1] of [
+      ['Tools', 'Tools'],
+      ['Progressions & Directions', 'Progressions & Directions'],
+    ] as const) {
+      await rail(link).focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { level: 1, name: h1 })).toBeFocused({ timeout: 30_000 });
+    }
+  });
+
+  test('changing sub-view keeps focus on the control used, and Back returns to the first tool', async () => {
+    test.setTimeout(120_000);
+    await rail('Tools').focus();
+    await page.keyboard.press('Enter');
+    const nav = page.getByRole('navigation', { name: 'Tools subtabs' });
+    await expect(nav).toBeVisible({ timeout: 30_000 });
+    const first = nav.getByRole('link').first();
+    const firstHref = (await first.getAttribute('href')) ?? '';
+    expect(firstHref).toMatch(/^#\/explore\/[a-z-]+$/);
+    await expect(first).toHaveAttribute('aria-current', 'page');
+
+    const eclipses = nav.getByRole('link', { name: 'Eclipses', exact: true });
+    await eclipses.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#\/explore\/eclipses$/);
+    await expect(eclipses).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible();
+    await expect(eclipses).toBeFocused();
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${firstHref}$`));
+    await expect(nav.getByRole('link').first()).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('at 390x844 choosing a sub-view in the Select leaves focus on the Select', async () => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${baseUrl}/#/explore/cycles`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible({ timeout: 30_000 });
+    const select = page.getByRole('combobox', { name: 'Tools subtabs' });
+    await select.focus();
+    await expect(select).toBeFocused();
+    await select.selectOption({ label: 'Eclipses' });
+    await expect(page).toHaveURL(/#\/explore\/eclipses$/);
+    await expect(select).toBeFocused();
+  });
+
+  test('the skip link is first in tab order and moves focus into the content', async () => {
+    test.setTimeout(120_000);
+    await page.goto(`${baseUrl}/${SECTIONS[0]?.hash(personId) ?? ''}`);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#main-content')).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(`document.getElementById('main-content')?.contains(document.activeElement)`)).toBe(true);
+    expect(await page.evaluate(`document.activeElement?.id`)).not.toBe('main-content');
+  });
+
+  test('on a phone Escape returns focus to Menu, and choosing Tools from the Menu focuses the Tools h1', async () => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const header = page.getByRole('banner');
+    const menu = header.getByRole('button', { name: 'Menu', exact: true });
+    await menu.click();
+    await expect(header.getByRole('button', { name: 'Close menu', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await header.getByRole('link', { name: 'Tools', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeFocused({ timeout: 30_000 });
+  });
+});

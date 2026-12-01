@@ -30,6 +30,7 @@ import { AccountPreferencesNotices } from './AccountPreferencesNotices.js';
 import { StoreProvider } from './store-context.js';
 import { useCalculationSettingsMigration } from './use-calculation-settings-migration.js';
 import { PersonSectionLayout } from './SectionLayout.js';
+import { sectionTabsFor } from './SectionNav.js';
 import { ToolsLayout } from './ToolsLayout.js';
 import { activeToolKey } from './feature-registry.js';
 import { WorkspaceShell } from './WorkspaceShell.js';
@@ -165,6 +166,11 @@ function skipToContent(event: React.MouseEvent<HTMLAnchorElement>): void {
   document.getElementById('main-content')?.focus();
 }
 
+/** The sub-view section a route belongs to (Tools or a person section), or `null` for a screen on its own. */
+function sectionOf(route: Route): string | null {
+  return activeToolKey(route) !== null ? 'tools' : (sectionTabsFor(route)?.section ?? null);
+}
+
 export function App(): React.JSX.Element {
   return (
     <EphemerisProviderProvider>
@@ -202,6 +208,7 @@ function AppShell(): React.JSX.Element {
     zoneDataError ??
     (seVersion === undefined || !zoneDataLoaded ? t.loadingEphemeris : 'ready');
   const isFirstRoute = useRef(true);
+  const previousSection = useRef<string | null>(null);
   const routePath = route.split('?')[0] ?? route;
   // The whole route (with its query) as it is when the effect below runs; the effect itself follows the path only.
   const routeNow = useEffectEvent(() => route);
@@ -239,15 +246,22 @@ function AppShell(): React.JSX.Element {
     // navigation after the first, giving keyboard/AT users the same "you're on a new
     // page" signal a full page load gives for free. Skipped on the initial mount: focus
     // there should stay wherever the browser already put it.
+    const target = parseRoute(routeNow());
+    const section = sectionOf(target);
+    const previous = previousSection.current;
+    previousSection.current = section;
     if (isFirstRoute.current) {
       isFirstRoute.current = false;
       return;
     }
+    // Changing sub-view inside one section (Tools, a person's Transits & Forecast, ...) keeps focus on the link or
+    // Select that was just used (#2108 owner decision); only entering a section or another screen moves it.
+    if (section !== null && section === previous) return;
     // A link to one section of Preferences lands on that section's heading, which the screen focuses itself.
-    const target = parseRoute(routeNow());
     if (target.kind === 'preferences' && target.section !== undefined) return;
     function focusHeading(): boolean {
-      const heading = document.querySelector<HTMLElement>('main.shell h1');
+      // The section `<h1>` sits in `#main-content`, outside the screen's own `main.shell`.
+      const heading = document.querySelector<HTMLElement>('#main-content h1');
       if (heading === null) return false;
       if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
       heading.focus();
