@@ -11,6 +11,7 @@ import type { ImportError } from '../domain/full-export-importer.js';
 import type { ResearchPreview } from '../domain/research-export.js';
 import type { CalculationCheckOutcome } from '../domain/full-export-check.js';
 import type { ProvenanceDifference } from '../domain/calculation-artifact.js';
+import type { HoraryRestorePreview } from '../domain/horary-export.js';
 
 type CheckOutcomeWords = Record<CalculationCheckOutcome['kind'], string>;
 type ProvenanceFieldWords = Record<ProvenanceDifference['field'], string>;
@@ -190,6 +191,21 @@ const en = {
   restoreApplied: (newCount: number, updatedCount: number, deletedLocallyCount: number): string =>
     `Restore applied: ${String(newCount)} new, ${String(updatedCount + deletedLocallyCount)} updated.`,
   restoreFailed: (message: string): string => `The restore failed: ${message}`,
+  horaryQuestionsLabel: 'Include question text',
+  horaryQuestionsHelp:
+    'Each question is confidential. Question text is left out of the export unless this is ticked. The judgments themselves are always included.',
+  horaryQuestionsExcluded: (count: number): string =>
+    `The question text of ${String(count)} saved ${count === 1 ? 'judgment was' : 'judgments were'} left out, because the question text option is off.`,
+  horaryUnreadableLeftOut: (count: number): string =>
+    `${String(count)} saved ${count === 1 ? 'judgment' : 'judgments'} could not be read exactly by this version and ${count === 1 ? 'was' : 'were'} left out.`,
+  restoreHoraryStaged: (horary: HoraryRestorePreview): string =>
+    `Saved judgments: ${String(horary.newJudgments)} new, ${String(horary.alreadyHere)} already here (not changed), ${String(horary.deletedHere)} deleted here (not brought back), ${String(horary.skippedVersion1)} skipped (version 1), ${String(horary.skippedFutureVersion)} skipped (newer version), ${String(horary.skippedReasonChanged)} skipped (changed reason).`,
+  restoreHoraryConfirm: (count: number): string =>
+    `This will add ${String(count)} saved ${count === 1 ? 'judgment' : 'judgments'}.`,
+  restoreHoraryAlso: (count: number): string =>
+    `It also adds ${String(count)} saved ${count === 1 ? 'judgment' : 'judgments'}.`,
+  restoreHoraryApplied: (count: number): string =>
+    `Added ${String(count)} saved ${count === 1 ? 'judgment' : 'judgments'}.`,
   checkHint:
     'Check whether a full export’s recorded natal calculations still reproduce on this device’s current engine and data — useful after an app, ephemeris, or timezone-database update. Nothing is written; this only reads the file.',
   checkFromFile: 'Check Calculation File...',
@@ -331,6 +347,21 @@ const nl: typeof en = {
   restoreApplied: (newCount: number, updatedCount: number, deletedLocallyCount: number): string =>
     `Herstel toegepast: ${String(newCount)} nieuw, ${String(updatedCount + deletedLocallyCount)} bijgewerkt.`,
   restoreFailed: (message: string): string => `Het herstellen is mislukt: ${message}`,
+  horaryQuestionsLabel: 'Vraagtekst meenemen',
+  horaryQuestionsHelp:
+    'Elke vraag is vertrouwelijk. De vraagtekst wordt niet in de export opgenomen tenzij dit is aangevinkt. De oordelen zelf worden altijd meegenomen.',
+  horaryQuestionsExcluded: (count: number): string =>
+    `De vraagtekst van ${String(count)} ${count === 1 ? 'opgeslagen oordeel is' : 'opgeslagen oordelen zijn'} weggelaten, omdat de optie vraagtekst uit staat.`,
+  horaryUnreadableLeftOut: (count: number): string =>
+    `${String(count)} ${count === 1 ? 'opgeslagen oordeel' : 'opgeslagen oordelen'} kon${count === 1 ? '' : 'den'} door deze versie niet exact worden gelezen en ${count === 1 ? 'is' : 'zijn'} weggelaten.`,
+  restoreHoraryStaged: (horary: HoraryRestorePreview): string =>
+    `Opgeslagen oordelen: ${String(horary.newJudgments)} nieuw, ${String(horary.alreadyHere)} al hier (niet gewijzigd), ${String(horary.deletedHere)} verwijderd op dit apparaat (niet teruggehaald), ${String(horary.skippedVersion1)} overgeslagen (versie 1), ${String(horary.skippedFutureVersion)} overgeslagen (nieuwere versie), ${String(horary.skippedReasonChanged)} overgeslagen (gewijzigde reden).`,
+  restoreHoraryConfirm: (count: number): string =>
+    `Dit voegt ${String(count)} ${count === 1 ? 'opgeslagen oordeel' : 'opgeslagen oordelen'} toe.`,
+  restoreHoraryAlso: (count: number): string =>
+    `Het voegt ook ${String(count)} ${count === 1 ? 'opgeslagen oordeel' : 'opgeslagen oordelen'} toe.`,
+  restoreHoraryApplied: (count: number): string =>
+    `${String(count)} ${count === 1 ? 'opgeslagen oordeel' : 'opgeslagen oordelen'} toegevoegd.`,
   checkHint:
     'Controleer of de geboortehoroscoop-berekeningen uit een volledige export nog hetzelfde resultaat geven met de huidige rekenmachine en gegevens van dit apparaat — nuttig na een update van de app, de ephemeris of de tijdzonedatabase. Er wordt niets geschreven; dit leest alleen het bestand.',
   checkFromFile: 'Berekeningsbestand controleren...',
