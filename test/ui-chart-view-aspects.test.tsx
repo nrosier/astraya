@@ -258,7 +258,7 @@ describe('the formula editor removal (#815)', () => {
 describe('the exact and indeterminate states (#2087)', () => {
   const columns = aspectColumns(t, 'en');
   const view = (rows: readonly AspectRow[]): HTMLElement =>
-    mount('Aspects', columns, rows, (row) => `${row.bodyAKey}-${row.aspect}-${row.orb}`);
+    mount('Aspects', columns, rows, (row) => `${row.bodyAKey}-${row.aspect}-${row.orb}-${String(row.applying)}`);
   const sunMoon = {
     bodyAKey: 'sun',
     bodyAName: 'Sun',
