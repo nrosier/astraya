@@ -13,6 +13,8 @@ import { useEffect, useId, useState } from 'react';
 import { TotpError, confirmTotp, enrolTotp } from '../sync/auth-client.js';
 import type { TotpEnrolment } from '../sync/auth-client.js';
 import { apiErrorText } from './api-error.js';
+import { type CopyOutcome, copyText } from './clipboard.js';
+import { clipboardMessages } from './clipboard.messages.js';
 import { downloadText } from './download.js';
 import { useMessages } from './messages.js';
 import { Button } from './primitives/Button.js';
@@ -199,13 +201,12 @@ function RecoveryCodes({
   readonly onSaved: () => void;
 }): React.JSX.Element {
   const t = useMessages(totpEnrolmentPanelMessages);
-  const [error, setError] = useState<string>();
+  const c = useMessages(clipboardMessages);
+  const [outcome, setOutcome] = useState<CopyOutcome>();
 
+  // The outcome is never cleared: the codes are shown once, so the confirmation stays on screen.
   const copy = (): void => {
-    setError(undefined);
-    navigator.clipboard.writeText(codes.join('\n')).catch((cause: unknown) => {
-      setError(apiErrorText(cause));
-    });
+    void copyText(codes.join('\n')).then(setOutcome);
   };
 
   return (
@@ -218,7 +219,12 @@ function RecoveryCodes({
           </li>
         ))}
       </ul>
-      {error !== undefined && <StatusMessage kind="error">{error}</StatusMessage>}
+      {outcome === 'copied' && <StatusMessage kind="success">{c.copied}</StatusMessage>}
+      {outcome !== undefined && outcome !== 'copied' && (
+        <StatusMessage kind="error" detail={t.copyFallback}>
+          {c[outcome]}
+        </StatusMessage>
+      )}
       <p className="actions">
         <Button variant="plain" onClick={copy}>
           {t.copyCodes}

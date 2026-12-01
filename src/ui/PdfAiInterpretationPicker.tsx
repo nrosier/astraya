@@ -177,7 +177,9 @@ export function PdfAiInterpretationPicker({
       >
         {state.status === 'loading' && <StatusMessage kind="loading">{t.interpretationSavedLoading}</StatusMessage>}
         {state.status === 'error' && <StatusMessage kind="error">{t.interpretationSavedError}</StatusMessage>}
-        {state.status === 'ready' && offered.length === 0 && <p className="hint">{t.interpretationSavedEmpty}</p>}
+        {state.status === 'ready' && offered.length === 0 && (
+          <StatusMessage kind="empty">{t.interpretationSavedEmpty}</StatusMessage>
+        )}
         {offered.map((entry) => {
           const description = entry.description?.trim() ?? '';
           return (
