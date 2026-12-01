@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SavedInterpretationSummary } from '../src/interpretation/tier2-client.js';
 import { setLocale } from '../src/ui/locale.js';
 import { PdfAiInterpretationPicker } from '../src/ui/PdfAiInterpretationPicker.js';
+import { pdfExportMessages } from '../src/ui/pdf-export.messages.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -118,6 +119,7 @@ describe('PdfAiInterpretationPicker', () => {
     expect(boxes(c)).toHaveLength(0);
     expect(c.querySelectorAll('p.hint').length).toBeGreaterThanOrEqual(2);
     expect(c.querySelector('[role=alert]')).toBeNull();
+    expect(c.querySelector('[role=status]')?.textContent).toContain(pdfExportMessages.en.interpretationSavedEmpty);
   });
 
   it('reorders the selection and reports the new order', async () => {
