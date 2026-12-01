@@ -27,7 +27,7 @@
 /**
  * @module Aspects
  * @purpose Computes Ptolemaic and minor aspects between bodies, including configurable orbs and the four motion states: applying, exact, separating and indeterminate (`aspectMotionOf` reads the state).
- * @conventions Three orb tiers (major, sextile, minor) widened for luminaries, scaled by a global percentage; Astraya's own defaults, with no verified published source (majors 7°/10° with a luminary, sextile 4°/5°30', minors flat 2°30', Astraya's convention (#869): Avelar p.238 and Marks p.73 give ranges, not this value); minor and higher-harmonic (decile, septile, novile; angles exactly 360/n; same flat 2°30' tier as the minors, no published source claimed, #1184) aspects are opt-in via enabledMinorAspects; `harmonicFamilyOf` is Addey's harmonic-number grouping, a distinct concept from the major/minor `AspectFamily`; a calculated point's orb is the aspecting body's own moiety when the config has moieties (Lilly p. 208 for the Ascendant, an Astraya extension for MC/Vertex/lots), else the tier, and the rule used is recorded (#796); motion is one of four states (#2087): `applying`, `exact` (on the aspect angle), `separating`, and `indeterminate` (equal speeds away from exact), with `applying` the only state that sets `AspectMatch.applying`, and `aspectMotionOf` reads the state back.
+ * @conventions Three orb tiers (major, sextile, minor) widened for luminaries, scaled by a global percentage; Astraya's own defaults, with no verified published source (majors 7°/10° with a luminary, sextile 4°/5°30', minors flat 2°30', Astraya's convention (#869): Avelar p.238 and Marks p.73 give ranges, not this value); minor and higher-harmonic (decile, septile, novile; angles exactly 360/n; same flat 2°30' tier as the minors, no published source claimed, #1184) aspects are opt-in via enabledMinorAspects; `harmonicFamilyOf` is Addey's harmonic-number grouping, a distinct concept from the major/minor `AspectFamily`; a calculated point's orb is the aspecting body's own moiety when the config has moieties (Lilly p. 208 for the Ascendant, an Astraya extension for MC/Vertex/lots), else the tier, and the rule used is recorded (#796); motion is one of four states (#2087): `applying`, `exact` (on the aspect angle), `separating`, and `indeterminate` (equal speeds away from exact), with `applying` the only state that sets `AspectMatch.applying`, and `aspectMotionOf` reads the state back; each body pair keeps one aspect, the closest admitted across the majors and the enabled minors (ties to the earlier entry of `ASPECTS`), chosen before any display filter, so a filter that hides minors cannot bring back a major the minor displaced (owner decision on #2105).
  * @exports ASPECTS, AspectTone, aspectTone, aspectKeysByTone, DEFAULT_ORB_CONFIG, orbFor, orbForPoint, matchPointAspect, pointOrbConventionOf, angularSeparation, matchAspect, findAspects, findCrossAspects, subjectsFrom, fixedSubjects, harmonicFamilyOf, aspectHarmonicFamily, AspectMotion, motionFrom, aspectMotionOf
  */
 import { bodyById, type BodyCategory } from './bodies.ts';
@@ -390,7 +390,11 @@ export interface PointAspectMatch extends AspectMatch {
   readonly pointConvention: PointOrbConvention;
 }
 
-/** The closest aspect whose orb, from `resolve`, admits it; ties go to the smaller orb. */
+/**
+ * The one aspect kept for a pair (#2105): the closest admitted, across the majors and the enabled
+ * minors. On an equal orb, the earlier entry of `ASPECTS` is kept. Display filters run later and
+ * cannot recover a displaced aspect.
+ */
 function bestMatch(
   a: BodyPosition,
   b: BodyPosition,
@@ -422,8 +426,9 @@ function bestMatch(
 /**
  * The closest aspect between two bodies that falls within its configured orb,
  * or `undefined` if none does. When more than one aspect's orb range would
- * cover the same separation (only possible with unusually generous orbs),
- * the one with the smaller orb wins, since that is the more specific claim.
+ * cover the same separation (for example a moiety sum, which applies one allowance to every
+ * family, or wide custom orbs), the one with the smaller orb wins, since that is the more
+ * specific claim. See `bestMatch` and `docs/domain/ORBS.md` (#2105).
  */
 export function matchAspect(
   a: BodyPosition,

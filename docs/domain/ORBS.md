@@ -21,6 +21,12 @@ Two indexed sources give ranges of orbs, not these values:
 
 None of the reference programs checked on 2026-11-15 (Kerykeion, Flatlib, PyAstra, Morinus, Astrolog) cites a source for its default orbs either.
 
+## One aspect per pair
+
+Each pair of bodies keeps one aspect: the closest one its orb admits, chosen across the major aspects and every enabled minor or higher-harmonic aspect. The choice is made before any display filter. A filter that shows only the majors therefore cannot bring back a major aspect that an enabled minor displaced. This is Astraya's own rule (owner decision on #2105).
+
+Example: two bodies 54° apart with a moiety sum of 7°, septiles enabled. The sextile (60°, 6° from exact) and the septile (51.43°, 2.57° from exact) both qualify. The septile is closer and is kept. With septiles disabled, the sextile is kept. The horary profile enables no minors, so this cannot arise there.
+
 ## Cited alternatives
 
 - **Lilly's moieties**: a cited orb preset, from Lilly, _Christian Astrology_ (1647). The values and their locators are in `docs/references/orb-conventions.references.json`.

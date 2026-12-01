@@ -19,7 +19,7 @@ import {
   subjectsFrom,
   type AspectSubject,
 } from '../src/astrology/aspects.js';
-import type { BodyCategory } from '../src/astrology/bodies.js';
+import { bodyByKey, type BodyCategory } from '../src/astrology/bodies.js';
 import type { BodyId, BodyPosition } from '../src/ephemeris/types.js';
 
 function position(longitude: number, longitudeSpeed = 1): BodyPosition {
@@ -287,6 +287,42 @@ describe('matchAspect (#24)', () => {
         expect(match.applying).toBe(match.motion === 'applying');
       }
     }
+  });
+
+  describe('one aspect per pair (#2105)', () => {
+    // The moiety values are test input, not a domain claim: a 3.5 + 3.5 = 7 sum applies one
+    // allowance to every aspect family, so 54 degrees admits both the sextile and the septile.
+    const mars = bodyByKey('mars');
+    const jupiter = bodyByKey('jupiter');
+    if (mars === undefined || jupiter === undefined) throw new Error('mars and jupiter must be defined');
+    const marsAt0 = { ...position(0), body: mars.id };
+    const jupiterAt54 = { ...position(54), body: jupiter.id };
+    const moietyConfig = (enabledMinorAspects: readonly string[]) => ({
+      ...DEFAULT_ORB_CONFIG,
+      bodyOrbs: { mars: 3.5, jupiter: 3.5 },
+      enabledMinorAspects,
+    });
+
+    it('keeps the septile, not the sextile, at 54° with a 7° moiety sum and septiles enabled', () => {
+      const match = matchAspect(marsAt0, 'planet', jupiterAt54, 'planet', moietyConfig(['septile']));
+      expect(match?.aspect.key).toBe('septile');
+      expect(match?.orb).toBeCloseTo(54 - 360 / 7, 9);
+      expect(match?.allowedOrb).toBeCloseTo(7, 9);
+    });
+
+    it('keeps the sextile when septiles are not enabled', () => {
+      const match = matchAspect(marsAt0, 'planet', jupiterAt54, 'planet', moietyConfig([]));
+      expect(match?.aspect.key).toBe('sextile');
+      expect(match?.orb).toBeCloseTo(6, 9);
+    });
+
+    it('cannot recover the sextile by filtering the kept result to majors', () => {
+      const subjects = subjectsFrom([marsAt0, jupiterAt54], () => 'planet');
+      const aspects = findAspects(subjects, moietyConfig(['septile']));
+      expect(aspects).toHaveLength(1);
+      expect(aspects[0]?.aspect.key).toBe('septile');
+      expect(aspects.filter((aspect) => aspect.aspect.family === 'major')).toEqual([]);
+    });
   });
 });
 
