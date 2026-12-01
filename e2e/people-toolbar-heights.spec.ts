@@ -84,6 +84,8 @@ test('a filter that matches nobody offers Clear, which restores the list', async
     await gotoAndSettle(page, `${baseUrl}/#/people`);
     const input = page.getByRole('search').locator('input').first();
     const rows = page.locator('ul.people:not(.saved-query-list) a.person');
+    // Wait for the seeded list to render before counting it; counting at once can see zero rows.
+    await expect(rows.first()).toBeVisible();
     const before = await rows.count();
     expect(before).toBeGreaterThan(0);
     await input.fill('zzzz');
