@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../src/ui/locale.js';
 import { ExportRegistryProvider, useRegisterExports, type ExportItem } from '../src/ui/export-registry.js';
 import { PageHeader } from '../src/ui/PageHeader.js';
+import { pageHeaderMessages } from '../src/ui/PageHeader.messages.js';
 
 let mounted: { container: HTMLElement; root: Root } | undefined;
 
@@ -129,6 +130,32 @@ describe('PageHeader (#506/#509)', () => {
       </ExportRegistryProvider>,
     );
     expect(hidden.querySelector('.page-header-basis-edit')).toBeNull();
+  });
+
+  it("names the person's chart settings when basisEditTarget is person, in en and nl (#2120)", async () => {
+    const en = await mount(
+      <ExportRegistryProvider>
+        <PageHeader title="Natal chart" basis="Tropical" basisEditHref="#/x" basisEditTarget="person" />
+      </ExportRegistryProvider>,
+    );
+    expect(en.querySelector('.page-header-basis-edit')?.getAttribute('aria-label')).toBe(
+      pageHeaderMessages.en.editBasisPersonLabel,
+    );
+    act(() => {
+      mounted?.root.unmount();
+    });
+    mounted?.container.remove();
+    act(() => {
+      setLocale('nl');
+    });
+    const nl = await mount(
+      <ExportRegistryProvider>
+        <PageHeader title="Geboortehoroscoop" basis="Tropisch" basisEditHref="#/x" basisEditTarget="person" />
+      </ExportRegistryProvider>,
+    );
+    expect(nl.querySelector('.page-header-basis-edit')?.getAttribute('aria-label')).toBe(
+      pageHeaderMessages.nl.editBasisPersonLabel,
+    );
   });
 
   it('shows the export dropdown once a screen registers items, closed by default', async () => {

@@ -105,6 +105,12 @@ test.describe('with the shared people (#799)', () => {
     // The pill counts the changes and names none of them (#1929).
     await expect(trigger).toContainText('changed');
     await expect(trigger).not.toContainText('Object visibility customized');
+    // The person now owns the settings, so the header's Edit link opens this drawer, not Preferences (#2120).
+    const basisEdit = page.locator('.page-header-basis-edit');
+    await expect(basisEdit).toHaveAttribute('href', /drawer=extended-settings/);
+    await basisEdit.click();
+    await expect(card).toBeVisible();
+    await closeSettings(page);
     await openSettings(page);
     await expect(
       card

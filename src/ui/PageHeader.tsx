@@ -56,6 +56,7 @@ export function PageHeader({
   subtitle,
   basis,
   basisEditHref = BASIS_EDIT_HREF,
+  basisEditTarget = 'preferences',
   children,
   titleAside,
   headingLevel = 1,
@@ -69,8 +70,13 @@ export function PageHeader({
   readonly subtitle?: string | undefined;
   /** A compact calculation-basis line, e.g. "Tropical · Placidus · Modern rulers". */
   readonly basis?: string | undefined;
-  /** Where the basis line's Edit action goes (#1059); defaults to the Preferences astrology section, `null` hides it. */
+  /**
+   * Where the basis line's Edit action goes (#1059); defaults to the Preferences astrology section, `null` hides it.
+   * A screen whose settings come from the person passes the person's settings link (#2120).
+   */
   readonly basisEditHref?: string | null | undefined;
+  /** Who owns the value the Edit link goes to (#2120): picks its accessible name. Defaults to 'preferences'. */
+  readonly basisEditTarget?: 'preferences' | 'person' | undefined;
   /** The primary page action and anything else that belongs beside the title (e.g. a share link). */
   readonly children?: React.ReactNode;
   /** A small indicator read as part of the title, e.g. a save-status dot, placed directly after the title text (#896). */
@@ -203,7 +209,11 @@ export function PageHeader({
         <div className="page-header-basis-row">
           <p className="hint page-header-basis">{basis}</p>
           {basisEditHref !== null && (
-            <a className="page-header-basis-edit" href={basisEditHref} aria-label={t.editBasisLabel}>
+            <a
+              className="page-header-basis-edit"
+              href={basisEditHref}
+              aria-label={basisEditTarget === 'person' ? t.editBasisPersonLabel : t.editBasisLabel}
+            >
               {t.editBasis}
             </a>
           )}

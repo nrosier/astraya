@@ -14,6 +14,7 @@ const en = {
   exportFailed: (message: string) => `The export failed: ${message}`,
   editBasis: 'Edit',
   editBasisLabel: 'Edit calculation basis in Preferences',
+  editBasisPersonLabel: 'Edit calculation basis in this person’s chart settings',
 };
 
 const nl: typeof en = {
@@ -23,6 +24,7 @@ const nl: typeof en = {
   exportFailed: (message: string) => `De export is mislukt: ${message}`,
   editBasis: 'Bewerken',
   editBasisLabel: 'Berekeningsbasis bewerken in Voorkeuren',
+  editBasisPersonLabel: 'Berekeningsbasis bewerken in de horoscoopinstellingen van deze persoon',
 };
 
 export const pageHeaderMessages = { en, nl };
