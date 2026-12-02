@@ -100,6 +100,8 @@ export interface BuildOptions {
   readonly dbPath?: string;
   /** Sends the server log to this stream instead of stdout; tests use it to assert that nothing secret is logged. */
   readonly logStream?: NodeJS.WritableStream;
+  /** Serves the built app from this folder instead of `dist/`; the cross-engine e2e update test serves a copy it can change. */
+  readonly distRoot?: string;
 }
 
 export async function build(options: BuildOptions = {}) {
@@ -249,7 +251,7 @@ export async function build(options: BuildOptions = {}) {
   registerProfileOverlayRoute(app, db);
   registerInterpretationRoutes(app, db);
 
-  await app.register(fastifyStatic, { root: distRoot, index: ['index.html'] });
+  await app.register(fastifyStatic, { root: options.distRoot ?? distRoot, index: ['index.html'] });
 
   // Only computed when an issuer is configured, and only read from disk on first
   // request, not here: CI runs the test suite before `npm run build`, so `dist/`
@@ -258,7 +260,7 @@ export async function build(options: BuildOptions = {}) {
   let strippedIndexHtml: Buffer | undefined;
   async function getStrippedIndexHtml(): Promise<Buffer> {
     if (!strippedIndexHtml) {
-      const raw = await readFile(resolve(distRoot, 'index.html'), 'utf8');
+      const raw = await readFile(resolve(options.distRoot ?? distRoot, 'index.html'), 'utf8');
       strippedIndexHtml = Buffer.from(stripCspMeta(raw), 'utf8');
     }
     return strippedIndexHtml;

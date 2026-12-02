@@ -7,7 +7,7 @@
  * stops being sent.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -162,5 +162,18 @@ describe('isCrossOriginWrite', () => {
 
   it('allows an absent Origin, because browsers always send one on a write', () => {
     expect(isCrossOriginWrite({ method: 'POST', origin: undefined, allowedHosts })).toBe(false);
+  });
+});
+
+describe('distRoot', () => {
+  it('serves the app from `distRoot` with the same security headers', async () => {
+    const root = join(dir, 'site');
+    mkdirSync(root);
+    writeFileSync(join(root, 'index.html'), '<!doctype html><title>distRoot copy</title>');
+    app = await build({ dbPath: ':memory:', distRoot: root });
+    const response = await app.inject({ method: 'GET', url: '/' });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('distRoot copy');
+    expect(response.headers['content-security-policy']).toBeTruthy();
   });
 });
