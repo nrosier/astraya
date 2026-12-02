@@ -1,5 +1,5 @@
 /**
- * Form-action buttons are 2.75rem (38.5px) on every surface, including quiet and primary buttons and buttons in a
+ * Form-action buttons are the 2.75rem --control-height (38.5px) on every surface, including quiet and primary buttons and buttons in a
  * settings-card footer (#1650, owner decisions: "Form action wins" and "Form action sets footer height"). Other footer
  * buttons keep the standard control height.
  */
@@ -20,7 +20,7 @@ describe('form-action buttons are 2.75rem (#1650)', () => {
     const rule = ruleBody(
       '.primitive-button-form-action.quiet,\n.primitive-button-form-action.danger,\n.primitive-button-form-action.primitive-button-primary',
     );
-    expect(rule).toContain('min-height: max(2.75rem, var(--target-min));');
+    expect(rule).toContain('min-height: max(var(--control-height), var(--target-min));');
   });
 
   it('a form action inside a settings-card footer sets height to the form-action height and clears min-height', () => {
@@ -39,7 +39,7 @@ describe('form-action buttons are 2.75rem (#1650)', () => {
   it('Add new event in the Life events toolbar keeps the 2.75rem form-action height instead of stretching to its row (#1650)', () => {
     expect(ruleBody('.life-events-toolbar > button.primitive-button-form-action')).toContain('align-self: center;');
     expect(ruleBody('.primitive-button-form-action,\nbutton.primitive-button-form-action')).toContain(
-      'min-height: 2.75rem;',
+      'min-height: var(--control-height);',
     );
   });
 

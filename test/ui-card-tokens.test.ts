@@ -18,16 +18,20 @@ function rule(selector: string): string {
 }
 
 describe('card token set', () => {
-  it.each(['.birth-record-card', '.flat-card', '.relationship-summary', '.selection-inspector', '.preferences-card'])(
-    '%s uses --radius corners, --space-4 padding and the --line / --surface pair',
-    (selector) => {
-      const body = rule(selector);
-      expect(body).toMatch(/border-radius:\s*var\(--radius(?:-lg)?\);/);
-      expect(body).toMatch(/padding:\s*var\(--space-4\);/);
-      expect(body).toMatch(/border:[^;]*var\(--line\)/);
-      if (selector !== '.flat-card') expect(body).toMatch(/background:\s*var\(--surface\);/);
-    },
-  );
+  it.each([
+    '.birth-record-card',
+    '.flat-card',
+    '.relationship-summary',
+    '.selection-inspector',
+    '.preferences-card',
+    '.pdf-summary-card',
+  ])('%s uses --radius corners, --space-4 padding and the --line / --surface pair', (selector) => {
+    const body = rule(selector);
+    expect(body).toMatch(/border-radius:\s*var\(--radius(?:-lg)?\);/);
+    expect(body).toMatch(/padding:\s*var\(--space-4\);/);
+    expect(body).toMatch(/border:[^;]*var\(--line\)/);
+    if (selector !== '.flat-card') expect(body).toMatch(/background:\s*var\(--surface\);/);
+  });
 
   it('keeps the flat card on the 70% surface mix', () => {
     expect(rule('.flat-card')).toContain('color-mix(in oklab, var(--surface) 70%, transparent)');

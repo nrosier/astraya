@@ -41,7 +41,6 @@ const SMALL_RADIUS_ALLOWLIST: Record<string, string> = {
   '.primitive-disclosure': 'disclosure container',
   '.consultation-context': 'card, a container',
   '.consultation-note-confirm': 'note container',
-  '.pdf-summary-card': 'card, a container',
   '.note-fork': 'container',
   '.gantt-plot': 'plot container',
   ".primitive-pill-select-card [role='radio']": 'option row inside an open PillSelect card (owner answer 4)',

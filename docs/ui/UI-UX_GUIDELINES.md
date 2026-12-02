@@ -447,7 +447,7 @@ Use this pattern for the Chart type and Consultation preset controls (§2, Targe
 
 Every single-line control is a pill with the `--radius-full` radius (owner decision on #1650, 2026-11-16: "pills everywhere"). Heights:
 
-- Form action buttons, single-line fields and selects use the shared height of 2.75rem (owner answers on #1600, 2026-11-15).
+- Form action buttons, single-line fields and selects use the shared height of 2.75rem (the `--control-height` token; owner answers on #1600, 2026-11-15).
 - Tabs, icon-only circles, and buttons in dense rows (table and settings rows) use the compact height of 2.25rem (owner answers on #1650, 2026-11-16).
 - Touch layouts keep the 44px target for every one of these controls.
 

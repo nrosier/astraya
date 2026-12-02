@@ -105,6 +105,7 @@ describe('spacing tokens (#1074)', () => {
   it('sizes buttons and fields from the control-height tokens', () => {
     const css = readFileSync('src/ui/app.css', 'utf-8');
     expect(css).toMatch(/--control-height:\s*[\d.]+rem;/);
+    expect(css).toMatch(/--control-height:\s*2\.75rem;/);
     expect(css).toMatch(/--control-height-compact:\s*[\d.]+rem;/);
     // The standard button group and the field rule both take their height from the token, not a literal.
     expect(css).toMatch(/\.primitive-button-primary \{\s*min-height: var\(--control-height\);/);
