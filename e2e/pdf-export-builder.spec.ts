@@ -199,6 +199,11 @@ test('the Documents page keeps its starting point and Build PDF in the header, w
   const selection = await page.getByRole('heading', { name: 'Document sections', level: 2 }).boundingBox();
   const summary = await page.getByRole('complementary', { name: 'Export summary' }).boundingBox();
   expect(selection && summary && summary.x > selection.x).toBe(true);
+  // The summary card uses the shared card recipe: --space-4 padding on all four sides (#2123).
+  const padding = await page.evaluate<{ top: string; left: string }>(
+    "(() => { const s = getComputedStyle(document.querySelector('.pdf-summary-card')); return { top: s.paddingTop, left: s.paddingLeft }; })()",
+  );
+  expect(padding.top).toBe(padding.left);
   // The advanced groups start collapsed (#916), and the Charts section has no checkbox of its own.
   await expect(page.getByRole('main').getByRole('button', { name: /^Charts/ })).toHaveAttribute(
     'aria-expanded',

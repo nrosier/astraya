@@ -1,7 +1,7 @@
 /**
  * Every single-line form input is a pill (#1600 WP7, owner answer): the shared pill rule uses the full-radius token,
- * --space-4 side padding and the 2.75rem height; textarea and checkbox rules keep their small radius; the text, number
- * and date primitives all carry the pill class.
+ * --space-4 side padding and the shared control height (the 2.75rem --control-height token, #2123); textarea and
+ * checkbox rules keep their small radius; the text, number and date primitives all carry the pill class.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ describe('single-line inputs are pills (#1600 WP7)', () => {
       )?.[1];
     expect(rule).toContain('border-radius: var(--radius-full);');
     expect(rule).toContain('padding-inline: var(--space-4);');
-    expect(rule).toContain('min-height: 2.75rem;');
+    expect(rule).toContain('min-height: var(--control-height);');
   });
 
   it('the date and time pills have a minimum width that fits the date and the picker icon (#1653)', () => {
@@ -91,7 +91,7 @@ describe('single-line inputs are pills (#1600 WP7)', () => {
 
   it('form action buttons are 2.75rem capsules', () => {
     expect(css).toMatch(
-      /\.primitive-button-form-action,\s*button\.primitive-button-form-action \{\s*min-height: 2\.75rem;/,
+      /\.primitive-button-form-action,\s*button\.primitive-button-form-action \{\s*min-height: var\(--control-height\);/,
     );
   });
 });
