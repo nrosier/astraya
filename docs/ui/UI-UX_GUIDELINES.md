@@ -137,7 +137,7 @@ The Wheel view uses a responsive workbench. Below a `68rem` content container, t
 - Switching chart type preserves the current chart view when it exists. Missing concepts such as houses receive an inline explanation in the affected view.
 - Keep the combined chart-sheet renderer for exports, where a complete printable artifact is useful. Compose separate dial, aspect-matrix, emphasis, and degree-strip renderers on screen from the same computed data.
 
-The visualization layout must opt into the wide data shell; the general-content shell is `80rem` (`--shell-max-width`), so the two-column state is decided by the workbench's own container width. Implement the layout in CSS rather than measuring it in JavaScript:
+The visualization layout may opt into the wide data shell (`.shell--wide`); the general-content shell and the wide shell are both `80rem` today (see the width policy under the reading measure rule), so the two-column state is decided by the workbench's own container width. Implement the layout in CSS rather than measuring it in JavaScript:
 
 ```css
 .chart-workbench-shell {
@@ -279,7 +279,7 @@ Use these surface rules:
 
 Astrocartography uses one **Map settings** right slide-over drawer (`StagedDialog` with `placement="right"`, `MapSettingsDialog.tsx:111`, #978), not a centred modal, for every control that changes the map. The page must not render separate inline fieldsets for Line types, Bodies, Local Space, and Relocation, and it must not add an **Extended** disclosure or a second dialog.
 
-The page-level trigger sits near the map heading and includes a compact summary of the applied state, such as **4 line types · 10 bodies · Local Space off**. The dialog contains these visible groups in this order:
+The page-level trigger sits near the map heading and includes a compact summary of the applied state, such as **4 line types · 10 bodies · Local Space off**. The applied summary is `MapBasisBadge` (`MapSettingsDialog.tsx:36`), drawn on the map card (`AstrocartographyView.tsx:348`). The dialog contains these visible groups in this order:
 
 1. **Line types:** MC, IC, AC, and DC checkboxes with group-level All/Clear actions.
 2. **Bodies:** checkboxes grouped under **Primary bodies** and **Additional bodies**. Keep both groups in the same scrollable form; “Additional bodies” replaces the vague “Extended” label.
@@ -352,7 +352,7 @@ Each page should render in this order when applicable:
 
 The primary action must be visually strongest and appear near the inputs it submits. A long form should expose completion, dirty state, and a reachable Save action without forcing the user to scan to the bottom. Secondary and destructive actions must not compete with the primary action.
 
-Use a reading measure near 68 characters for interpretation prose, and cap the text column of a text-heavy page (About, the Changelog) at about 75 characters (`--prose-measure`) while the shell stays at the Charts page width (#1176). Use wider data shells for tables, charts, and builders. Do not solve both needs with one global maximum width.
+Use a reading measure near 68 characters for interpretation prose, and cap the text column of a text-heavy page (About, the Changelog) at about 75 characters (`--prose-measure`) while the shell stays at the Charts page width (#1176). Width policy today: both `--shell-max-width` and `--shell-max-width-wide` are `80rem` (`app.css:103-106`). `.shell--wide` is the opt-in hook for data views, kept for a future wider value. The chart workbench's two-column state comes from its own container width (`68rem`), not from the shell. Text-heavy pages cap the text column with `--prose-measure`. Do not solve both needs with one global maximum width.
 
 ### Choose the right way to split content
 
@@ -553,7 +553,7 @@ This five-size matrix is the e2e viewport matrix. Mockups and owner visual check
 
 At narrow widths, dropdown menus become in-flow panels, tables scroll within labelled containers, settings dialogs remain operable without hidden footer actions, and sticky regions must not consume most of a short viewport. At ultra-wide widths, prose remains readable and dense data may expand.
 
-Fixed or edge-to-edge chrome (sticky headers, bottom action bars, full-screen dialogs) must respect the iOS safe area. Pad it with `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`.
+Fixed or edge-to-edge chrome (sticky headers, bottom action bars, full-screen dialogs) must respect the iOS safe area. `index.html` sets `viewport-fit=cover` (owner decision #2125, 2026-11-29). Pad sticky and fixed chrome with `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`, and with `env(safe-area-inset-left)` and `env(safe-area-inset-right)` where it is full width.
 
 ### 10.1 Multi-card pages
 
