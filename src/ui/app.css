@@ -2864,6 +2864,24 @@ label.stacked {
   font-variant-numeric: tabular-nums;
 }
 
+/* A header follows its column's alignment (#2124, guidelines §8): the inline-flex head cell moves with text-align. */
+.data-table th[data-align='end'] {
+  text-align: right;
+}
+
+.data-table th[data-align='center'] {
+  text-align: center;
+}
+
+/* The sort button is held to the target minimum, so it is wider than a short label: its text follows the column too. */
+.data-table th[data-align='end'] button {
+  text-align: right;
+}
+
+.data-table th[data-align='center'] button {
+  text-align: center;
+}
+
 .data-table .data-table-muted {
   color: var(--muted);
 }

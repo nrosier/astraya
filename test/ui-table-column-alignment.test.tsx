@@ -4,6 +4,8 @@
  * text column are left-aligned (`data-align="start"`) even when the date is stored as a Julian-day number, and
  * the header carries the same alignment as its cells. Real ephemeris engine, no mocked calculations.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -200,5 +202,27 @@ describe('number columns are right-aligned (#1356/#1400/#1404)', () => {
   it('Patterns: the motion score column', () => {
     const column = conditionColumns(chartViewMessages.en, 'en', true).find((c) => c.key === 'motionScore');
     expect(column?.align).toBe('end');
+  });
+});
+
+describe('a header follows its column alignment (#2124)', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/ui/app.css'), 'utf8');
+  const declarations = (selector: string): string => {
+    const start = css.indexOf(`${selector} {`);
+    expect(start).toBeGreaterThan(-1);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('right-aligns the header of an end-aligned column', () => {
+    expect(declarations(".data-table th[data-align='end']")).toContain('text-align: right;');
+  });
+
+  it('centres the header of a centre-aligned column', () => {
+    expect(declarations(".data-table th[data-align='center']")).toContain('text-align: center;');
+  });
+
+  it('aligns the label inside the target-sized sort button the same way', () => {
+    expect(declarations(".data-table th[data-align='end'] button")).toContain('text-align: right;');
+    expect(declarations(".data-table th[data-align='center'] button")).toContain('text-align: center;');
   });
 });
