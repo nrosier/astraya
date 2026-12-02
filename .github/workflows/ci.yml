@@ -179,7 +179,11 @@ jobs:
       - run: npm run ephe:sync
       - run: npm run corpus:split
       - run: npm run build
+      # Firefox refuses to launch when $HOME is not owned by the current user; the container's $HOME is owned by pwuser
+      # while Playwright runs as root, so point HOME at /root for the run.
       - run: npx playwright test --project=${{ matrix.browser }}
+        env:
+          HOME: /root
       - name: Upload Playwright traces on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
