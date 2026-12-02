@@ -146,7 +146,7 @@ jobs:
       # test:e2e is `npm run build && playwright test`; the shard runs the same two steps so it can pass its own spec files.
       - run: npm run build
       # The weighted split (see above) prints this shard's spec files; every spec file lands on exactly one shard.
-      - run: npx playwright test $(node scripts/e2e-shard.mjs ${{ matrix.shard }} 5)
+      - run: npx playwright test --project=chromium $(node scripts/e2e-shard.mjs ${{ matrix.shard }} 5)
       - name: Upload Playwright traces on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -155,19 +155,58 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # One stable check named e2e: it passes when every shard passed, or when a docs-only pull request skipped them.
+  # A small Firefox and WebKit gate for the PWA and local storage (#2127): startup, an offline reload, two tabs on one
+  # IndexedDB store and a service-worker update. Every other spec stays on Chromium in the shards above.
+  e2e-engines:
+    name: e2e engines (${{ matrix.browser }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run ephe:sync
+      - run: npm run corpus:split
+      - run: npm run build
+      # Firefox refuses to launch when $HOME is not owned by the current user; the container's $HOME is owned by pwuser
+      # while Playwright runs as root, so point HOME at /root for the run.
+      - run: npx playwright test --project=${{ matrix.browser }}
+        env:
+          HOME: /root
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: test-results/
+          retention-days: 7
+
+  # One stable check named e2e: it passes when every shard and both engine jobs passed, or when a docs-only pull request skipped them.
   e2e:
     if: always()
-    needs: [changes, e2e-shard]
+    needs: [changes, e2e-shard, e2e-engines]
     runs-on: ubuntu-latest
     steps:
-      - name: All e2e shards passed, or none were needed
+      - name: All e2e shards and engine jobs passed, or none were needed
         env:
           CODE: ${{ needs.changes.outputs.code }}
           SHARDS: ${{ needs.e2e-shard.result }}
+          ENGINES: ${{ needs.e2e-engines.result }}
         run: |
-          if [ "$CODE" = false ] && [ "$SHARDS" = skipped ]; then
+          if [ "$CODE" = false ] && [ "$SHARDS" = skipped ] && [ "$ENGINES" = skipped ]; then
             echo 'Documentation-only change: e2e not needed.'
             exit 0
           fi
           test "$SHARDS" = success
+          test "$ENGINES" = success

@@ -23,5 +23,10 @@ export default defineConfig({
   use: {
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    // A small cross-engine gate for PWA and local storage (#2127); everything else stays on Chromium.
+    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /cross-engine\.spec\.ts$/ },
+    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /cross-engine\.spec\.ts$/ },
+  ],
 });

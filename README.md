@@ -32,7 +32,7 @@ planned and what is done.
   solar, lunar and planetary returns; primary directions; bi-wheels.
 - **Interpretation** — a full written report, generated entirely locally from a
   prose corpus drafted by an LLM **at build time** and committed as source data;
-  reading it makes no network call of any kind. A separate, explicit, signed-in
+  reading it makes no request beyond this app's own origin. A separate, explicit, signed-in
   action — "AI-customized interpretation" — sends your choice of style/tone/focus
   instructions (and, in freeform mode, your chart data) to the server operator's
   configured third-party model provider for that one request; it is never run
@@ -43,13 +43,49 @@ planned and what is done.
 - **Local-first.** The authoritative copy of your data lives in your browser, in
   IndexedDB. Calculation and charting are entirely client-side, so the app works
   offline as its normal mode rather than as a degraded one.
-- **Optional sync.** Signing in (Authentik OIDC) syncs an append-only operation
-  log to your own self-hosted server so your data reaches your other devices. The
-  server stores opaque operations and never interprets them. Without signing in,
-  no sync record ever leaves your device. One signed-out exception: searching for
-  a birth place sends the search text to a geocoding provider (MapTiler, or
-  Nominatim by default) to resolve it to coordinates — the one network request
-  the app makes before you've signed in at all.
+- **Optional sync.** Signing in, with an Astraya username and password or with
+  Authentik OIDC, syncs an append-only operation log to your own self-hosted
+  server so your data reaches your other devices. The log is encrypted at rest
+  with `ASTRAYA_ENCRYPTION_KEY`. The server does not read operations, except for
+  the narrow cases listed in [What leaves your device](#what-leaves-your-device).
+  Without signing in, no sync record leaves your device. Searching for a birth
+  place is the one exception that works signed out; see the same section.
+
+## What leaves your device
+
+Each flow below states what is sent, to whom, and when.
+
+- **Place search.** Whenever you search for a birth place, signed in or not and
+  in the demo too, the search text goes from your browser to the configured
+  geocoder. By default that is the public Nominatim service, which receives this
+  site's origin as its `Referer`. A MapTiler key sends the text to
+  `api.maptiler.com` instead, and `VITE_NOMINATIM_URL` sends it to a server you
+  host. See [Optional: a geocoding provider that doesn't need a referrer](#optional-a-geocoding-provider-that-doesnt-need-a-referrer).
+- **Calculation, charts and the written report.** Nothing about you is sent. The
+  ephemeris files, the fixed-star catalogue and the interpretation text are
+  fetched from this app's own origin, and the browser may connect only to that
+  origin and the geocoder above (`server/csp.ts`).
+- **AI-customized interpretation.** Only when you signed in and asked for it.
+  The request goes from your browser to the server's `/api/interpretation/generate`
+  route, which forwards it to the model provider the operator configured
+  (`server/interpretation/llm-client.ts`). It carries your style, tone, focus or
+  custom prompt, plus the data for the mode you chose: chart data in freeform
+  mode, the placements in grounded mode, the selected placement or sign in focus
+  and sign modes, and both charts in synastry mode (which sends no names, dates
+  or places). The server keeps the result encrypted, with token and cost counts
+  for the request.
+- **Sign-in.** A local account sends your username and password to the server, and
+  can add an authenticator app (TOTP) as a second step. With Authentik OIDC, the
+  server reads the issuer's discovery document, and the browser never fetches the
+  issuer directly (`server/csp.ts`, `server/auth/routes.ts`).
+- **Sync and erasure.** Pushed operations are stored encrypted. At push time the
+  server reads the plaintext of each operation, to refuse any that belong to an
+  entity already erased and to detect an erasure marker. When you permanently
+  erase a person or another entity, the server decrypts your stored operations,
+  deletes that entity's rows (and a person's saved AI interpretations), and keeps
+  the erased ids so they are never stored again (`server/ops/purge.ts`,
+  `server/ops/routes.ts`). Deleting an account in the admin screens first decrypts
+  its operation log to preview what would be lost (`server/ops/deletion-impact.ts`).
 
 ## Development
 
@@ -81,7 +117,10 @@ A static, no-server demo build runs at
 <https://nrosier.github.io/astraya/>. It's the same client — calculation,
 charting and the report all run in your browser exactly as below — but built in
 a `demo` mode with sign-in and sync disabled entirely, since GitHub Pages has no
-server to have an account on. Nothing you enter there ever leaves your device.
+server to have an account on. Your people and charts stay in your browser; the one
+exception is a place-name search, which goes to the public Nominatim geocoder
+(see [What leaves your device](#what-leaves-your-device)). The demo build sets no
+geocoder variable, so Nominatim is the provider.
 
 ## Running it
 
@@ -96,10 +135,21 @@ configuration — calculation happens in your browser, and no account is require
 Images are published for `linux/amd64` and `linux/arm64`; see
 [docs/ops/RELEASING.md](docs/ops/RELEASING.md) for the tagging scheme.
 
-The `-v` mount is only needed if you sign in: it's where the container keeps
-accounts and sessions. Without it, that data is lost the moment the container
-is removed — everything else about the app, run with no volume at all, still
-works exactly the same.
+The `-v` mount is only needed if you sign in. The volume holds:
+
+- accounts: username, password hash, role, the Authentik identity if you sign in
+  with it, the authenticator secret (encrypted) and hashed recovery codes;
+- sessions, including the OIDC ID token from an Authentik sign-in;
+- the encrypted operation log and the list of erased entity ids;
+- saved AI interpretations (text encrypted; the kind, basis and person links in
+  plain columns), with token and cost records, and short-lived cost reservations;
+- corpus corrections made in the admin screens, bulk-generated corpus candidates
+  awaiting review, and corpus submissions from signed-in users;
+- the server's own secret: the encrypted recovery-code pepper.
+
+Without the volume, that data is lost the moment the container is removed —
+everything else about the app, run with no volume at all, still works exactly
+the same.
 
 `PORT` (default `8080`), `HOST`, `LOG_LEVEL`, `ASTRAYA_DB_PATH` and
 `ASTRAYA_ENCRYPTION_KEY` are the only required settings. Local sign-in is
