@@ -5,7 +5,7 @@
  * route, which catches targets that are large enough but overlap their neighbours.
  *
  * Exempt, as WCAG 2.5.8 allows and the CSS block "Target sizes (#1073)" in `src/ui/app.css` documents:
- * - a link or glossary term inside a sentence or heading (the inline exception);
+ * - a link or glossary term inside a sentence or heading that holds more than the term (the inline exception);
  * - a glossary term inside a checkbox or radio label, whose whole option row is the target;
  * - native checkbox and radio inputs, measured through their label row instead;
  * - the aspect matrix cells, a visualisation whose every cell has a full-size "Show" equivalent in the Aspects list.
@@ -61,7 +61,7 @@ const MEASURE = (min: number): string => `(() => {
     if (isTerm && el.closest('.primitive-choice')) return true;
     const block = el.closest('p, li, h1, h2, h3, h4, h5, label, legend, figcaption, caption, dd, dt, td');
     if (block === null) return false;
-    return /^H[1-5]$/.test(block.tagName) || (block.textContent || '').trim().length > (el.textContent || '').trim().length + 3;
+    return (block.textContent || '').trim().length > (el.textContent || '').trim().length + 3;
   };
   const out = [];
   for (const el of document.querySelectorAll('button, a[href], input, select, textarea, summary, [role="tab"]')) {

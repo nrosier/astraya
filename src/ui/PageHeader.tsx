@@ -108,7 +108,14 @@ export function PageHeader({
   }, []);
   const isOpen = dropdown.open === 'export';
   const Heading = headingLevel === 2 ? 'h2' : 'h1';
-  const titleNode = titleTerm === undefined ? title : <GlossaryTerm id={titleTerm}>{title}</GlossaryTerm>;
+  const titleNode =
+    titleTerm === undefined ? (
+      title
+    ) : (
+      <GlossaryTerm id={titleTerm} className="page-header-term">
+        {title}
+      </GlossaryTerm>
+    );
 
   const run = (label: string, action: () => void | Promise<void>): void => {
     dropdown.close();

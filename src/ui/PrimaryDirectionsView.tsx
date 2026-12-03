@@ -16,7 +16,7 @@
 /**
  * @module PrimaryDirectionsView
  * @purpose Primary directions screen for one person: time-key picker, date and age inputs kept in step, natal/directed bi-wheel at the chosen age, the directions active at that age and the full lifetime list sorted by age.
- * @conventions Gated for unknown birth time like other angle-dependent screens; draws the bi-wheel with renderMultiWheelSvg directly (no cross-ring lines), injected as app-generated SVG the same way TransitView.tsx does; uses PrimaryDirectionsView.messages.ts for en/nl text via useMessages(). Shows a lock notice before the controls (#797): directions are always Placidus/tropical and ignore the client's other calculation settings. Reads the device's natal calculation settings as ChartView does and records them as the artifact's requested snapshot; when they differ from the locked Placidus/tropical settings in house system, zodiac, rulership, node or Lilith, a warning Notice names the differences (#797). A recalculation keeps the earlier result, marked updating (#2111). Carries its own PrintProvenance footer (#564) labelled with the locked effective settings (PRIMARY_DIRECTIONS_EFFECTIVE_SNAPSHOT).
+ * @conventions Gated for unknown birth time like other angle-dependent screens; draws the bi-wheel with renderMultiWheelSvg directly (no cross-ring lines), injected as app-generated SVG the same way TransitView.tsx does; uses PrimaryDirectionsView.messages.ts for en/nl text via useMessages(). Shows a lock notice before the controls (#797): directions are always Placidus/tropical and ignore the client's other calculation settings. Reads the device's natal calculation settings as ChartView does and records them as the artifact's requested snapshot; when they differ from the locked Placidus/tropical settings in house system, zodiac, rulership, node or Lilith, a warning Notice names the differences (#797). A recalculation keeps the earlier result, marked updating (#2111). Carries its own PrintProvenance footer (#564) labelled with the locked effective settings (PRIMARY_DIRECTIONS_EFFECTIVE_SNAPSHOT). The controls panel comes first in the DOM, so phone reading and focus order match the visual order (#2115).
  * @exports PrimaryDirectionsView, HitRow, toHitRow, hitColumns
  */
 import { GlossaryTerm } from './GlossaryTerm.js';
@@ -512,101 +512,6 @@ export function PrimaryDirectionsView({ personId }: { personId: string }): React
       )}
 
       <div className="timing-layout timing-layout--sticky">
-        <div className="timing-layout-main">
-          {/* The result region: busy while the directions (re)calculate, as the Astrocartography map is. */}
-          <div
-            className="timing-stack"
-            aria-busy={load.kind === 'loading' || refreshing || directed.kind === 'loading' || directedRefreshing}
-          >
-            {(refreshing || directedRefreshing) && load.kind === 'ready' && (
-              <StatusMessage kind="updating">{t.updating}</StatusMessage>
-            )}
-            {load.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
-
-            {load.kind === 'error' && <StatusMessage kind="error">{t.error(load.message)}</StatusMessage>}
-
-            {data !== undefined && !data.defined && (
-              <StatusMessage kind="error">
-                <GlossaryText text={t.undefinedAtLatitude} />
-              </StatusMessage>
-            )}
-
-            {data?.defined === true && (
-              <>
-                {directed.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
-                {directed.kind === 'error' && <StatusMessage kind="error">{t.error(directed.message)}</StatusMessage>}
-                {directed.kind === 'before-birth' && (
-                  <p className="hint">
-                    <GlossaryText text={t.beforeBirth} />
-                  </p>
-                )}
-                {directed.kind === 'unavailable' && <p className="hint">{t.converseWheelUnavailable}</p>}
-
-                {directed.kind === 'ready' && (
-                  <>
-                    <section className="timing-card" aria-labelledby="pd-wheel-title">
-                      <h2 id="pd-wheel-title">{t.wheelTitle}</h2>
-                      <p className="hint">{t.ageLine(formatFixed(directed.chart.ageYears, 2))}</p>
-                      <p className="hint">
-                        {t.arcLine(formatFixed(ageToArc(directed.chart.ageYears, data.key, data.clock), 2))}
-                      </p>
-                      <p className="hint">
-                        {t.wheelEmphasisNote(
-                          significators
-                            .map((key) => (key in t.angleLabels ? angleName(key) : bodyDisplayName(key, locale)))
-                            .join(', '),
-                        )}
-                      </p>
-                      {wheelMarkup !== undefined && (
-                        // App-generated SVG from just-computed chart data, never user-supplied markup —
-                        // the same trust boundary ChartView.tsx's sheet markup is injected under.
-                        <div
-                          ref={wheelRef}
-                          className="chart-wheel chart-wheel-interactive"
-                          dangerouslySetInnerHTML={{ __html: wheelMarkup }}
-                          onClick={handleWheelClick}
-                          onKeyDown={handleWheelKeyDown}
-                        />
-                      )}
-                    </section>
-                  </>
-                )}
-
-                {activeRows !== undefined && activeRows.length > 0 && (
-                  <section className="timing-card">
-                    <SortableTable
-                      caption={t.activeCaption(String(data.orb))}
-                      headingLevel={2}
-                      columns={columns}
-                      rows={activeRows}
-                      getRowKey={(row) => row.id}
-                      downloadFilename={deriveExportFilename(person.displayName, 'primary-directions-active', 'csv')}
-                    />
-                  </section>
-                )}
-                {activeRows?.length === 0 && (
-                  <p className="hint">
-                    <GlossaryText text={t.noActive} />
-                  </p>
-                )}
-
-                {allRows !== undefined && allRows.length > 0 && (
-                  <section className="timing-card">
-                    <SortableTable
-                      caption={t.allCaption}
-                      headingLevel={2}
-                      columns={columns}
-                      rows={allRows}
-                      getRowKey={(row) => row.id}
-                      downloadFilename={deriveExportFilename(person.displayName, 'primary-directions', 'csv')}
-                    />
-                  </section>
-                )}
-                {allRows?.length === 0 && <p className="hint">{t.noDirections}</p>}
-              </>
-            )}
-          </div>
-        </div>
         <div className="timing-layout-side">
           <section className="timing-controls" aria-labelledby="pd-controls-title">
             <h2 id="pd-controls-title">{t.controlsLabel}</h2>
@@ -716,6 +621,101 @@ export function PrimaryDirectionsView({ personId }: { personId: string }): React
               </fieldset>
             </div>
           </section>
+        </div>
+        <div className="timing-layout-main">
+          {/* The result region: busy while the directions (re)calculate, as the Astrocartography map is. */}
+          <div
+            className="timing-stack"
+            aria-busy={load.kind === 'loading' || refreshing || directed.kind === 'loading' || directedRefreshing}
+          >
+            {(refreshing || directedRefreshing) && load.kind === 'ready' && (
+              <StatusMessage kind="updating">{t.updating}</StatusMessage>
+            )}
+            {load.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
+
+            {load.kind === 'error' && <StatusMessage kind="error">{t.error(load.message)}</StatusMessage>}
+
+            {data !== undefined && !data.defined && (
+              <StatusMessage kind="error">
+                <GlossaryText text={t.undefinedAtLatitude} />
+              </StatusMessage>
+            )}
+
+            {data?.defined === true && (
+              <>
+                {directed.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
+                {directed.kind === 'error' && <StatusMessage kind="error">{t.error(directed.message)}</StatusMessage>}
+                {directed.kind === 'before-birth' && (
+                  <p className="hint">
+                    <GlossaryText text={t.beforeBirth} />
+                  </p>
+                )}
+                {directed.kind === 'unavailable' && <p className="hint">{t.converseWheelUnavailable}</p>}
+
+                {directed.kind === 'ready' && (
+                  <>
+                    <section className="timing-card" aria-labelledby="pd-wheel-title">
+                      <h2 id="pd-wheel-title">{t.wheelTitle}</h2>
+                      <p className="hint">{t.ageLine(formatFixed(directed.chart.ageYears, 2))}</p>
+                      <p className="hint">
+                        {t.arcLine(formatFixed(ageToArc(directed.chart.ageYears, data.key, data.clock), 2))}
+                      </p>
+                      <p className="hint">
+                        {t.wheelEmphasisNote(
+                          significators
+                            .map((key) => (key in t.angleLabels ? angleName(key) : bodyDisplayName(key, locale)))
+                            .join(', '),
+                        )}
+                      </p>
+                      {wheelMarkup !== undefined && (
+                        // App-generated SVG from just-computed chart data, never user-supplied markup —
+                        // the same trust boundary ChartView.tsx's sheet markup is injected under.
+                        <div
+                          ref={wheelRef}
+                          className="chart-wheel chart-wheel-interactive"
+                          dangerouslySetInnerHTML={{ __html: wheelMarkup }}
+                          onClick={handleWheelClick}
+                          onKeyDown={handleWheelKeyDown}
+                        />
+                      )}
+                    </section>
+                  </>
+                )}
+
+                {activeRows !== undefined && activeRows.length > 0 && (
+                  <section className="timing-card">
+                    <SortableTable
+                      caption={t.activeCaption(String(data.orb))}
+                      headingLevel={2}
+                      columns={columns}
+                      rows={activeRows}
+                      getRowKey={(row) => row.id}
+                      downloadFilename={deriveExportFilename(person.displayName, 'primary-directions-active', 'csv')}
+                    />
+                  </section>
+                )}
+                {activeRows?.length === 0 && (
+                  <p className="hint">
+                    <GlossaryText text={t.noActive} />
+                  </p>
+                )}
+
+                {allRows !== undefined && allRows.length > 0 && (
+                  <section className="timing-card">
+                    <SortableTable
+                      caption={t.allCaption}
+                      headingLevel={2}
+                      columns={columns}
+                      rows={allRows}
+                      getRowKey={(row) => row.id}
+                      downloadFilename={deriveExportFilename(person.displayName, 'primary-directions', 'csv')}
+                    />
+                  </section>
+                )}
+                {allRows?.length === 0 && <p className="hint">{t.noDirections}</p>}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </main>
