@@ -225,4 +225,14 @@ describe('a header follows its column alignment (#2124)', () => {
     expect(declarations(".data-table th[data-align='end'] button")).toContain('text-align: right;');
     expect(declarations(".data-table th[data-align='center'] button")).toContain('text-align: center;');
   });
+
+  it('gives an end-aligned column a right gutter from the shared token, and keeps the resize handle inside it (#2124)', () => {
+    expect(css).toMatch(/\.data-table \{\s*--cell-gutter-x: var\(--space-3\);\s*\}/);
+    expect(declarations(".data-table th[data-align='end'],\n.data-table td[data-align='end']")).toContain(
+      'padding-inline-end: var(--cell-gutter-x);',
+    );
+    expect(declarations(".data-table th[data-align='end'] .data-table-resize")).toContain(
+      'width: var(--cell-gutter-x);',
+    );
+  });
 });
