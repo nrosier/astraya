@@ -23,6 +23,7 @@ const en = {
     `What’s happening in the sky against ${name}’s natal chart: the transiting Moon and anything exact today, aspects going exact this week and this month, and this year’s solar return. All times are UT.`,
   asOfLabel: 'As of',
   calculating: 'Calculating…',
+  updating: 'Updating the forecast…',
   error: (message: string) => `The forecast could not be calculated. ${message}`,
 
   signFallback: (n: string) => `sign ${n}`,
@@ -96,6 +97,7 @@ const nl: typeof en = {
     `Wat er in de lucht gebeurt tegenover de natale horoscoop van ${name}: de transiterende Maan en alles wat vandaag exact is, aspecten die deze week en deze maand exact worden, en de solar return van dit jaar. Alle tijden zijn in UT.`,
   asOfLabel: 'Vanaf',
   calculating: 'Berekenen…',
+  updating: 'Vooruitzicht wordt bijgewerkt…',
   error: (message: string) => `Het vooruitzicht kon niet worden berekend. ${message}`,
 
   signFallback: (n: string) => `teken ${n}`,
