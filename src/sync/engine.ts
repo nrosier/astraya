@@ -13,7 +13,7 @@
  * @module sync/engine
  * @purpose Implements the client-side sync engine: a debounced/polled push-pull loop that exchanges this device's op-log against the opaque relay in `server/ops/routes.ts`, running only while signed in.
  * @conventions Every step is safe to interrupt at any point (#103) — the sync cursor only advances after the network call that made progress has already succeeded; every request names the account the engine was opened for in the `X-Astraya-Account` header (`ACCOUNT_HEADER`), so the server refuses it when the session cookie has since moved to another account (#1378); `close()` aborts the in-flight request and every awaited step re-checks that the engine is still open before it writes or starts another request, so a late response after close writes nothing (#1378); errors are classified into a `SyncErrorKind` (`offline`/`unauthorized`/`server`/`malformed`/`rejected`/`quota`) so the UI status can distinguish a blip from a bug; a full server quota (409, #919) stops automatic retries until the user acts, and push batches are capped by encoded bytes (halving on a 413) so a large note cannot wedge sync against the server's body limit (#919); failed runs retry with exponential backoff plus jitter (#106); only this device's own outgoing records are ever pushed, filtering out peer records just pulled and folded in (#324); a row that fails to decode during pull is skipped rather than failing the whole page, so one corrupt record can't wedge every record behind it (#320).
- * @exports SyncEngine, SyncEngineOptions, SyncErrorKind, SyncError, ACCOUNT_HEADER, PUSH_BATCH_MAX_BYTES, pushRecords, createSyncEngine
+ * @exports SyncEngine, SyncEngineOptions, SyncErrorKind, SyncError, ACCOUNT_HEADER, PUSH_BATCH_MAX_BYTES, pushRecords, PushOutcome, createSyncEngine
  */
 import { isHlc, isNodeId, type Hlc, type NodeId } from '../store/hlc.js';
 import { countHeldBackNotes, isOversizedLegacyNoteRecord } from '../store/notes.js';
@@ -303,21 +303,56 @@ async function getOps(since: number, scope: RequestScope): Promise<readonly Pull
   return ops as readonly PullRow[];
 }
 
+/** What a one-off push did with each record, so a caller can tell the three outcomes apart (#2093). */
+export interface PushOutcome {
+  /** HLCs the relay holds after the push: newly stored, or already there from an earlier attempt. */
+  readonly mirrored: readonly Hlc[];
+  /** HLCs the relay refused (clock skew, or an entity already purged) even after the retry. */
+  readonly refused: readonly Hlc[];
+  /** HLCs deliberately never sent: over-limit legacy notes that stay on this device (#919). */
+  readonly localOnly: readonly Hlc[];
+}
+
+/** One batched pass over `wires`, returning the HLCs the relay named in `skipped`. */
+async function pushWires(wires: readonly OpWire[], accountId: string): Promise<ReadonlySet<Hlc>> {
+  const refused = new Set<Hlc>();
+  for (let start = 0; start < wires.length;) {
+    const { ops } = takeBatch(wires, start, PUSH_BATCH_MAX_BYTES);
+    const result = await postOps(ops, { accountId });
+    for (const hlc of result.skipped) refused.add(hlc);
+    start += ops.length;
+  }
+  return refused;
+}
+
 /**
  * A one-off push outside any engine's cursor — used only by adoption (#109) to send a
  * device's entire anonymous log to the server under the new session's cookie, before the
  * per-account store and its own engine exist yet. `accountId` is the account the records are
  * meant for: the server refuses the push if the cookie belongs to anyone else (#1378).
+ *
+ * Records the relay skips are sent once more, on the same endpoint and wire format (#2093): the
+ * skip is answered per record, so a second attempt costs nothing for the rest, and a record the
+ * relay still refuses is reported as `refused` instead of being counted as sent.
  */
-export async function pushRecords(records: readonly OpRecord[], accountId: string): Promise<void> {
+export async function pushRecords(records: readonly OpRecord[], accountId: string): Promise<PushOutcome> {
   // Over-limit legacy notes stay local, as in the engine's own push (#919). Adoption pushes a whole anonymous log,
   // so without this filter one such note would be refused and wedge every op queued behind it.
+  const localOnly = records.filter(isOversizedLegacyNoteRecord).map((op) => toWire(op).hlc);
   const wires = records.filter((op) => !isOversizedLegacyNoteRecord(op)).map(toWire);
-  for (let start = 0; start < wires.length;) {
-    const { ops } = takeBatch(wires, start, PUSH_BATCH_MAX_BYTES);
-    await postOps(ops, { accountId });
-    start += ops.length;
-  }
+  const firstRefused = await pushWires(wires, accountId);
+  const stillRefused =
+    firstRefused.size === 0
+      ? firstRefused
+      : await pushWires(
+          wires.filter((wire) => firstRefused.has(wire.hlc)),
+          accountId,
+        );
+  return {
+    mirrored: wires.map((wire) => wire.hlc).filter((hlc) => !stillRefused.has(hlc)),
+    refused: wires.map((wire) => wire.hlc).filter((hlc) => stillRefused.has(hlc)),
+    localOnly,
+  };
 }
 
 export async function createSyncEngine(options: SyncEngineOptions): Promise<SyncEngine> {
