@@ -2866,6 +2866,23 @@ label.stacked {
   font-variant-numeric: tabular-nums;
 }
 
+/* The right gutter of an end-aligned column (#2124, owner decision 2026-12-03): after its values and its header a
+   column keeps one gutter, the same size as the left padding of the cell (--cell-gutter-x), so a right-aligned
+   value never sits against the cell's edge. The resize handle is cut to the gutter's width below, so it never covers a value. */
+.data-table {
+  --cell-gutter-x: var(--space-3);
+}
+
+:root[data-density='compact'] .data-table,
+.primitive-staged-dialog[data-placement='right'] .data-table {
+  --cell-gutter-x: var(--space-2);
+}
+
+.data-table th[data-align='end'],
+.data-table td[data-align='end'] {
+  padding-inline-end: var(--cell-gutter-x);
+}
+
 /* A header follows its column's alignment (#2124, guidelines §8): the inline-flex head cell moves with text-align. */
 .data-table th[data-align='end'] {
   text-align: right;
@@ -3080,6 +3097,11 @@ label.stacked {
   .data-table-resize {
     display: block;
   }
+}
+
+/* On an end-aligned column the handle fits inside the right gutter, clear of the values (#2124). */
+.data-table th[data-align='end'] .data-table-resize {
+  width: var(--cell-gutter-x);
 }
 
 .data-table-resize::after {
