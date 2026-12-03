@@ -138,7 +138,7 @@ const en = {
     'Direct +4 or retrograde −5 (a first station scores as retrograde, a second as direct), plus fast +2 or slow −2 against mean speed. Avelar & Ribeiro, p. 197. The Sun and Moon get the speed points only. Blank when a stationary planet’s station type is unknown.',
   hayzLabel: 'Hayz',
   hayzTooltip:
-    "In hayz: of the chart's sect, on its own side of the horizon for that sect, and in a sign of its own gender (masculine for a diurnal planet, feminine for a nocturnal one).",
+    "In hayz: of the chart's sect, on its own side of the horizon for that sect, and in a sign of its own gender (masculine for a diurnal planet, feminine for a nocturnal one). The side of the horizon is judged by the planet's zodiac degree alone, ignoring its latitude, so a planet near the horizon (most often the Moon) can be counted on the other side of its true altitude.",
   besiegedLabel: 'Besieged',
   besiegedTooltip: 'Within conjunction orb of both Mars and Saturn at once, one on each side.',
   besiegedEased: (rescuers: string) => `eased by ${rescuers}`,
@@ -558,7 +558,7 @@ const nl: typeof en = {
     'Direct +4 of retrograde −5 (een eerste station telt als retrograde, een tweede als direct), plus snel +2 of traag −2 ten opzichte van de gemiddelde snelheid. Avelar & Ribeiro, blz. 197. De zon en de maan krijgen alleen de snelheidspunten. Leeg wanneer het stationstype van een stationaire planeet onbekend is.',
   hayzLabel: 'Hayz',
   hayzTooltip:
-    'In hayz: van de sect van de horoscoop, aan de eigen kant van de horizon voor die sect, en in een teken van het eigen geslacht (mannelijk voor een dagplaneet, vrouwelijk voor een nachtplaneet).',
+    'In hayz: van de sect van de horoscoop, aan de eigen kant van de horizon voor die sect, en in een teken van het eigen geslacht (mannelijk voor een dagplaneet, vrouwelijk voor een nachtplaneet). De kant van de horizon wordt alleen bepaald door de graad in de dierenriem, zonder de breedte van de planeet; een planeet dicht bij de horizon (meestal de Maan) kan daardoor aan de andere kant staan dan haar werkelijke hoogte.',
   besiegedLabel: 'Belegerd',
   besiegedTooltip: 'Binnen conjunctie-orb van zowel Mars als Saturnus tegelijk, één op elke kant.',
   besiegedEased: (rescuers: string) => `verlicht door ${rescuers}`,
