@@ -334,7 +334,7 @@
       "plugins": ["react"]
     },
     {
-      "files": ["src/**/*.{ts,tsx}", "server/**/*.ts", "tools/**/*.mjs"],
+      "files": ["{src,server,tools}/**/*.{ts,tsx,mjs}"],
       "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "src/ephemeris/generated-constants.ts"],
       "rules": {
         "local/require-module-header": "error"
