@@ -56,6 +56,7 @@ test('a person with a known birth time gets a Progressions screen with technique
     'Tropical · Placidus · Mean node · Standard orbs · Secondary progression · Naibod MC · angles shifted by the Naibod arc, in longitude',
   );
 
+  await expect(page.getByText(/Progressions use .* zodiac with the default houses and orbs\./)).toBeVisible();
   await expect(page.getByLabel('Technique')).toBeVisible();
   await expect(page.getByLabel('MC method')).toBeVisible();
   // The Naibod option names its frame (#1935).
