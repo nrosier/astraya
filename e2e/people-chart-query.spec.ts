@@ -135,6 +135,9 @@ test('a secondary-progression query offers each match the Progressions screen on
     await expect(page.locator('a.people-search-basis')).toHaveCount(0);
     await page.getByRole('button', { name: 'Chart query', exact: true }).click();
     await conditionRow(page).getByLabel('Scope', { exact: true }).selectOption({ label: 'Secondary progressions' });
+    await conditionRow(page).getByLabel('Sign', { exact: true }).selectOption({ label: 'Pisces' });
+    // One year after Einstein's birth (1879-03-14) his progressed Sun is still in Pisces.
+    await page.getByLabel('As-of date', { exact: true }).fill('1880-03-14');
     await page.getByRole('button', { name: 'Run search', exact: true }).click();
     await expect(page.locator('.people-query-status')).toBeVisible({ timeout: 60_000 });
     const links = page.locator('main > ul.people a.people-search-basis');
