@@ -82,7 +82,7 @@ const en = {
   detrimentTooltip: 'Detriment: the planet is in the sign opposite the one it rules, where it is weakened',
   fallTooltip: 'Fall: the planet is in the sign opposite its exaltation, where it is most weakened',
   triplicityTooltip:
-    'Triplicity: an essential dignity assigned by element (fire, earth, air, water) and by day/night sect',
+    'Triplicity: an essential dignity assigned by element (fire, earth, air, water) and by day/night sect, from the Dorothean table. For water signs Lilly gives Mars by day and by night; Astraya uses the Dorothean rulers (Venus by day, Mars by night).',
   boundTooltip:
     'Bound (term): a classical subdivision of the sign into unequal segments, each ruled by a different planet',
   faceTooltip: 'Face (decan): a 10° third of the sign, ruled by a planet in a fixed rotating order',
@@ -502,7 +502,7 @@ const nl: typeof en = {
     'Val (detriment): de planeet staat in het teken tegenover het teken dat ze heerst, waar ze verzwakt is',
   fallTooltip: 'Val: de planeet staat in het teken tegenover haar verheffing, waar ze het meest verzwakt is',
   triplicityTooltip:
-    'Triplicitiet: een essentiële waardigheid toegekend op basis van element (vuur, aarde, lucht, water) en dag-/nachtsect',
+    'Triplicitiet: een essentiële waardigheid toegekend op basis van element (vuur, aarde, lucht, water) en dag-/nachtsect, volgens de tabel van Dorotheus. Voor watertekens geeft Lilly Mars bij dag en bij nacht; Astraya gebruikt de heersers van Dorotheus (Venus bij dag, Mars bij nacht).',
   boundTooltip:
     'Bound (term): een klassieke onderverdeling van het teken in ongelijke segmenten, elk geheerst door een andere planeet',
   faceTooltip: 'Decaan: een derde van 10° van het teken, geheerst door een planeet in een vaste, roterende volgorde',
