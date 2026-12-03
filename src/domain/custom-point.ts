@@ -12,11 +12,16 @@
 /**
  * @module domain/custom-point
  * @purpose Resolves a chart's bodies/angles by name, evaluates a user-typed formula against them, and detects built-in-point redundancy.
- * @conventions Identifier names are the same lowercase body keys `bodies.ts` already uses (`sun`, `moon`, …) plus `ascendant`/`midheaven`/`vertex`/`partoffortune`/`partofspirit` for the angles/lots `ChartData` carries directly (not in `positions`) — case-insensitive, matching how a user is likely to type a formula, not an enforced style.
- * @exports resolveChartIdentifier, customPointLongitude, redundantBuiltInPoint
+ * @conventions Identifier names are the same lowercase body keys `bodies.ts` already uses (`sun`, `moon`, …) plus `ascendant`/`midheaven`/`vertex`/`partoffortune`/`partofspirit` for the angles/lots `ChartData` carries directly (not in `positions`) — case-insensitive, matching how a user is likely to type a formula, not an enforced style. A formula point's speed is the formula over its operands' rates (angles and lots from `anglePointSpeeds`, literals contribute 0), so it sweeps with its operands (#2102).
+ * @exports resolveChartIdentifier, customPointLongitude, customPointSpeed, redundantBuiltInPoint, materializeCustomPoints, customPointBodyId, customPointByBody, ComputedCustomPoint, FormulaError
  */
 import { bodyById, bodyByKey } from '../astrology/bodies.js';
-import { evaluateFormula, FormulaError, type IdentifierResolver } from '../astrology/formula-parser.js';
+import {
+  evaluateFormula,
+  evaluateFormulaRate,
+  FormulaError,
+  type IdentifierResolver,
+} from '../astrology/formula-parser.js';
 import type { BodyId, BodyPosition, Degrees } from '../ephemeris/types.js';
 import type { ChartData } from './chart-compute.js';
 import type { CustomPointDefinition } from './person.js';
@@ -60,6 +65,21 @@ const ANGLE_RESOLVERS: ReadonlyMap<string, (data: ChartData) => Degrees> = new M
   ['spirit', (data: ChartData) => data.partOfSpirit],
 ]);
 
+// The rate of each angle/lot operand, from the chart's second sample (`anglePointSpeeds`). When the
+// houses cannot be used that sample is undefined; the rate is then 0 (the former behaviour), never
+// undefined, so a chart that computes today cannot start throwing (#2102).
+const ANGLE_RATE_RESOLVERS: ReadonlyMap<string, (data: ChartData) => number> = new Map([
+  ['ascendant', (data: ChartData) => data.anglePointSpeeds?.ascendant ?? 0],
+  ['asc', (data: ChartData) => data.anglePointSpeeds?.ascendant ?? 0],
+  ['midheaven', (data: ChartData) => data.anglePointSpeeds?.midheaven ?? 0],
+  ['mc', (data: ChartData) => data.anglePointSpeeds?.midheaven ?? 0],
+  ['vertex', (data: ChartData) => data.anglePointSpeeds?.vertex ?? 0],
+  ['partoffortune', (data: ChartData) => data.anglePointSpeeds?.partOfFortune ?? 0],
+  ['fortune', (data: ChartData) => data.anglePointSpeeds?.partOfFortune ?? 0],
+  ['partofspirit', (data: ChartData) => data.anglePointSpeeds?.partOfSpirit ?? 0],
+  ['spirit', (data: ChartData) => data.anglePointSpeeds?.partOfSpirit ?? 0],
+]);
+
 /**
  * Resolves one identifier name (a body key or an angle/lot name, case-insensitive) to its
  * longitude in `data`, or `undefined` if the name is unrecognised or that body isn't present in
@@ -78,6 +98,19 @@ export function resolveChartIdentifier(data: ChartData, name: string): Degrees |
 export function customPointLongitude(data: ChartData, formula: string): Degrees {
   const resolve: IdentifierResolver = (name) => resolveChartIdentifier(data, name);
   return evaluateFormula(formula, resolve);
+}
+
+/** The speed of `formula` in degrees/day: the formula over its operands' rates (#2102). An unknown name throws `FormulaError`, as for the longitude. */
+export function customPointSpeed(data: ChartData, formula: string): number {
+  const resolveRate: IdentifierResolver = (name) => {
+    const lower = name.toLowerCase();
+    const angle = ANGLE_RATE_RESOLVERS.get(lower);
+    if (angle !== undefined) return angle(data);
+    const body = bodyByKey(lower);
+    if (body === undefined) return undefined;
+    return data.positions.find((position) => position.body === body.id)?.longitudeSpeed;
+  };
+  return evaluateFormulaRate(formula, resolveRate);
 }
 
 /** A built-in identifier the formula duplicates at the supplied chart moment, or `undefined` when it is distinct. */
@@ -124,7 +157,7 @@ export function materializeCustomPoints(
           longitude,
           latitude: 0,
           distance: 0,
-          longitudeSpeed: 0,
+          longitudeSpeed: customPointSpeed(data, definition.formula),
           latitudeSpeed: 0,
           distanceSpeed: 0,
           retrograde: false,
