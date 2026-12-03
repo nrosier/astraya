@@ -733,6 +733,11 @@ body::before {
   max-width: var(--shell-max-width-wide);
 }
 
+/* A screen that is still loading keeps the content area's height (#2112), so the page does not collapse and then jump. */
+.shell--loading {
+  min-block-size: calc(100dvh - var(--app-header-size, 0px));
+}
+
 h1 {
   margin: 0 0 var(--space-1);
   font-size: var(--text-display);

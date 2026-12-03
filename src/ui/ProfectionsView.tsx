@@ -14,7 +14,7 @@
 /**
  * @module ProfectionsView
  * @purpose Annual and monthly profections screen for one person, as of a chosen date, with Lord of the Year/Month and profected-house meanings.
- * @conventions Gated the same way as ChartView.tsx's houses/angles tables for unknown birth time; uses ProfectionsView.messages.ts for en/nl text via useMessages().
+ * @conventions Gated the same way as ChartView.tsx's houses/angles tables for unknown birth time; uses ProfectionsView.messages.ts for en/nl text via useMessages(); a recalculation keeps the earlier result, marked updating (#2111).
  * @exports ProfectionsView; toRow, columns, ProfectionRow (reused by pdf-export-plan.ts)
  */
 import { DateField } from './primitives/DateField.js';
@@ -53,8 +53,11 @@ import { DEFAULT_EXTENDED_SETTINGS } from '../chart/extended-settings.js';
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly data: ProfectionData }
-  | { readonly kind: 'error'; readonly message: string };
+  | { readonly kind: 'ready'; readonly personId: string; readonly data: ProfectionData }
+  | { readonly kind: 'error'; readonly personId: string; readonly message: string };
+
+/** Module scope, so the derived value keeps one identity and an effect that lists `load` does not rerun each render. */
+const LOADING: Load = { kind: 'loading' };
 
 export interface ProfectionRow {
   readonly period: string;
@@ -114,7 +117,10 @@ export function ProfectionsView({ personId }: { personId: string }): React.JSX.E
     houses: 'whole-sign',
     orbs: false,
   });
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [loadState, setLoad] = useState<Load>(LOADING);
+  // A result from another person is never shown: it reads as loading, whatever the parent's `key` does (#2111).
+  const load: Load = loadState.kind !== 'loading' && loadState.personId !== personId ? LOADING : loadState;
+  const [refreshing, setRefreshing] = useState(false);
   // The reviewed text of each profected house (#427): the mechanical sentence until it arrives.
   const [corpus, setCorpus] = useState<readonly CorpusEntry[]>([]);
   useEffect(() => {
@@ -139,7 +145,7 @@ export function ProfectionsView({ personId }: { personId: string }): React.JSX.E
     if (personMoment === undefined || provider === undefined || targetDate === undefined) return undefined;
     const moment = personMoment;
     const effect = { cancelled: false };
-    setLoad({ kind: 'loading' });
+    setRefreshing(true);
 
     void (async () => {
       try {
@@ -148,17 +154,22 @@ export function ProfectionsView({ personId }: { personId: string }): React.JSX.E
         // apply — midnight on a date near a DST/offset boundary can round to the day before.
         const targetJd = await provider.julianDayFromUtc(targetDate.year, targetDate.month, targetDate.day, 12, 0, 0);
         const data = await computeProfections(moment, targetJd, provider, { rulership });
-        if (!effect.cancelled) setLoad({ kind: 'ready', data });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'ready', personId, data });
+          setRefreshing(false);
+        }
       } catch (error) {
-        if (!effect.cancelled)
-          setLoad({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'error', personId, message: error instanceof Error ? error.message : String(error) });
+          setRefreshing(false);
+        }
       }
     })();
 
     return () => {
       effect.cancelled = true;
     };
-  }, [personMoment, provider, targetDate, rulership]);
+  }, [personId, personMoment, provider, targetDate, rulership]);
 
   const rows =
     load.kind === 'ready' ? [toRow(t.yearPeriod, load.data.year), toRow(t.monthPeriod, load.data.month)] : undefined;
@@ -231,7 +242,8 @@ export function ProfectionsView({ personId }: { personId: string }): React.JSX.E
       <div className="timing-layout">
         <div className="timing-layout-main">
           {/* The result region: busy while the profections (re)calculate, as the Astrocartography map is. */}
-          <div className="timing-stack" aria-busy={load.kind === 'loading'}>
+          <div className="timing-stack" aria-busy={load.kind === 'loading' || refreshing}>
+            {refreshing && load.kind === 'ready' && <StatusMessage kind="updating">{t.updating}</StatusMessage>}
             {load.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
 
             {load.kind === 'error' && <StatusMessage kind="error">{t.error(load.message)}</StatusMessage>}
