@@ -478,9 +478,9 @@ const nl: typeof en = {
     inconsistent: number,
     noArtifact: number,
     error: number,
-    withTechniques = false,
+    withTechniques?: boolean,
   ): string =>
-    `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(inconsistent)} inconsistent, ${String(noArtifact)} zonder berekening om te controleren, ${String(error)} konden niet worden gecontroleerd. ${withTechniques ? nlCheckScopeWord.summaryWithTechniques : 'Alleen geboortehoroscoop-berekeningen zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.'}`,
+    `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(inconsistent)} inconsistent, ${String(noArtifact)} zonder berekening om te controleren, ${String(error)} konden niet worden gecontroleerd. ${withTechniques === true ? nlCheckScopeWord.summaryWithTechniques : 'Alleen geboortehoroscoop-berekeningen zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.'}`,
   checkFailed: (message: string): string => `De controle is mislukt: ${message}`,
 };
 
