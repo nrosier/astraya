@@ -380,6 +380,7 @@ export function renderMatrixView(
   orbCaps?: OrbCaps,
   suppressMinorNatal = false,
   tones?: ReadonlySet<AspectTone>,
+  aspectsLink?: React.ReactNode,
 ): React.ReactNode {
   const full = chartSheetInput(data, [], displayName, pointVisibility, (bodyKey) => bodyShortName(bodyKey, locale));
   // The aspect-family filter (#1063) and the instrument bar's tone pills (#1532), the rule the Aspects table uses (#1333):
@@ -402,7 +403,8 @@ export function renderMatrixView(
   const emptyByFilter = input.matrix.aspects.length === 0 && full.matrix.aspects.length > 0;
   return (
     <>
-      <p className="hint">{t.matrixHint}</p>
+      <p className="hint mgrid-hint-wide">{t.matrixHint}</p>
+      <p className="hint mgrid-hint-phone">{t.matrixHintPhone}</p>
       {emptyByFilter ? (
         <EmptyFilterNote text={t.emptyFilterNote} />
       ) : (
@@ -418,6 +420,9 @@ export function renderMatrixView(
             minute: t.minLabel,
             house: t.houseLabel,
             retrograde: t.retrogradeLabel,
+            orb: t.orbLabel,
+            applying: t.applying,
+            separating: t.separating,
           }}
           describe={(aKey, bKey, aspectKey) =>
             `${bodyDisplayName(aKey, locale)} ${aspectDisplayName(aspectKey, locale)} ${bodyDisplayName(bKey, locale)}`
@@ -435,6 +440,7 @@ export function renderMatrixView(
           }
         />
       )}
+      {aspectsLink !== undefined && <p className="mgrid-aspects-link">{aspectsLink}</p>}
       {bar}
     </>
   );
@@ -1580,6 +1586,15 @@ export function ChartDataView({
                       orbCaps,
                       suppressMinorNatal,
                       wheelTones,
+                      <a
+                        href={buildViewHref('aspects')}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          setActiveTab('aspects');
+                        }}
+                      >
+                        {t.matrixAspectsLink}
+                      </a>,
                     )}
                   {currentTab === 'elements' && renderElementsView(load.data, displayName, pointVisibility, t, locale)}
                   {currentTab === 'placements' &&

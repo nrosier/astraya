@@ -1,7 +1,7 @@
 /**
  * @module ui/AspectMatrixGrid
  * @purpose The on-screen aspect matrix (#820): an ARIA table of divs styled with the flat primitive tokens, its aspect cells selecting a pair on the wheel.
- * @conventions Screen only (D-shared-drawing): the sheet and PDF keep `renderAspectMatrixSvg`'s drawing, which this reuses only for its position maths and glyph registry. Columns are Icon, Name, Degree, Sign, Minute, House, then one per body; the lower triangle holds the aspects and the diagonal repeats each row's identifier. Name and House drop at 40rem and below. No exact-aspect highlight (D-820) and no total row. Each aspect cell's tone comes from `aspectTone` as `data-tone`; every rule lives in app.css under `.mgrid`.
+ * @conventions Screen only (D-shared-drawing): the sheet and PDF keep `renderAspectMatrixSvg`'s drawing, which this reuses only for its position maths and glyph registry. Columns are Icon, Name, Degree, Sign, Minute, House, then one per body; the lower triangle holds the aspects and the diagonal repeats each row's identifier. Name and House drop at 40rem and below. No exact-aspect highlight (D-820) and no total row. The populated frame is the shared focusable scroll region (`data-table-scroll`, role region), so a keyboard or touch reader can pan it. An aspect cell's accessible name carries the pair, the orb and applying or separating, because orb and motion are hidden on a phone. Each aspect cell's tone comes from `aspectTone` as `data-tone`; every rule lives in app.css under `.mgrid`.
  * @exports AspectMatrixGrid, AspectMatrixGridLabels, AspectMatrixGridSelection
  */
 import { useMemo } from 'react';
@@ -14,6 +14,7 @@ import { textSymbol } from '../chart/symbol-text.js';
 import { selectionKey } from '../interpretation/selection-key.js';
 import type { Locale } from '../interpretation/schema.js';
 import { signDisplayName } from './astro-names.messages.js';
+import { formatOrb } from './format.js';
 import { useSymbolClass } from './symbol-setting.js';
 import { Button } from './primitives/Button.js';
 
@@ -25,6 +26,10 @@ export interface AspectMatrixGridLabels {
   readonly minute: string;
   readonly house: string;
   readonly retrograde: string;
+  /** The word for an aspect's orb, e.g. "Orb"; it leads the orb in each cell's accessible name. */
+  readonly orb: string;
+  readonly applying: string;
+  readonly separating: string;
 }
 
 export interface AspectMatrixGridSelection {
@@ -109,7 +114,7 @@ export function AspectMatrixGrid({
   if (bodies.length === 0) return <div className="mgrid-scroll" role="group" aria-label={label} />;
 
   return (
-    <div className="mgrid-scroll" role="group" aria-label={label}>
+    <div className="data-table-scroll mgrid-scroll" role="region" aria-label={label} tabIndex={0}>
       <div
         className="mgrid"
         role="table"
@@ -199,6 +204,8 @@ export function AspectMatrixGrid({
                   const glyph = aspectGlyph(aspect.aspectKey);
                   const direction = aspect.applying ? 'applying' : 'separating';
                   const name = describe(row.key, column.key, aspect.aspectKey);
+                  // Orb and motion are hidden on a phone, so the accessible name carries them for every cell.
+                  const full = `${name}, ${labels.orb} ${formatOrb(aspect.orb)}, ${aspect.applying ? labels.applying : labels.separating}`;
                   const body = (
                     <>
                       {glyph !== undefined && (
@@ -218,8 +225,9 @@ export function AspectMatrixGrid({
                   if (selection?.canSelect(row.key, column.key) !== true) {
                     return (
                       <div role="cell" key={column.key} className={cellClass} data-tone={tone}>
-                        <span className="mgrid-pair" role="img" aria-label={name}>
-                          {body}
+                        <span className="mgrid-pair">
+                          <span className="sr-only">{full}</span>
+                          <span aria-hidden="true">{body}</span>
                         </span>
                       </div>
                     );
@@ -231,7 +239,7 @@ export function AspectMatrixGrid({
                       <Button
                         variant="plain"
                         className="mgrid-pair"
-                        aria-label={name}
+                        aria-label={full}
                         aria-pressed={active.selectedKey === key}
                         onClick={() => {
                           (active.onShowOnWheel ?? active.onToggle)(key);

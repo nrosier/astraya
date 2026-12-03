@@ -295,6 +295,9 @@ const en = {
     'No aspect contacts to show: the chart type, the chosen aspects or the preset filter them all out. Change one of them to see contacts again.',
   matrixHint:
     'Each cell is the aspect between the body named on its row and the one in its column. The aspect symbol is followed by the orb in degrees, and by a for applying, s for separating, x for exact or ? for indeterminate; cells are tinted by aspect family.',
+  matrixHintPhone:
+    'Each cell is the aspect between the body on its row and the one in its column, tinted by aspect family. Select a cell to see its orb and whether it is applying or separating.',
+  matrixAspectsLink: 'Open the Aspects table for every orb and state',
   placementsViewLabel: 'Placements',
   patternsViewLabel: 'Patterns & condition',
   chartViewNavLabel: 'Chart view navigation',
@@ -708,6 +711,9 @@ const nl: typeof en = {
     'Geen aspectcontacten om te tonen: het grafiektype, de gekozen aspecten of de preset filteren ze allemaal weg. Pas een van deze aan om weer contacten te zien.',
   matrixHint:
     'Elke cel is het aspect tussen het hemellichaam van de rij en dat van de kolom. Het aspectsymbool wordt gevolgd door de orb in graden en door a voor toenemend, s voor afnemend, x voor exact of ? voor onbepaald; cellen zijn gekleurd per aspectfamilie.',
+  matrixHintPhone:
+    'Elke cel is het aspect tussen het hemellichaam van de rij en dat van de kolom, gekleurd per aspectfamilie. Kies een cel om de orb te zien en of het aspect toenemend of afnemend is.',
+  matrixAspectsLink: 'Open de aspecttabel voor elke orb en toestand',
   placementsViewLabel: 'Plaatsingen',
   patternsViewLabel: 'Patronen & conditie',
   chartViewNavLabel: 'Navigatie grafiekweergave',

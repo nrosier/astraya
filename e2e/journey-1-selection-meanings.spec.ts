@@ -103,7 +103,7 @@ test('a sign, body, cusp, house and aspect each show their meaning in the Select
   // 5. Aspect: Mars trine Pluto from the matrix lands on the Wheel with the pair selected and explained.
   await page.getByRole('button', { name: 'Clear', exact: true }).first().click();
   await page.getByRole('link', { name: 'Aspect matrix', exact: true }).click();
-  await page.getByRole('button', { name: /^Mars Trine Pluto$|^Pluto Trine Mars$/ }).click();
+  await page.getByRole('button', { name: /^Mars Trine Pluto, Orb |^Pluto Trine Mars, Orb / }).click();
   await expect(wheelLink).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.chart-wheel .chart-dimmed').first()).toBeAttached();
   await expect(facts).toContainText(/Trine/);
