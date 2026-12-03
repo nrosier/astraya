@@ -486,6 +486,71 @@ describe('pull resilience (#320)', () => {
       store.close();
     }
   });
+
+  it('a row the store refuses is counted, survives a later clean poll and a reload, and leaves good rows applied (#2092)', async () => {
+    const clock = createClock(randomNodeId());
+    const first = tick(clock, Date.now());
+    const second = tick(first.clock, Date.now() + 1);
+    const row = (seq: number, hlc: string, nodeId: string, body: unknown): Record<string, unknown> => ({
+      seq,
+      hlc,
+      deviceId: nodeId,
+      opVersion: 1,
+      payload: Buffer.from(JSON.stringify(body)).toString('base64'),
+    });
+    const goodRow = row(1, first.hlc, first.clock.nodeId, {
+      entity: 'person',
+      entityId: 'p1',
+      field: 'displayName',
+      value: 'Ada',
+    });
+    // Valid JSON that decodes on the wire but is not an operation the store can read, so `receive` refuses it.
+    const refusedRow = row(2, second.hlc, second.clock.nodeId, 'not an operation');
+
+    let served = true;
+    globalThis.fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
+      if (url.pathname === '/api/ops') {
+        return new Response(JSON.stringify({ ops: served ? [goodRow, refusedRow] : [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ops: [] }), { status: 200 });
+    };
+
+    const name = freshDbName();
+    const store = await openStore({ name });
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+      expect(store.state.people.get('p1')?.displayName).toBe('Ada');
+      expect(engine.status).toMatchObject({ dropped: { count: 1, seqs: [2] } });
+
+      // A later poll that finds nothing new must not clear the skipped count.
+      served = false;
+      engine.syncNow();
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+      expect(engine.status).toMatchObject({ dropped: { count: 1, seqs: [2] } });
+    } finally {
+      engine.close();
+      store.close();
+    }
+
+    // A reload: a fresh store and engine on the same database still report it.
+    const reopened = await openStore({ name });
+    const reloaded = await createSyncEngine({ store: reopened, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(reloaded.status.kind).toBe('synced');
+      }, WAIT);
+      expect(reloaded.status).toMatchObject({ dropped: { count: 1, seqs: [2] } });
+    } finally {
+      reloaded.close();
+      reopened.close();
+    }
+  });
 });
 
 describe('failure', () => {

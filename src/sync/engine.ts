@@ -24,6 +24,8 @@ import { trace } from '../trace.js';
 
 /** Matches the server's own `MAX_BATCH_SIZE`/`MAX_PAGE_SIZE` (`server/ops/routes.ts`). */
 const MAX_PAGE_SIZE = 500;
+/** The most skipped sequence numbers kept on the cursor (#2092); the newest win. */
+const MAX_SKIPPED_SEQS = 200;
 
 /**
  * Cap on the encoded JSON bytes of the ops in one `POST /api/ops` (#919). The server's body
@@ -370,9 +372,9 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
   // Kept across failing runs so the status shows how long it has been failing, not how long
   // since the last attempt — `describeStatus` (ui/status.ts) escalates on that duration.
   let failingSince: number | undefined;
-  // Seqs of pulled rows skipped as undecodable (#320). Cleared at the start of every run, so the
-  // status reports the latest run's drops only and counts never accumulate across runs.
-  let droppedSeqs: number[] = [];
+  // Seqs of pulled rows skipped as undecodable (#320) or refused by the store (#2092). Seeded from the persisted cursor
+  // and never cleared by a later clean poll, so the degraded state survives both a poll and a reload; bounded.
+  const droppedSeqs: number[] = [...(cursor.skipped ?? [])];
   // Drives the backoff below (#106); reset to 0 on any successful run.
   let consecutiveFailures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -475,6 +477,13 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
     return countHeldBackNotes(store.state.birthNotes, own);
   }
 
+  /** Kept for the engine's lifetime, so a later clean poll does not clear the skipped count (#2092). */
+  function noteDropped(seq: number): void {
+    if (droppedSeqs.includes(seq)) return;
+    droppedSeqs.push(seq);
+    if (droppedSeqs.length > MAX_SKIPPED_SEQS) droppedSeqs.splice(0, droppedSeqs.length - MAX_SKIPPED_SEQS);
+  }
+
   async function pull(): Promise<void> {
     for (;;) {
       assertOpen();
@@ -488,24 +497,33 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
       // one. A row that fails to decode is unrecoverable either way; skipping it just keeps
       // it from blocking its neighbours.
       const decoded: unknown[] = [];
+      const seqOf = new Map<unknown, number>();
       for (const row of rows) {
         try {
-          decoded.push(fromWire(row));
+          const record = fromWire(row);
+          decoded.push(record);
+          seqOf.set(record, row.seq);
         } catch {
           // Recorded on the status instead of printed (#320): the drop stays visible and testable.
-          droppedSeqs.push(row.seq);
+          noteDropped(row.seq);
         }
       }
       trace('sync', 'pull: page fetched, calling store.receive', { deviceId: store.deviceId, decoded: decoded.length });
-      await store.receive(decoded);
-      trace('sync', 'pull: store.receive resolved', { deviceId: store.deviceId });
+      const received = await store.receive(decoded);
+      trace('sync', 'pull: store.receive resolved', { deviceId: store.deviceId, rejected: received.rejected.length });
+      // A row the store refused (corrupt, or a timestamp clash) is reported like a decode failure (#2092): the
+      // cursor still advances so good neighbours converge, but the status says the pull was incomplete.
+      for (const { record } of received.rejected) {
+        const seq = seqOf.get(record);
+        if (seq !== undefined) noteDropped(seq);
+      }
       assertOpen();
       // Persisted only once `receive` has resolved — itself durable-before-return — so a
       // crash here just re-pulls the same page next time, which `receive`'s HLC dedupe makes
       // a harmless no-op rather than a duplicate.
       const lastRow = rows[rows.length - 1];
       if (lastRow === undefined) return;
-      cursor = { ...cursor, pulled: lastRow.seq };
+      cursor = { ...cursor, pulled: lastRow.seq, ...(droppedSeqs.length > 0 ? { skipped: [...droppedSeqs] } : {}) };
       await store.setSyncCursor(cursor);
       assertOpen();
       if (rows.length < MAX_PAGE_SIZE) return;
@@ -556,7 +574,6 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
 
   async function runSync(): Promise<void> {
     running = true;
-    droppedSeqs = [];
     trace('sync', 'runSync: starting', { deviceId: store.deviceId });
     try {
       do {
