@@ -10,7 +10,7 @@
 /**
  * @module ephemeris/client
  * @purpose Provides the UI-thread client that talks to the ephemeris Web Worker over a message-based protocol, implementing the same EphemerisProvider interface as the direct engine.
- * @conventions Every provider method is async and routed through a single `#call` helper that tracks pending requests by id and times them out. An engine abort (an Emscripten `Aborted(...)` reply, or the worker dying) leaves the WASM instance unusable, so when a `spawn` factory is available the client discards that worker, starts and re-initialises a new one, and rejects only the requests queued on the dead one with `EphemerisEngineRestartedError` (#1856); without a factory, or after `MAX_RESTARTS` within `RESTART_WINDOW_MS`, the failure latches and every call rejects.
+ * @conventions Every provider method is async and routed through a single `#call` helper that tracks pending requests by id and times them out. A request that times out terminates and replaces the worker through the same bounded restart policy, since a stuck call blocks the worker's serial queue (#2095). An engine abort (an Emscripten `Aborted(...)` reply, or the worker dying) leaves the WASM instance unusable, so when a `spawn` factory is available the client discards that worker, starts and re-initialises a new one, and rejects only the requests queued on the dead one with `EphemerisEngineRestartedError` (#1856); without a factory, or after `MAX_RESTARTS` within `RESTART_WINDOW_MS`, the failure latches and every call rejects.
  * @exports EphemerisTransport, workerTransport, spawnEphemerisWorker, WorkerEphemerisOptions, WorkerEphemerisProvider, EphemerisEngineRestartedError, isEngineAbort, MAX_RESTARTS, RESTART_WINDOW_MS
  */
 
@@ -252,16 +252,23 @@ export class WorkerEphemerisProvider implements EphemerisProvider {
   }
 
   /**
-   * A timed-out call fails only itself, unlike `#fail`: the worker is unresponsive for
-   * this request, which is not the same as dead, and latching the whole provider fatal
-   * would turn one stuck search into a permanently broken ephemeris. A real transport
-   * failure still latches, via `onError`.
+   * A call the worker never answered (#2095). The worker runs calls through one serial chain, so a request that never
+   * settles blocks every call queued behind it: failing only that request would leave the queue stuck. With a `spawn`
+   * factory the stuck worker is therefore terminated and replaced through the same bounded restart policy as an
+   * abort (`#engineDied`): the timed-out call rejects with the timeout error, the calls queued on the retired worker
+   * with `EphemerisEngineRestartedError`, and the new worker recomputes whatever is asked next; a late reply from the
+   * retired worker is ignored. Past `MAX_RESTARTS` the failure latches. Without a factory, or for the `initialize` of
+   * a restart already in progress, only the timed-out call fails and the provider is not latched, as before (#332).
    */
   #expire(id: number, method: EphemerisMethod): void {
     const pending = this.#pending.get(id);
     if (pending === undefined) return;
     this.#pending.delete(id);
-    pending.reject(new Error(`Ephemeris worker did not answer ${method} within ${String(this.#requestTimeoutMs)}ms.`));
+    const error = new Error(`Ephemeris worker did not answer ${method} within ${String(this.#requestTimeoutMs)}ms.`);
+    pending.reject(error);
+    if (this.#spawn !== undefined && !(method === 'initialize' && this.#ready !== undefined)) {
+      this.#engineDied(error);
+    }
   }
 
   #call<M extends EphemerisMethod>(method: M, args: Parameters<EphemerisProvider[M]>): Promise<EphemerisResult<M>> {
