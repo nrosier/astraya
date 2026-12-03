@@ -25,6 +25,7 @@ const en = {
   hintInfoLabel: 'About profections',
   rulersInfoLabel: 'About the Lords of the Year and Month',
   calculating: 'Calculating…',
+  updating: 'Updating the profections…',
   error: (message: string) => `Profections could not be calculated. ${message}`,
 
   ageHeading: 'Age',
@@ -69,6 +70,7 @@ const nl: typeof en = {
   hintInfoLabel: 'Over profecties',
   rulersInfoLabel: 'Over de Heersers van het Jaar en Maand',
   calculating: 'Berekenen…',
+  updating: 'Profecties worden bijgewerkt…',
   error: (message: string) => `Profecties konden niet worden berekend. ${message}`,
 
   ageHeading: 'Leeftijd',

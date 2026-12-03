@@ -36,6 +36,7 @@ const en = {
   bodiesNote: 'Applies to events that name a body. Zodiacal releasing, firdaria and profections stay.',
   bodyGroups: { all: 'All', major: 'Major planets', minor: 'Asteroids and Lilith' },
   calculating: 'Building timing timeline…',
+  updating: 'Updating the timeline…',
   error: (message: string) => `Could not build the timeline: ${message}`,
   notComplete: (name: string) => `${name} needs complete birth details before timing techniques can be calculated.`,
   personPageLink: 'birth record',
@@ -114,6 +115,7 @@ const nl = {
   bodiesNote: 'Geldt voor gebeurtenissen met een lichaam. Zodiacal releasing, firdaria en profecties blijven.',
   bodyGroups: { all: 'Alle', major: 'Hoofdplaneten', minor: 'Asteroïden en Lilith' },
   calculating: 'Tijdlijn wordt opgebouwd…',
+  updating: 'Tijdlijn wordt bijgewerkt…',
   error: (message) => `De tijdlijn kon niet worden opgebouwd: ${message}`,
   notComplete: (name) =>
     `${name} heeft volledige geboortegegevens nodig voordat tijdtechnieken kunnen worden berekend.`,

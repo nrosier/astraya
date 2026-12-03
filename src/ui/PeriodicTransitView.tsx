@@ -23,7 +23,7 @@
 /**
  * @module PeriodicTransitView
  * @purpose Daily/weekly/monthly/yearly transit forecast screen for a saved person, including solar/lunar and other planetary returns.
- * @conventions Follows TransitView.tsx's person-not-found/incomplete-moment/unknown-time gating; uses PeriodicTransitView.messages.ts for en/nl text via useMessages().
+ * @conventions Follows TransitView.tsx's person-not-found/incomplete-moment/unknown-time gating; uses PeriodicTransitView.messages.ts for en/nl text via useMessages(); a recalculation keeps the earlier result, marked updating (#2111).
  * @exports PeriodicTransitView, bodyName, formatUtc, localizedSignName, signHouseLabel, contactRows, contactColumns, exactEventRows, exactEventColumns, stationRows, stationColumns
  */
 import { DateField } from './primitives/DateField.js';
@@ -81,8 +81,11 @@ import { DEFAULT_EXTENDED_SETTINGS } from '../chart/extended-settings.js';
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly data: PeriodicTransitForecast }
-  | { readonly kind: 'error'; readonly message: string };
+  | { readonly kind: 'ready'; readonly personId: string; readonly data: PeriodicTransitForecast }
+  | { readonly kind: 'error'; readonly personId: string; readonly message: string };
+
+/** Module scope, so the derived value keeps one identity and an effect that lists `load` does not rerun each render. */
+const LOADING: Load = { kind: 'loading' };
 
 /**
  * The outer/social/personal planets a practitioner actually asks about for a return — unlike
@@ -284,7 +287,10 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
   // One period shows at a time (#1227): the tab row replaces the stack of five sections.
   const [period, setPeriod] = useState<ForecastPeriod>('daily');
   const { provider } = useEphemerisProvider();
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [loadState, setLoad] = useState<Load>(LOADING);
+  // A result from another person is never shown: it reads as loading, whatever the parent's `key` does (#2111).
+  const load: Load = loadState.kind !== 'loading' && loadState.personId !== personId ? LOADING : loadState;
+  const [refreshing, setRefreshing] = useState(false);
   const { rulership } = usePersonCalculationSettings(personId);
   // The forecast is calculated with the engine defaults; the person's rulers only pick the chart rulers it flags.
   const basisLine = useCalculationBasisLine(DEFAULT_EXTENDED_SETTINGS, rulership);
@@ -311,7 +317,7 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
     if (personMoment === undefined || provider === undefined || targetDate === undefined) return undefined;
     const moment = personMoment;
     const effect = { cancelled: false };
-    setLoad({ kind: 'loading' });
+    setRefreshing(true);
 
     void (async () => {
       try {
@@ -327,17 +333,22 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
         ]);
         const periods: PeriodicTransitPeriods = { dayJd, monthFromJd, monthToJd, year: targetDate.year };
         const data = await computePeriodicTransitForecast(moment, periods, provider);
-        if (!effect.cancelled) setLoad({ kind: 'ready', data });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'ready', personId, data });
+          setRefreshing(false);
+        }
       } catch (error) {
-        if (!effect.cancelled)
-          setLoad({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'error', personId, message: error instanceof Error ? error.message : String(error) });
+          setRefreshing(false);
+        }
       }
     })();
 
     return () => {
       effect.cancelled = true;
     };
-  }, [personMoment, provider, targetDate]);
+  }, [personId, personMoment, provider, targetDate]);
 
   const [returnBodyKey, setReturnBodyKey] = useState<ReturnBodyKey>('jupiter');
   const [returnLoad, setReturnLoad] = useState<PlanetaryReturnLoad>({ kind: 'idle' });
@@ -599,7 +610,8 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
       )}
 
       {/* The result region: busy while the forecast (re)calculates, as the Astrocartography map is. */}
-      <div aria-busy={load.kind === 'loading'}>
+      <div aria-busy={load.kind === 'loading' || refreshing}>
+        {refreshing && load.kind === 'ready' && <StatusMessage kind="updating">{t.updating}</StatusMessage>}
         {load.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
 
         {load.kind === 'error' && <StatusMessage kind="error">{t.error(load.message)}</StatusMessage>}
