@@ -1,7 +1,7 @@
 /**
  * @module TimingTimelineView
  * @purpose Renders the timing techniques on one shared date axis: a Gantt chart of every track over a 5 or 10 year range either side of the centre date, the same events in a searchable table, and the technique filter in a popover on the table's toolbar (#1237, #1442).
- * @conventions Keeps each calculation in its domain module and displays normalized TimingTimelineEvent records only; all visible labels use the co-located message catalogue.
+ * @conventions Keeps each calculation in its domain module and displays normalized TimingTimelineEvent records only; all visible labels use the co-located message catalogue; a recalculation keeps the earlier result, marked updating (#2111).
  * @exports TimingTimelineView
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -69,8 +69,16 @@ import { UnreadableSettingsNotice } from './UnreadableSettingsNotice.js';
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly events: readonly TimingTimelineEvent[]; readonly centreJd: number }
-  | { readonly kind: 'error'; readonly message: string };
+  | {
+      readonly kind: 'ready';
+      readonly personId: string;
+      readonly events: readonly TimingTimelineEvent[];
+      readonly centreJd: number;
+    }
+  | { readonly kind: 'error'; readonly personId: string; readonly message: string };
+
+/** Module scope, so the derived value keeps one identity and an effect that lists `load` does not rerun each render. */
+const LOADING: Load = { kind: 'loading' };
 
 /** The ranges the header offers: years either side of the centre date (#1237). */
 const BODY_GROUPS = ['all', 'major', 'minor'] as const satisfies readonly TimelineBodyGroup[];
@@ -119,7 +127,10 @@ export function TimingTimelineView({ personId }: { personId: string }): React.JS
   const [query, setQuery] = useState('');
   const [bodyGroup, setBodyGroup] = useState<TimelineBodyGroup>('all');
   const [hidden, setHidden] = useState<ReadonlySet<TimingTimelineTrack>>(new Set());
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [loadState, setLoad] = useState<Load>(LOADING);
+  // A result from another person is never shown: it reads as loading, whatever the parent's `key` does (#2111).
+  const load: Load = loadState.kind !== 'loading' && loadState.personId !== personId ? LOADING : loadState;
+  const [refreshing, setRefreshing] = useState(false);
   // One event shared by the chart and the table (#1442): the one under the pointer or focus, and the one chosen.
   const [hoveredKey, setHoveredKey] = useState<string>();
   const [selectedKey, setSelectedKey] = useState<string>();
@@ -144,7 +155,7 @@ export function TimingTimelineView({ personId }: { personId: string }): React.JS
     const options = toChartCalculationOptions(personSettings);
     const { houseSystem, zodiac } = personSettings;
     const { orbConfig } = orbsOf(personSettings);
-    setLoad({ kind: 'loading' });
+    setRefreshing(true);
     void (async () => {
       try {
         const targetJd = await provider.julianDayFromUtc(target.year, target.month, target.day, 12, 0, 0);
@@ -191,16 +202,21 @@ export function TimingTimelineView({ personId }: { personId: string }): React.JS
           ...transitToTimelineEvents(transit, targetJd),
           ...periodicTransitToTimelineEvents(forecast, windows),
         ];
-        if (!effect.cancelled) setLoad({ kind: 'ready', events, centreJd: targetJd });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'ready', personId, events, centreJd: targetJd });
+          setRefreshing(false);
+        }
       } catch (error) {
-        if (!effect.cancelled)
-          setLoad({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'error', personId, message: error instanceof Error ? error.message : String(error) });
+          setRefreshing(false);
+        }
       }
     })();
     return () => {
       effect.cancelled = true;
     };
-  }, [asOf, person?.moment, fixedStars, provider, target, personSettings, settingsUnreadable]);
+  }, [asOf, person?.moment, fixedStars, provider, target, personSettings, settingsUnreadable, personId]);
 
   const halfWindow = TROPICAL_YEAR_DAYS * Number(range);
   const fromJd = load.kind === 'ready' ? load.centreJd - halfWindow : 0;
@@ -339,7 +355,8 @@ export function TimingTimelineView({ personId }: { personId: string }): React.JS
         </Button>
       </PageHeader>
       {/* The result region: busy while the timeline (re)calculates, as the Astrocartography map is. */}
-      <div className="timing-stack" aria-busy={load.kind === 'loading'}>
+      <div className="timing-stack" aria-busy={load.kind === 'loading' || refreshing}>
+        {refreshing && load.kind === 'ready' && <StatusMessage kind="updating">{t.updating}</StatusMessage>}
         {load.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
         {load.kind === 'error' && <StatusMessage kind="error">{t.error(load.message)}</StatusMessage>}
         {load.kind === 'ready' && (

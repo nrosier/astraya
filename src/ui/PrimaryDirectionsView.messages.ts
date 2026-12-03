@@ -51,6 +51,7 @@ const en = {
   naibodKey: 'Naibod',
   ptolemyKey: 'Ptolemy',
   calculating: 'Calculating…',
+  updating: 'Updating the directions…',
   error: (message: string) => `Primary directions could not be calculated. ${message}`,
   undefinedAtLatitude:
     'Primary directions by Placidus semi-arcs cannot be calculated for this birthplace: at or beyond the polar circles part of the zodiac never rises or never sets, so it has no semi-arc to measure.',
@@ -130,6 +131,7 @@ const nl: typeof en = {
   naibodKey: 'Naibod',
   ptolemyKey: 'Ptolemaeus',
   calculating: 'Berekenen…',
+  updating: 'Directies worden bijgewerkt…',
   error: (message: string) => `Primaire directies konden niet worden berekend. ${message}`,
   undefinedAtLatitude:
     'Primaire directies met de semi-bogen van Placidus kunnen voor deze geboorteplaats niet worden berekend: op of voorbij de poolcirkels komt een deel van de dierenriem nooit op of gaat het nooit onder, en heeft het dus geen semi-boog om te meten.',

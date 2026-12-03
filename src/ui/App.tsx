@@ -1,7 +1,7 @@
 /**
  * @module App
  * @purpose Top-level application shell: hash-based routing between every screen, the header (account/sync/language/theme controls) laid out by WorkspaceShell as a collapsible rail, and the lazy-loading boundary for non-landing screens.
- * @conventions Hash routing via `parseRoute()`/`route.js` rather than a router library; every screen not needed by the landing route (the ten person-scoped screens, AdminPanel/export-builder/corpus admin screens, and About/Changelog/SetPasswordForm/SetupForm) is behind `lazy(() => import(...))` per the bundle-size budget (#338, #494); `Stored` gates routes needing the local IndexedDB store.
+ * @conventions Hash routing via `parseRoute()`/`route.js` rather than a router library; every screen not needed by the landing route (the ten person-scoped screens, AdminPanel/export-builder/corpus admin screens, and About/Changelog/SetPasswordForm/SetupForm) is behind `lazy(() => import(...))` per the bundle-size budget (#338, #494); `Stored` gates routes needing the local IndexedDB store; a route error boundary around the screen slot (#2112).
  * @exports App
  */
 import { DocumentTitle } from './document-title.js';
@@ -28,6 +28,7 @@ import { writeLastChart } from './last-chart.js';
 import { SessionProvider, useStoreStatus } from './session-context.js';
 import { AccountPreferencesNotices } from './AccountPreferencesNotices.js';
 import { StoreProvider } from './store-context.js';
+import { RouteErrorBoundary } from './RouteErrorBoundary.js';
 import { useCalculationSettingsMigration } from './use-calculation-settings-migration.js';
 import { PersonSectionLayout } from './SectionLayout.js';
 import { sectionTabsFor } from './SectionNav.js';
@@ -117,7 +118,7 @@ function Stored({ children }: { children: React.ReactNode }): React.JSX.Element 
 
   if (status.kind === 'opening') {
     return (
-      <main className="shell">
+      <main className="shell shell--loading">
         <StatusMessage kind="loading">{t.openingLocalData}</StatusMessage>
       </main>
     );
@@ -143,7 +144,7 @@ function Stored({ children }: { children: React.ReactNode }): React.JSX.Element 
 function LoadingScreen(): React.JSX.Element {
   const t = useMessages(appMessages);
   return (
-    <main className="shell">
+    <main className="shell shell--loading">
       <StatusMessage kind="loading">{t.loadingScreen}</StatusMessage>
     </main>
   );
@@ -440,11 +441,15 @@ function AppShell(): React.JSX.Element {
                     sections (#882, #1175) each get it; any other route renders its screen alone. */}
                   {toolKey === null ? (
                     <PersonSectionLayout route={parsed}>
-                      <Suspense fallback={<LoadingScreen />}>{screen}</Suspense>
+                      <RouteErrorBoundary resetKey={route}>
+                        <Suspense fallback={<LoadingScreen />}>{screen}</Suspense>
+                      </RouteErrorBoundary>
                     </PersonSectionLayout>
                   ) : (
                     <ToolsLayout active={toolKey}>
-                      <Suspense fallback={<LoadingScreen />}>{screen}</Suspense>
+                      <RouteErrorBoundary resetKey={route}>
+                        <Suspense fallback={<LoadingScreen />}>{screen}</Suspense>
+                      </RouteErrorBoundary>
                     </ToolsLayout>
                   )}
                 </div>

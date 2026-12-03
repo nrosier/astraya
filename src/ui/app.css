@@ -733,6 +733,11 @@ body::before {
   max-width: var(--shell-max-width-wide);
 }
 
+/* A screen that is still loading keeps the content area's height (#2112), so the page does not collapse and then jump. */
+.shell--loading {
+  min-block-size: calc(100dvh - var(--app-header-size, 0px));
+}
+
 h1 {
   margin: 0 0 var(--space-1);
   font-size: var(--text-display);
@@ -9735,6 +9740,14 @@ dl.consultation-tiles {
   position: relative;
   overflow-x: auto;
   max-width: 100%;
+  /* The grid keeps its own cell borders; the fade and cover layers come from .data-table-scroll. */
+  border: 0;
+  border-radius: 0;
+}
+
+.mgrid-hint-phone,
+.mgrid-aspects-link {
+  display: none;
 }
 
 .mgrid {
@@ -9905,8 +9918,17 @@ button.mgrid-pair:focus-visible {
   color: var(--muted);
 }
 
-/* 40rem and below (#826's one breakpoint): the Name and House columns drop; orb and a/s hide (glyph only). */
+/* 40rem and below (#826's one breakpoint): the Name and House columns drop; orb and a/s hide on screen (glyph only) but stay in each cell's accessible name. */
 @media (max-width: 40rem) {
+  .mgrid-hint-wide {
+    display: none;
+  }
+
+  .mgrid-hint-phone,
+  .mgrid-aspects-link {
+    display: block;
+  }
+
   .mgrid {
     --mgrid-cell: 2rem;
     grid-template-columns: 2.5rem 2.75rem 2.5rem 2.75rem repeat(var(--mgrid-n), var(--mgrid-cell));

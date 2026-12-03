@@ -16,7 +16,7 @@
 /**
  * @module PrimaryDirectionsView
  * @purpose Primary directions screen for one person: time-key picker, date and age inputs kept in step, natal/directed bi-wheel at the chosen age, the directions active at that age and the full lifetime list sorted by age.
- * @conventions Gated for unknown birth time like other angle-dependent screens; draws the bi-wheel with renderMultiWheelSvg directly (no cross-ring lines), injected as app-generated SVG the same way TransitView.tsx does; uses PrimaryDirectionsView.messages.ts for en/nl text via useMessages(). Shows a lock notice before the controls (#797): directions are always Placidus/tropical and ignore the client's other calculation settings. Reads the device's natal calculation settings as ChartView does and records them as the artifact's requested snapshot; when they differ from the locked Placidus/tropical settings in house system, zodiac, rulership, node or Lilith, a warning Notice names the differences (#797). Carries its own PrintProvenance footer (#564) labelled with the locked effective settings (PRIMARY_DIRECTIONS_EFFECTIVE_SNAPSHOT). The controls panel comes first in the DOM, so phone reading and focus order match the visual order (#2115).
+ * @conventions Gated for unknown birth time like other angle-dependent screens; draws the bi-wheel with renderMultiWheelSvg directly (no cross-ring lines), injected as app-generated SVG the same way TransitView.tsx does; uses PrimaryDirectionsView.messages.ts for en/nl text via useMessages(). Shows a lock notice before the controls (#797): directions are always Placidus/tropical and ignore the client's other calculation settings. Reads the device's natal calculation settings as ChartView does and records them as the artifact's requested snapshot; when they differ from the locked Placidus/tropical settings in house system, zodiac, rulership, node or Lilith, a warning Notice names the differences (#797). A recalculation keeps the earlier result, marked updating (#2111). Carries its own PrintProvenance footer (#564) labelled with the locked effective settings (PRIMARY_DIRECTIONS_EFFECTIVE_SNAPSHOT). The controls panel comes first in the DOM, so phone reading and focus order match the visual order (#2115).
  * @exports PrimaryDirectionsView, HitRow, toHitRow, hitColumns
  */
 import { GlossaryTerm } from './GlossaryTerm.js';
@@ -88,11 +88,15 @@ type Load =
   | { readonly kind: 'loading' }
   | {
       readonly kind: 'ready';
+      readonly personId: string;
       readonly data: PrimaryDirectionsData;
       /** The calculation's artifact (#582), when one could be built. */
       readonly artifact?: CalculationArtifact | undefined;
     }
-  | { readonly kind: 'error'; readonly message: string };
+  | { readonly kind: 'error'; readonly personId: string; readonly message: string };
+
+/** Module scope, so the derived value keeps one identity and an effect that lists `load` does not rerun each render. */
+const LOADING: Load = { kind: 'loading' };
 
 /** Every settled variant names the `PrimaryDirectionsData` it was computed from, so a render can tell it is stale (#1302). */
 type DirectedLoad =
@@ -242,7 +246,11 @@ export function PrimaryDirectionsView({ personId }: { personId: string }): React
   const basisLine = withBasisItems(baseBasis, ...primaryDirectionsBasisItems(key, method, timingT));
   const [significators, setSignificators] = useState<readonly string[]>(PRIMARY_DIRECTION_SIGNIFICATORS);
   const [promissors, setPromissors] = useState<readonly string[]>(PRIMARY_DIRECTION_PROMISSORS);
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [loadState, setLoad] = useState<Load>(LOADING);
+  // A result from another person is never shown: it reads as loading, whatever the parent's `key` does (#2111).
+  const load: Load = loadState.kind !== 'loading' && loadState.personId !== personId ? LOADING : loadState;
+  const [refreshing, setRefreshing] = useState(false);
+  const [directedRefreshing, setDirectedRefreshing] = useState(false);
   const [directedState, setDirected] = useState<DirectedLoad>({ kind: 'loading' });
   // The directed chart is recomputed in an effect, one render after the directions load. Until then `directedState` still holds the
   // chart of the previous directions, which must not be drawn beside the new tables (#1302): read it as loading.
@@ -260,7 +268,7 @@ export function PrimaryDirectionsView({ personId }: { personId: string }): React
     if (personMoment === undefined || provider === undefined || settingsUnreadable) return undefined;
     const moment = personMoment;
     const effect = { cancelled: false };
-    setLoad({ kind: 'loading' });
+    setRefreshing(true);
 
     void (async () => {
       try {
@@ -274,29 +282,49 @@ export function PrimaryDirectionsView({ personId }: { personId: string }): React
           data,
           provider,
         );
-        if (!effect.cancelled) setLoad({ kind: 'ready', data, artifact });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'ready', personId, data, artifact });
+          setRefreshing(false);
+        }
       } catch (error) {
-        if (!effect.cancelled)
-          setLoad({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+        if (!effect.cancelled) {
+          setLoad({ kind: 'error', personId, message: error instanceof Error ? error.message : String(error) });
+          setRefreshing(false);
+        }
       }
     })();
 
     return () => {
       effect.cancelled = true;
     };
-  }, [settingsUnreadable, personMoment, provider, key, method, mode, promissors, significators, requestedSnapshot]);
+  }, [
+    personId,
+    settingsUnreadable,
+    personMoment,
+    provider,
+    key,
+    method,
+    mode,
+    promissors,
+    significators,
+    requestedSnapshot,
+  ]);
 
   useEffect(() => {
     if (load.kind !== 'ready' || !load.data.defined || provider === undefined || targetDate === undefined) {
+      setDirectedRefreshing(false);
       return undefined;
     }
     const data = load.data;
     if (data.mode === 'converse') {
       setDirected({ kind: 'unavailable', source: data });
+      setDirectedRefreshing(false);
       return undefined;
     }
     const effect = { cancelled: false };
-    setDirected({ kind: 'loading' });
+    // Keep the chart already drawn for these directions while a new date calculates; anything else starts loading.
+    setDirected((current) => (current.kind !== 'loading' && current.source === data ? current : { kind: 'loading' }));
+    setDirectedRefreshing(true);
 
     void (async () => {
       try {
@@ -306,14 +334,22 @@ export function PrimaryDirectionsView({ personId }: { personId: string }): React
         const targetJd = await provider.julianDay(targetDate.year, targetDate.month, targetDate.day, 12);
         const age = ageInYears(data.natalJd, targetJd);
         if (age < 0) {
-          if (!effect.cancelled) setDirected({ kind: 'before-birth', ageYears: age, source: data });
+          if (!effect.cancelled) {
+            setDirected({ kind: 'before-birth', ageYears: age, source: data });
+            setDirectedRefreshing(false);
+          }
           return;
         }
         const chart = await directedChartAt(data, age, provider);
-        if (!effect.cancelled) setDirected({ kind: 'ready', chart, source: data });
+        if (!effect.cancelled) {
+          setDirected({ kind: 'ready', chart, source: data });
+          setDirectedRefreshing(false);
+        }
       } catch (error) {
-        if (!effect.cancelled)
+        if (!effect.cancelled) {
           setDirected({ kind: 'error', message: error instanceof Error ? error.message : String(error), source: data });
+          setDirectedRefreshing(false);
+        }
       }
     })();
 
@@ -588,7 +624,13 @@ export function PrimaryDirectionsView({ personId }: { personId: string }): React
         </div>
         <div className="timing-layout-main">
           {/* The result region: busy while the directions (re)calculate, as the Astrocartography map is. */}
-          <div className="timing-stack" aria-busy={load.kind === 'loading' || directed.kind === 'loading'}>
+          <div
+            className="timing-stack"
+            aria-busy={load.kind === 'loading' || refreshing || directed.kind === 'loading' || directedRefreshing}
+          >
+            {(refreshing || directedRefreshing) && load.kind === 'ready' && (
+              <StatusMessage kind="updating">{t.updating}</StatusMessage>
+            )}
             {load.kind === 'loading' && <StatusMessage kind="loading">{t.calculating}</StatusMessage>}
 
             {load.kind === 'error' && <StatusMessage kind="error">{t.error(load.message)}</StatusMessage>}
