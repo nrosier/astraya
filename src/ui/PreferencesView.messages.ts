@@ -157,6 +157,7 @@ const en = {
     'Restore people from a full export made on this or another device, or import birth records from an AAF file made by another astrology program. Nothing is written until you review and confirm it.',
   restoreFromFile: 'Restore from File...',
   restorePreparing: 'Reading the file…',
+  restoreFromFileName: (name: string) => `From ${name}`,
   restoreInvalidJson: 'This file is not valid JSON.',
   restoreInvalid: (error: ImportError): string => {
     switch (error.kind) {
@@ -313,6 +314,7 @@ const nl: typeof en = {
     'Herstel personen uit een volledige export, gemaakt op dit of een ander apparaat, of importeer geboortegegevens uit een AAF-bestand van een ander astrologieprogramma. Er wordt niets geschreven voordat je het hebt bekeken en bevestigd.',
   restoreFromFile: 'Herstellen uit bestand...',
   restorePreparing: 'Bestand wordt gelezen…',
+  restoreFromFileName: (name: string) => `Uit ${name}`,
   restoreInvalidJson: 'Dit bestand is geen geldige JSON.',
   restoreInvalid: (error: ImportError): string => {
     switch (error.kind) {

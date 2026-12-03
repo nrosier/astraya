@@ -4,7 +4,7 @@
  * @conventions Reuses the backup's writers (`peopleToAaf`, `buildFullExport`, `peopleToCsv`) with one person, and `domain/person-file.ts` to read and stage; the store is written only on Replace, in one `store.mutate`. CSV is export only. Returns one card for the birth-record right-hand column; the tabs use the shared `Tabs` primitive, Export is the default, and only the active panel is mounted while all state stays in this component, so switching tabs keeps an import preview. The header Export menu no longer lists these downloads (#896, owner 2026-11-02); the Export tab is the only place for them.
  * @exports PersonFileActions
  */
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { DEFAULT_EXTENDED_SETTINGS } from '../chart/extended-settings.js';
 import { peopleToAaf } from '../domain/aaf-people.js';
 import { deriveExportFilename } from '../domain/export-filename.js';
@@ -30,6 +30,7 @@ import { useLocale } from './locale.js';
 import { formatCoordinate } from './format.js';
 import type { Coordinates } from '../time/types.js';
 import { failureText } from './api-error.js';
+import { importFileTooLargeText } from './import-file-limit.js';
 
 interface Status {
   readonly kind: StatusKind;
@@ -58,6 +59,9 @@ export function PersonFileActions({
   const [candidates, setCandidates] = useState<readonly ExportedPerson[]>([]);
   const [chosen, setChosen] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Counts the files chosen, so a slower read of an earlier file cannot replace the preview of the last one (#2113).
+  const selection = useRef(0);
+  const [sourceName, setSourceName] = useState<string | undefined>(undefined);
   const [tab, setTab] = useState<'export' | 'import'>('export');
 
   const filename = (extension: string): string => deriveExportFilename(person.displayName, 'birth-record', extension);
@@ -101,11 +105,22 @@ export function PersonFileActions({
   };
   const onFileChosen = (file: File | undefined): void => {
     if (file === undefined) return;
+    selection.current += 1;
+    const generation = selection.current;
+    setSourceName(undefined);
+    const tooLarge = importFileTooLargeText(file, locale);
+    if (tooLarge !== undefined) {
+      setCandidates([]);
+      setChosen(0);
+      setImportStatus({ kind: 'error', text: tooLarge });
+      return;
+    }
     setCandidates([]);
     setChosen(0);
     setImportStatus({ kind: 'loading', text: t.reading });
     void file.text().then(
       (text) => {
+        if (generation !== selection.current) return;
         const read = readPersonFile(text);
         if (!read.ok) {
           const { error } = read;
@@ -124,9 +139,11 @@ export function PersonFileActions({
           return;
         }
         setCandidates(read.people);
+        setSourceName(file.name);
         setImportStatus(undefined);
       },
       (error: unknown) => {
+        if (generation !== selection.current) return;
         setImportStatus({ kind: 'error', text: failureText(error) });
       },
     );
@@ -145,8 +162,10 @@ export function PersonFileActions({
   };
 
   const cancel = (): void => {
+    selection.current += 1;
     setCandidates([]);
     setChosen(0);
+    setSourceName(undefined);
   };
   const confirm = (): void => {
     if (staged === undefined || staged.mutations.length === 0) return;
@@ -208,6 +227,7 @@ export function PersonFileActions({
                 primary
                 className="primitive-button-capsule primitive-button-form-action"
                 accept="application/json,.json,.aaf,text/plain"
+                disabled={saving}
                 onChange={onFileChosen}
               />
             </p>
@@ -227,6 +247,7 @@ export function PersonFileActions({
               ) : (
                 <div className="person-file-preview">
                   <h3>{t.changesHeading}</h3>
+                  {sourceName !== undefined && <p className="hint">{t.fromFile(sourceName)}</p>}
                   <dl>
                     {staged.changes.map((change) => (
                       <Fragment key={change.field}>
