@@ -231,6 +231,30 @@ describe('notes held back from sync (#919)', () => {
   });
 });
 
+describe('rows skipped during a pull (#2092)', () => {
+  it('marks a synced state degraded and shows the count', () => {
+    const shown = status({ sync: { kind: 'synced', at: NOW - MINUTE, dropped: { count: 3, seqs: [4, 5, 9] } } });
+    expect(shown.tone).toBe('warn');
+    expect(shown.label).toBe('Synced, 3 changes skipped');
+    expect(shown.detail).toContain('3 changes');
+  });
+
+  it('words a single skipped row in the singular, in both languages', () => {
+    const sync: SyncState = { kind: 'synced', at: NOW - MINUTE, dropped: { count: 1, seqs: [2] } };
+    expect(status({ sync }).label).toBe('Synced, 1 change skipped');
+    expect(
+      describeStatus(
+        { online: true, persistence: PERSISTED, pending: 0, quarantined: 0, heldBack: 0, sync, now: NOW },
+        statusMessages.nl,
+      ).label,
+    ).toBe('Gesynchroniseerd, 1 wijziging overgeslagen');
+  });
+
+  it('stays healthy when nothing was skipped', () => {
+    expect(status().tone).toBe('ok');
+  });
+});
+
 describe('elapsed time', () => {
   it('rounds the recent past to just now', () => {
     expect(ago(NOW, NOW - 1000, T)).toBe('just now');
