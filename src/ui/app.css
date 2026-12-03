@@ -1202,10 +1202,16 @@ footer {
   align-self: stretch;
 }
 
-/* On a phone the controls come first, as the form came before the results. */
-@media (max-width: 51.99rem) {
+/* The controls come first in the DOM (#2115), so the phone stack needs no reordering; on desktop they still sit on the right. */
+@media (min-width: 52rem) {
+  .timing-layout--sticky > .timing-layout-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
   .timing-layout--sticky > .timing-layout-side {
-    order: -1;
+    grid-column: 2;
+    grid-row: 1;
   }
 }
 
@@ -9944,6 +9950,13 @@ button.mgrid-pair:focus-visible {
   font-weight: 600;
   line-height: 1;
   vertical-align: middle;
+}
+
+/* A glossary term in a heading (a page title or a card or section heading) is the whole heading, not a term inside a
+   sentence, so it gets the target floor (#2115): 44px on a coarse pointer, 24px otherwise. */
+.page-header-term > .primitive-tooltip-trigger,
+:is(h1, h2, h3, h4, h5) .glossary-term > .primitive-tooltip-trigger {
+  min-height: var(--target-min);
 }
 
 /* A superscript help mark beside a heading (owner review, round 9, #1445). Placed after the icon rule, which sets
