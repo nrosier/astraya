@@ -17,7 +17,7 @@
  * chart without any input changing.
  *
  * A natal chart's artifact has no `technique`. A technique built on the natal chart — transits,
- * synastry, primary directions — adds its own inputs there (target date, partner, orbs, key) and
+ * synastry, primary directions, returns, progressions, solar arc (#2132) — adds its own inputs there (target date, partner, orbs, key) and
  * its `resultHash` covers that technique's whole result, not just the natal chart under it.
  *
  * `verifyCalculationArtifact` recomputes any artifact from its own recorded inputs: what
@@ -31,7 +31,7 @@
  * @module domain/calculation-artifact
  * @purpose Builds a CalculationArtifact — snapshot, execution provenance and SHA-256 fingerprints of inputs and result — once a chart calculation completes (#582).
  * @conventions Hashes are SHA-256 over a canonical JSON text (sorted keys, Maps as sorted entries, non-finite numbers as strings, `undefined` fields omitted) via Web Crypto, so they are stable across key insertion order and identical in the browser and Node. Provenance values that need the app build or the engine (`astrayaVersion`, `swephVersion`) are passed in, keeping this module pure apart from the digest.
- * @exports PRIMARY_DIRECTIONS_EFFECTIVE_SNAPSHOT, CalculationArtifact, CalculationTechnique, CalculationProvenance, TimeProvenance, CalculationFingerprint, CalculationArtifactInputs, ArtifactVerification, ProvenanceDifference, buildCalculationArtifact, buildTechniqueArtifact, verifyCalculationArtifact, calculationArtifactIdentity, canonicalJson, sha256Hex
+ * @exports PRIMARY_DIRECTIONS_EFFECTIVE_SNAPSHOT, ChartSubject, CalculationArtifact, CalculationTechnique, CalculationProvenance, TimeProvenance, CalculationFingerprint, CalculationArtifactInputs, ArtifactVerification, ProvenanceDifference, buildCalculationArtifact, buildTechniqueArtifact, verifyCalculationArtifact, calculationArtifactIdentity, canonicalJson, sha256Hex
  */
 import { DEFAULT_ORB_CONFIG, type OrbConfig } from '../astrology/aspects.js';
 import { ALL_ASSETS } from '../ephemeris/assets.js';
@@ -45,12 +45,18 @@ import {
   snapshotCalculationOptions,
   type CalculationSnapshot,
 } from './calculation-snapshot.js';
+import type { ProgressedMcMethod } from '../astrology/progressions.js';
+import type { SolarArcKind, SolarArcMultiplier } from '../astrology/solar-arc-directions.js';
 import { computeChartData, housesAreDefined, type ChartData } from './chart-compute.js';
+import { computeHoraryChart } from './horary.js';
 import {
   generatePrimaryDirections,
   type PrimaryDirectionKey,
   type PrimaryDirectionsOptions,
 } from './primary-directions.js';
+import { computeLunarReturnChart, computeSolarReturnChart } from './return-chart.js';
+import { computeSecondaryProgression } from './secondary-progression.js';
+import { computeSolarArcDirections } from './solar-arc-directions.js';
 import { computeSynastry } from './synastry.js';
 import { computeTransit } from './transit.js';
 
@@ -96,7 +102,32 @@ export type CalculationTechnique =
        * `inputHash`, so a replay recomputes from this recorded value, not from current defaults.
        */
       readonly effectiveSnapshot?: CalculationSnapshot;
-    };
+    }
+  /**
+   * Returns, progressions, solar arc and horary (#2132). Each records `effectiveSnapshot`, what the engine really
+   * computed with, beside the artifact's own `snapshot` (what the client record asked for): a progression reads only
+   * the person's zodiac and keeps default houses and orbs (#1935), a return and solar arc read the person's settings.
+   * Part of `inputHash`, so a replay recomputes from the recorded value, never from today's defaults. A return is cast
+   * at the birthplace.
+   */
+  | { readonly kind: 'solar-return'; readonly year: number; readonly effectiveSnapshot: CalculationSnapshot }
+  | { readonly kind: 'lunar-return'; readonly fromJd: JulianDayUT; readonly effectiveSnapshot: CalculationSnapshot }
+  | {
+      readonly kind: 'secondary-progression';
+      readonly targetJd: JulianDayUT;
+      readonly mcMethod: ProgressedMcMethod;
+      readonly effectiveSnapshot: CalculationSnapshot;
+    }
+  | {
+      readonly kind: 'solar-arc';
+      readonly targetJd: JulianDayUT;
+      readonly arcKind: SolarArcKind;
+      readonly arcMultiplier: SolarArcMultiplier;
+      readonly converse: boolean;
+      readonly effectiveSnapshot: CalculationSnapshot;
+    }
+  /** Horary has no person: the `moment` is the question moment, cast with `houseSystem` and the recorded `orbConfig`. */
+  | { readonly kind: 'horary'; readonly houseSystem: HouseSystem; readonly orbConfig: OrbConfig };
 
 /**
  * The settings primary directions are really computed with (#797): Placidus houses, tropical
@@ -209,6 +240,9 @@ function timeProvenance(moment: BirthMomentInput): TimeProvenance {
   };
 }
 
+/** What provenance reads from the chart under a technique: its houses, whichever result type carries them. */
+export type ChartSubject = Pick<ChartData, 'houses'>;
+
 /** Builds the artifact for a natal calculation of `moment` that has just completed from `snapshot`, producing `data`. */
 export async function buildCalculationArtifact(
   snapshot: CalculationSnapshot,
@@ -227,7 +261,7 @@ export async function buildTechniqueArtifact(
   snapshot: CalculationSnapshot,
   moment: BirthMomentInput,
   technique: CalculationTechnique,
-  subject: ChartData,
+  subject: ChartSubject,
   result: unknown,
   inputs: CalculationArtifactInputs,
 ): Promise<CalculationArtifact> {
@@ -238,7 +272,7 @@ async function buildArtifact(
   snapshot: CalculationSnapshot,
   moment: BirthMomentInput,
   recordedTechnique: CalculationTechnique | undefined,
-  subject: ChartData,
+  subject: ChartSubject,
   result: unknown,
   inputs: CalculationArtifactInputs,
 ): Promise<CalculationArtifact> {
@@ -302,7 +336,7 @@ export type ArtifactVerification =
 async function recompute(
   artifact: CalculationArtifact,
   provider: EphemerisProvider,
-): Promise<{ readonly subject: ChartData; readonly result: unknown }> {
+): Promise<{ readonly subject: ChartSubject; readonly result: unknown }> {
   const options = snapshotCalculationOptions(artifact.snapshot);
   const technique = artifact.technique;
   if (technique === undefined) {
@@ -336,6 +370,45 @@ async function recompute(
         technique.options,
       );
       return { subject: data.natal, result: data };
+    }
+    case 'solar-return': {
+      const data = await computeSolarReturnChart(
+        artifact.moment,
+        technique.year,
+        provider,
+        snapshotCalculationOptions(technique.effectiveSnapshot),
+      );
+      return { subject: data.chart, result: data };
+    }
+    case 'lunar-return': {
+      const data = await computeLunarReturnChart(
+        artifact.moment,
+        technique.fromJd,
+        provider,
+        snapshotCalculationOptions(technique.effectiveSnapshot),
+      );
+      return { subject: data.chart, result: data };
+    }
+    case 'secondary-progression': {
+      // Progressions read only the zodiac of the effective snapshot; houses and orbs stay at the engine defaults (#1935).
+      const data = await computeSecondaryProgression(artifact.moment, technique.targetJd, provider, {
+        mcMethod: technique.mcMethod,
+        zodiac: technique.effectiveSnapshot.settings.zodiac,
+      });
+      return { subject: data, result: data };
+    }
+    case 'solar-arc': {
+      const data = await computeSolarArcDirections(artifact.moment, technique.targetJd, provider, {
+        ...snapshotCalculationOptions(technique.effectiveSnapshot),
+        arcKind: technique.arcKind,
+        arcMultiplier: technique.arcMultiplier,
+        converse: technique.converse,
+      });
+      return { subject: data, result: data };
+    }
+    case 'horary': {
+      const data = await computeHoraryChart(artifact.moment, provider, technique.houseSystem);
+      return { subject: data.data, result: data };
     }
   }
 }

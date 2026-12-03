@@ -26,7 +26,7 @@
  * @module full-export-check
  * @purpose Verifies each person's recorded CalculationArtifact in a full-export file against what the current engine actually produces, without restoring or writing anything.
  * @conventions Reads `calculation` off the file's raw, unvalidated people array — `validateFullExport`'s own output never carries it. Each person's check runs independently inside its own try/catch, so one malformed artifact reports as an error for that person rather than failing the whole file.
- * @exports PersonCalculationCheck, CalculationCheckOutcome, checkExportedCalculations
+ * @exports PersonCalculationCheck, TechniqueKind, CalculationCheckOutcome, checkExportedCalculations, checkExportedTechniques
  */
 import {
   verifyCalculationArtifact,
@@ -51,8 +51,12 @@ export type CalculationCheckOutcome =
 export interface PersonCalculationCheck {
   readonly id: string;
   readonly displayName: string;
+  /** Absent for the natal calculation; otherwise the technique this row checked (#2132). A horary row's `id` is the judgment id. */
+  readonly technique?: TechniqueKind;
   readonly outcome: CalculationCheckOutcome;
 }
+
+export type TechniqueKind = NonNullable<CalculationArtifact['technique']>['kind'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -68,6 +72,95 @@ function toOutcome(verification: ArtifactVerification): CalculationCheckOutcome 
     case 'changed':
       return { kind: 'changed', differences: verification.differences };
   }
+}
+
+async function checkOne(
+  calculation: unknown,
+  provider: EphemerisProvider,
+  current: CalculationArtifactInputs,
+): Promise<CalculationCheckOutcome> {
+  try {
+    // Same safety argument as the natal check: the input hash is compared before anything is recomputed.
+    return toOutcome(await verifyCalculationArtifact(calculation as CalculationArtifact, provider, current));
+  } catch (error) {
+    return { kind: 'error', message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The technique an unvalidated artifact claims, or `undefined` when it names none this build knows. */
+function techniqueKindOf(calculation: unknown): TechniqueKind | undefined {
+  const technique = isRecord(calculation) && isRecord(calculation.technique) ? calculation.technique.kind : undefined;
+  return typeof technique === 'string' && TECHNIQUE_KINDS.includes(technique as TechniqueKind)
+    ? (technique as TechniqueKind)
+    : undefined;
+}
+
+const TECHNIQUE_KINDS: readonly TechniqueKind[] = [
+  'transit',
+  'synastry',
+  'primary-directions',
+  'solar-return',
+  'lunar-return',
+  'secondary-progression',
+  'solar-arc',
+  'horary',
+];
+
+/**
+ * Checks the optional `techniques` block (#2132) of a file's raw, unvalidated JSON, one row per recorded artifact:
+ * each is recomputed from its own recorded inputs, so a return, progression, solar arc or horary result that this
+ * engine no longer reproduces is reported for that technique alone. A file with no block gives no rows; a block that
+ * is not the expected shape gives one `error` row rather than a crash. Names come from the validated `archive`.
+ */
+export async function checkExportedTechniques(
+  archive: FullExport,
+  rawFile: unknown,
+  provider: EphemerisProvider,
+  current: CalculationArtifactInputs,
+): Promise<readonly PersonCalculationCheck[]> {
+  const block = isRecord(rawFile) ? rawFile.techniques : undefined;
+  if (block === undefined) return [];
+  if (!isRecord(block) || !Array.isArray(block.people) || !Array.isArray(block.horary)) {
+    return [
+      { id: 'techniques', displayName: '', outcome: { kind: 'error', message: 'techniques is not a readable block' } },
+    ];
+  }
+  const names = new Map(archive.people.map((person) => [person.id, person.displayName]));
+  const checks: PersonCalculationCheck[] = [];
+  const row = async (id: string, displayName: string, calculation: unknown): Promise<void> => {
+    const technique = techniqueKindOf(calculation);
+    checks.push({
+      id,
+      displayName,
+      ...(technique === undefined ? {} : { technique }),
+      outcome: calculation === undefined ? { kind: 'no-artifact' } : await checkOne(calculation, provider, current),
+    });
+  };
+  for (const entry of block.people as readonly unknown[]) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !Array.isArray(entry.calculations)) {
+      checks.push({
+        id: 'techniques',
+        displayName: '',
+        outcome: { kind: 'error', message: 'a person entry is not readable' },
+      });
+      continue;
+    }
+    for (const calculation of entry.calculations as readonly unknown[]) {
+      await row(entry.id, names.get(entry.id) ?? '', calculation);
+    }
+  }
+  for (const entry of block.horary as readonly unknown[]) {
+    if (!isRecord(entry) || typeof entry.id !== 'string') {
+      checks.push({
+        id: 'techniques',
+        displayName: '',
+        outcome: { kind: 'error', message: 'a horary entry is not readable' },
+      });
+      continue;
+    }
+    await row(entry.id, '', entry.calculation);
+  }
+  return checks;
 }
 
 /**
