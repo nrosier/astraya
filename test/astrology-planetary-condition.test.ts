@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { bodyByKey } from '../src/astrology/bodies.js';
 import { DEFAULT_ORB_CONFIG } from '../src/astrology/aspects.js';
+import { signOf } from '../src/astrology/signs.js';
 import {
   angularityOfHouse,
   BESIEGEMENT_RESCUE_ORB,
@@ -116,6 +117,15 @@ describe('isInHayz (#547)', () => {
     // Ascendant 0°; longitude 50° = 20° Taurus (earth, feminine) is below the horizon.
     // Reason: Lilly's nocturnal planet, under the earth, in a feminine sign.
     expect(isInHayz(moon.id, 50, 0, 'night')).toBe(true);
+  });
+
+  it('judges the horizon by longitude alone, so latitude cannot move a planet across it (#2103)', () => {
+    // isInHayz takes no latitude: the side of the horizon is the projected-ecliptic one.
+    // Ascendant 165° (15° Virgo); both longitudes are in Virgo (earth, feminine), only the side differs.
+    expect(signOf(160).element).toBe('earth');
+    expect(signOf(170).element).toBe('earth');
+    expect(isInHayz(moon.id, 170, 165, 'night')).toBe(true); // 5° past the Ascendant: house 1, below
+    expect(isInHayz(moon.id, 160, 165, 'night')).toBe(false); // 355° past the Ascendant: house 12, above
   });
 
   it('the Moon in a night chart, above the horizon in a feminine sign, is not in hayz (Lilly)', () => {
