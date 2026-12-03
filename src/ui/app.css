@@ -3542,8 +3542,7 @@ button.app-nav-search.primitive-button-circle {
   .app-header-with-person {
     grid-template-areas:
       'start nav'
-      'end end'
-      'foot foot';
+      'end end';
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
@@ -3552,10 +3551,9 @@ button.app-nav-search.primitive-button-circle {
     justify-content: flex-start;
   }
 
-  .sidebar-footer {
-    grid-area: foot;
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--line);
+  /* The version and About links live at the foot of the open drawer on a phone (#2125), not under the header. */
+  .app-header > .sidebar-footer {
+    display: none;
   }
 
   .app-nav-toggle {
@@ -3577,7 +3575,8 @@ button.app-nav-search.primitive-button-circle {
     gap: 0.1rem;
     max-height: calc(100vh - var(--app-header-size, var(--app-header-height)));
     padding: var(--space-2) var(--space-4) var(--space-4);
-    padding-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
+    padding-inline: calc(var(--drawer-inset) + env(safe-area-inset-left))
+      calc(var(--drawer-inset) + env(safe-area-inset-right));
     overflow-y: auto;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
@@ -3613,6 +3612,109 @@ button.app-nav-search.primitive-button-circle {
 
   .app-nav-menu-item {
     padding: var(--space-2) var(--space-3);
+  }
+}
+
+/*
+ * The phone navigation drawer (#2125, owner verdict 2026-12-03): the entries in four hairline-separated groups
+ * (Chart Views, Timing, Modules, Record & Utilities; `AppNav.tsx`), each row the full drawer width inside an
+ * 8px inset, with a 20px icon box, a 12px icon-to-label gap and a 44px target. The desktop rail is unchanged:
+ * every rule here is below 64rem. The sizes are the owner's pixel values, named once here.
+ */
+@media (max-width: 63.99rem) {
+  .app-nav {
+    --drawer-inset: 8px;
+    --drawer-icon-size: 20px;
+    --drawer-item-gap: 12px;
+    --drawer-row-height: 44px;
+    --drawer-row-radius: 8px;
+  }
+
+  .app-nav-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .app-nav-section + .app-nav-section {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: var(--border-hairline) solid var(--line);
+  }
+
+  .rail-nav-item .app-nav-item {
+    display: flex;
+    align-items: center;
+    gap: var(--drawer-item-gap);
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--drawer-row-height);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--drawer-row-radius);
+  }
+
+  .rail-nav-icon {
+    width: var(--drawer-icon-size);
+    height: var(--drawer-icon-size);
+  }
+
+  /* One stroke weight and one drawn size for every icon, whatever the svg's own attributes say. */
+  .rail-nav-icon svg {
+    width: var(--drawer-icon-size);
+    height: var(--drawer-icon-size);
+    stroke-width: 1.5;
+  }
+
+  .rail-nav-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The active row: a tint of the accent, the accent as text and icon colour, and a bar down its left edge. */
+  .rail-nav-item .app-nav-item.active {
+    background: color-mix(in oklab, var(--accent) 16%, var(--surface));
+    color: var(--accent);
+    font-weight: 650;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  /* The person pill switches people (`PersonSwitcher.tsx`), so it reads as a control: a surface, a border and a
+     trailing chevron, at the same width and target as the rows. */
+  .app-nav-person {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--drawer-row-height);
+    margin: 0 0 var(--space-3);
+    padding: var(--space-2) calc(var(--space-3) * 2 + var(--space-2)) var(--space-2) var(--space-3);
+    border: var(--border-hairline) solid var(--line);
+    border-radius: var(--drawer-row-radius);
+    background: var(--surface);
+    text-align: left;
+  }
+
+  .app-nav-person:hover {
+    background: var(--surface-hover);
+  }
+
+  .app-nav-person::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: var(--space-3);
+    width: var(--space-2);
+    height: var(--space-2);
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: translateY(-70%) rotate(45deg);
+  }
+
+  /* The version and About links close the drawer, under the last group. */
+  .app-nav > .sidebar-footer {
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-3) 0;
+    border-top: var(--border-hairline) solid var(--line);
   }
 }
 
@@ -3672,6 +3774,14 @@ button.app-nav-search.primitive-button-circle {
 .rail-nav-item {
   position: relative;
   display: block;
+}
+
+/* The icon's box (#2125): a grid cell the size of the icon, so the label never sits against it and the svg has no
+   inline baseline gap. On the rail the box is the icon's own size; the phone drawer sizes it to 20px below. */
+.rail-nav-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
 }
 
 /* The collapse toggle's wrapper (#1747, #1851) carries its tooltip; like the toggle, it is a rail feature only. */

@@ -1,7 +1,7 @@
 /**
  * @module ui/RailNavItem
  * @purpose One sidebar entry for the icon rail (#1747): an icon and a visible label inside a link (or a disabled button), with a sibling tooltip that names the item when the rail is collapsed.
- * @conventions The icon and the label span are the only children of the link or button, so its `textContent` is the label alone; the tooltip is a sibling `role="tooltip"` span, never inside it. Class names `app-nav-item`, `active` and `disabled` are kept. The collapsed look is CSS only (`app.css`, from 64rem); the DOM is the same in both states. Escape dismisses the tooltip (WCAG 1.4.13).
+ * @conventions The icon (inside a `.rail-nav-icon` box, #2125) and the label span are the only children of the link or button, so its `textContent` is the label alone; the tooltip is a sibling `role="tooltip"` span, never inside it. Class names `app-nav-item`, `active` and `disabled` are kept. The collapsed look is CSS only (`app.css`, from 64rem); the DOM is the same in both states. Escape dismisses the tooltip (WCAG 1.4.13).
  * @exports RailNavItem, RailIconKey, RAIL_ICONS, isRailIconKey
  */
 import { useState } from 'react';
@@ -71,7 +71,9 @@ export function RailNavItem(props: LinkProps | DisabledProps): JSX.Element {
   const Icon = RAIL_ICONS[props.iconKey];
   const content = (
     <>
-      <Icon />
+      <span className="rail-nav-icon">
+        <Icon />
+      </span>
       <span className="rail-nav-label">{props.label}</span>
     </>
   );

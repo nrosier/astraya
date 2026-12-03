@@ -41,15 +41,16 @@ import { appNavMessages } from './AppNav.messages.js';
 import { useMessages } from './messages.js';
 import { activeFeatureKey, activePersonTabKey, activeToolKey } from './feature-registry.js';
 import { isTabEnabled, PERSON_TAB_FAMILIES, PERSON_TABS } from './person-nav.js';
-import type { PersonTab } from './person-nav.js';
+import type { PersonTab, PersonTabFamily, PersonTabFamilyKey, PersonTabKey } from './person-nav.js';
 import { routeHref, type Route } from './route.js';
 import { useOptionalStore, useStoreState } from './store-context.js';
 import { TOOLS } from './tools-nav.js';
 import { useLastPersonId, writeLastPersonId } from './last-person.js';
 import { PersonSwitcher } from './PersonSwitcher.js';
+import { SidebarFooter } from './SidebarFooter.js';
 import { useExclusiveOpen, type ExclusiveOpen } from './use-exclusive-open.js';
 import { isApplePlatform } from './platform.js';
-import { useNarrowViewport } from './use-narrow-viewport.js';
+import { useDrawerViewport, useNarrowViewport } from './use-narrow-viewport.js';
 import { useWorkspaceUtilityTarget } from './workspace-utility-slot.js';
 import { Button } from './primitives/Button.js';
 import { isRailIconKey, RailNavItem, type RailIconKey } from './RailNavItem.js';
@@ -96,11 +97,17 @@ function PersonTabEntries({
   personId,
   hasBirthMoment,
   route,
+  drawer,
+  utilities,
   onNavigate,
 }: {
   readonly personId: string | undefined;
   readonly hasBirthMoment: boolean;
   readonly route: Route;
+  /** True in the phone drawer, where the entries are grouped into sections (#2125). */
+  readonly drawer: boolean;
+  /** Tools and PDF: they follow the person's tabs, and the drawer groups them with Birth record. */
+  readonly utilities: React.ReactNode;
   readonly onNavigate: () => void;
 }): React.JSX.Element {
   const t = useMessages(appNavMessages);
@@ -131,50 +138,89 @@ function PersonTabEntries({
     );
   }
 
+  function renderFamily(family: PersonTabFamily): React.JSX.Element {
+    const familyLabel = t.familyLabels[family.key];
+    const firstKey = family.members[0];
+    const first = firstKey === undefined ? undefined : tabsByKey.get(firstKey);
+    if (first === undefined) throw new Error(`unreachable: family "${family.key}" always has a first member`);
+    // One entry per section (#882): it opens the first sub-view, and `SectionNav` shows the rest as tabs.
+    if (personId === undefined) {
+      return disabledEntry(
+        family.key,
+        family.key,
+        familyLabel,
+        t.disabledNoPersonSuffix(familyLabel),
+        t.selectPersonFirstHint,
+      );
+    }
+    if (!isTabEnabled(first.key, hasBirthMoment)) {
+      return disabledEntry(
+        family.key,
+        family.key,
+        familyLabel,
+        t.disabledTabSuffix(familyLabel),
+        t.completeBirthRecordHint,
+      );
+    }
+    const familyActive = active !== null && family.members.includes(active);
+    return (
+      <RailNavItem
+        key={family.key}
+        kind="link"
+        iconKey={family.key}
+        label={familyLabel}
+        href={first.buildHref(personId)}
+        active={familyActive}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (drawer) {
+    // The phone drawer groups its entries (#2125, owner decision 2026-12-03): Chart Views, Timing, Modules, then
+    // Record & Utilities. The order inside each group is the rail's order; Astrocartography ends the person's
+    // workspace entries (guide §2, Location last). Hairline dividers separate the groups; they carry no headings.
+    const tab = (key: PersonTabKey): React.JSX.Element | null => {
+      const found = tabsByKey.get(key);
+      return found === undefined ? null : renderTab(found);
+    };
+    const family = (key: PersonTabFamilyKey): React.JSX.Element | null => {
+      const found = PERSON_TAB_FAMILIES.find((candidate) => candidate.key === key);
+      return found === undefined ? null : renderFamily(found);
+    };
+    return (
+      <>
+        <div className="app-nav-section">
+          {tab('overview')}
+          {tab('consultation')}
+          {tab('chart')}
+          {tab('report')}
+        </div>
+        <div className="app-nav-section">
+          {family('transits-forecast')}
+          {family('progressions-directions')}
+        </div>
+        <div className="app-nav-section">
+          {family('relationship-charts')}
+          {tab('astrocartography')}
+        </div>
+        <div className="app-nav-section">
+          {tab('birth-record')}
+          {utilities}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       {PERSON_TABS.filter((tab) => LEADING_KEYS.has(tab.key)).map((tab) => renderTab(tab))}
       {PERSON_TABS.filter((tab) => UNGROUPED_KEYS.has(tab.key) && !LEADING_KEYS.has(tab.key)).map((tab) =>
         renderTab(tab),
       )}
-      {PERSON_TAB_FAMILIES.map((family) => {
-        const familyLabel = t.familyLabels[family.key];
-        const firstKey = family.members[0];
-        const first = firstKey === undefined ? undefined : tabsByKey.get(firstKey);
-        if (first === undefined) throw new Error(`unreachable: family "${family.key}" always has a first member`);
-        // One entry per section (#882): it opens the first sub-view, and `SectionNav` shows the rest as tabs.
-        if (personId === undefined) {
-          return disabledEntry(
-            family.key,
-            family.key,
-            familyLabel,
-            t.disabledNoPersonSuffix(familyLabel),
-            t.selectPersonFirstHint,
-          );
-        }
-        if (!isTabEnabled(first.key, hasBirthMoment)) {
-          return disabledEntry(
-            family.key,
-            family.key,
-            familyLabel,
-            t.disabledTabSuffix(familyLabel),
-            t.completeBirthRecordHint,
-          );
-        }
-        const familyActive = active !== null && family.members.includes(active);
-        return (
-          <RailNavItem
-            key={family.key}
-            kind="link"
-            iconKey={family.key}
-            label={familyLabel}
-            href={first.buildHref(personId)}
-            active={familyActive}
-            onNavigate={onNavigate}
-          />
-        );
-      })}
+      {PERSON_TAB_FAMILIES.map((family) => renderFamily(family))}
       {PERSON_TABS.filter((tab) => TRAILING_KEYS.has(tab.key)).map((tab) => renderTab(tab))}
+      {utilities}
     </>
   );
 }
@@ -184,11 +230,15 @@ function PersonMenu({
   personId,
   route,
   dropdown,
+  drawer,
+  utilities,
   onNavigate,
 }: {
   readonly personId: string;
   readonly route: Route;
   readonly dropdown: ExclusiveOpen<string>;
+  readonly drawer: boolean;
+  readonly utilities: React.ReactNode;
   readonly onNavigate: () => void;
 }): React.JSX.Element {
   const t = useMessages(appNavMessages);
@@ -210,6 +260,8 @@ function PersonMenu({
         personId={personId}
         hasBirthMoment={person?.moment !== undefined}
         route={route}
+        drawer={drawer}
+        utilities={utilities}
         onNavigate={onNavigate}
       />
     </>
@@ -414,6 +466,33 @@ export function AppNav({ route }: { route: Route }): React.JSX.Element {
     setMenuOpen(false);
   };
 
+  const drawer = useDrawerViewport();
+  const utilities = (
+    <>
+      {/* One entry (#882): opens the first tool; the other tools are tabs on the page (`SectionNav`). */}
+      <RailNavItem
+        kind="link"
+        iconKey="tools"
+        label={t.toolsLabel}
+        href={TOOLS[0]?.href ?? routeHref({ kind: 'cycles' })}
+        active={activeTool !== null}
+        onNavigate={closeAll}
+      />
+      {/* The current screen's own exports now live in its PageHeader (#506/#509), not here; this
+          is the only export action that is not page-specific. A single-item dropdown would be
+          worse than a plain link, so it is one — same as Overview/Birth record above. */}
+      <RailNavItem
+        kind="link"
+        iconKey="pdf"
+        label={t.documents}
+        href={routeHref({ kind: 'documents' })}
+        active={documentsActive}
+        title={t.documentsHint}
+        onNavigate={closeAll}
+      />
+    </>
+  );
+
   return (
     <div className="app-nav-wrap">
       <PaletteTrigger />
@@ -433,31 +512,26 @@ export function AppNav({ route }: { route: Route }): React.JSX.Element {
       <nav id="app-nav" className={`app-nav${menuOpen ? ' open' : ''}`} aria-label={t.mainNavAriaLabel}>
         {/* Without a person the person entries stay, disabled with a tooltip (#1697), so the sidebar is the same on every screen. */}
         {personId !== undefined && store !== undefined ? (
-          <PersonMenu personId={personId} route={route} dropdown={dropdown} onNavigate={closeAll} />
+          <PersonMenu
+            personId={personId}
+            route={route}
+            dropdown={dropdown}
+            drawer={drawer}
+            utilities={utilities}
+            onNavigate={closeAll}
+          />
         ) : (
-          <PersonTabEntries personId={undefined} hasBirthMoment={false} route={route} onNavigate={closeAll} />
+          <PersonTabEntries
+            personId={undefined}
+            hasBirthMoment={false}
+            route={route}
+            drawer={drawer}
+            utilities={utilities}
+            onNavigate={closeAll}
+          />
         )}
-        {/* One entry (#882): opens the first tool; the other tools are tabs on the page (`SectionNav`). */}
-        <RailNavItem
-          kind="link"
-          iconKey="tools"
-          label={t.toolsLabel}
-          href={TOOLS[0]?.href ?? routeHref({ kind: 'cycles' })}
-          active={activeTool !== null}
-          onNavigate={closeAll}
-        />
-        {/* The current screen's own exports now live in its PageHeader (#506/#509), not here; this
-            is the only export action that is not page-specific. A single-item dropdown would be
-            worse than a plain link, so it is one — same as Overview/Birth record above. */}
-        <RailNavItem
-          kind="link"
-          iconKey="pdf"
-          label={t.documents}
-          href={routeHref({ kind: 'documents' })}
-          active={documentsActive}
-          title={t.documentsHint}
-          onNavigate={closeAll}
-        />
+        {/* In the phone drawer the version and About links close the drawer, not the header (#2125). */}
+        {drawer && <SidebarFooter />}
       </nav>
     </div>
   );
