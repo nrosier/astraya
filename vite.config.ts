@@ -2,8 +2,16 @@ import { execSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { loadEnv, type Plugin } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+
+/** Deterministic but CPU-heavy (full corpus scans, 20,000-60,000 real-WASM calls): run after the rest, two at a time (#2126). */
+const HEAVY_TEST_FILES = [
+  'test/ui-cycles-preset-pill.test.tsx',
+  'test/interpretation-coverage.test.ts',
+  'test/interpretation-dedupe.test.ts',
+  'test/ephemeris-calc-no-leak.test.ts',
+];
 
 const pkg: { version: string } = JSON.parse(readFileSync('./package.json', 'utf8')) as { version: string };
 
@@ -182,7 +190,23 @@ export default defineConfig(({ mode }) => {
       // scripts/run-without-warnings.mjs could not see a React warning in a local `npm test`.
       silent: false,
       setupFiles: ['./test/setup.ts'],
-      include: ['test/**/*.test.ts', 'test/**/*.test.tsx', 'src/**/*.test.ts'],
+      // Two projects (#2126): `unit` is everything else, `heavy` runs after it with two workers. `include` lives in the
+      // projects, not here, because `extends: true` merges arrays and a root `include` would also reach `heavy`.
+      projects: [
+        {
+          extends: true,
+          test: {
+            name: 'unit',
+            include: ['test/**/*.test.ts', 'test/**/*.test.tsx', 'src/**/*.test.ts'],
+            exclude: [...configDefaults.exclude, ...HEAVY_TEST_FILES],
+            sequence: { groupOrder: 0 },
+          },
+        },
+        {
+          extends: true,
+          test: { name: 'heavy', include: HEAVY_TEST_FILES, maxWorkers: 2, sequence: { groupOrder: 1 } },
+        },
+      ],
       // The WASM module takes a moment to instantiate on first use.
       testTimeout: 30_000,
       // Report only, deliberately: no threshold. A global percentage invites gaming; the risky paths

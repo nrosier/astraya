@@ -160,15 +160,28 @@ describe('removing a profile', () => {
     );
     bindAccountPreferences(store);
     const box = mount([profile(1), profile(2)], { transit: 'profile-1', natal: 'profile-2' });
+    // The store notifies its listeners only after the records are durable and `state` is replaced, so waiting for that
+    // notification replaces a fixed sleep that depended on scheduler timing (#2126).
+    const committed = new Promise<void>((resolve) => {
+      const unsubscribe = store.subscribe(() => {
+        unsubscribe();
+        resolve();
+      });
+    });
     await act(async () => {
       button(box, 'Remove Profile 1').click();
-      await Promise.resolve();
+      await committed;
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
     const written = store.outgoing().slice(2);
     expect(written.map((record) => record.field)).toEqual(['orbProfile.profile-1', 'orbContextSource']);
     // The removed profile is a null in its own register (#1250), not a rewrite of the other profile.
     expect(written[0]?.value).toBeNull();
     expect(store.state.account.orbContextSource?.value).toEqual({ version: 1, transit: 'card', natal: 'profile-2' });
+    // The reset choice is durable, not only in memory: a reopened store still holds it. `store` stays in `opened`; the
+    // second close() in afterEach is harmless (listeners.clear, lock release and db.close are all idempotent).
+    store.close();
+    const reopened = await openStore({ name: 'astraya-orb-editor-remove' });
+    opened.push(reopened);
+    expect(reopened.state.account.orbContextSource?.value).toEqual({ version: 1, transit: 'card', natal: 'profile-2' });
   });
 });
