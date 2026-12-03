@@ -142,7 +142,7 @@ test.describe('with the shared people (#799)', () => {
 
     // Mars trines Pluto in Einstein's chart (Mars 296.91°, Pluto 54.73°: 117.81° apart, 2.19° off exact, inside
     // the 7° major orb): that cell is a button named for the pair.
-    const cell = page.getByRole('button', { name: /^Mars Trine Pluto$|^Pluto Trine Mars$/ });
+    const cell = page.getByRole('button', { name: /^Mars Trine Pluto, Orb |^Pluto Trine Mars, Orb / });
     await cell.click();
     // A click goes straight to the Wheel with the pair highlighted (#898).
     await expect(page.getByRole('link', { name: 'Wheel', exact: true })).toHaveAttribute('aria-current', 'page');
@@ -619,6 +619,73 @@ test.describe('with the shared people (#799)', () => {
     await expect(grid.locator('.mgrid-cell.mgrid-ctr').first()).toBeVisible();
     await expect(grid.locator('.mgrid-aspect').first()).toBeVisible();
     await expect(grid.locator('.mgrid-aspect').first()).toBeVisible();
+  });
+
+  test('the aspect matrix on a phone: phone hint, focusable frame, tappable cells and the Aspects link (#2116)', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    // Its own touch context, so a cell can be tapped; the shared one has no touch emulation.
+    const touch = await newSeededContext(browser, baseUrl, { hasTouch: true, viewport: { width: 1280, height: 800 } });
+    try {
+      const phone = await touch.newPage();
+      await openSharedPerson(phone, baseUrl, EINSTEIN);
+      await openNatalChart(phone);
+      await openSettings(phone, 'Bodies');
+      const card = phone.locator('dialog.settings-card');
+      await card
+        .getByRole('radiogroup', { name: 'Object visibility preset', exact: true })
+        .getByRole('radio', { name: /^All/ })
+        .check();
+      await applySettings(phone);
+      await phone.getByRole('link', { name: 'Aspect matrix', exact: true }).click();
+      // The header's Charts link is behind a menu on a phone, so the chart is opened wide and then narrowed.
+      await phone.setViewportSize({ width: 390, height: 844 });
+
+      const grid = phone.locator('.mgrid');
+      await expect(grid).toBeVisible();
+      const rows = await grid.locator('[role="rowheader"]').count();
+      console.log(`#2116 matrix row-header count at All preset: ${String(rows)}`);
+      expect(rows).toBeGreaterThan(0);
+
+      await expect(phone.locator('.mgrid-hint-phone')).toBeVisible();
+      await expect(phone.locator('.mgrid-hint-wide')).toBeHidden();
+
+      // Keyboard: the frame takes focus, and ArrowRight pans it.
+      const region = phone.getByRole('region', { name: /^Aspect matrix/ });
+      await expect(region).toHaveAttribute('tabindex', '0');
+      await region.focus();
+      await expect(region).toBeFocused();
+      // The page has no DOM typings in e2e, so the browser-side read is a string, as elsewhere in these specs.
+      const scrollLeft = async (): Promise<number> =>
+        phone.evaluate<number>(`document.querySelector('.mgrid-scroll').scrollLeft`);
+      const before = await scrollLeft();
+      await phone.keyboard.press('ArrowRight');
+      await expect.poll(scrollLeft).toBeGreaterThan(before);
+
+      // Every populated cell is named with its orb and motion, though the phone hides them on screen.
+      const cell = grid.locator('button.mgrid-pair[aria-label*="Orb"]').first();
+      await expect(cell).toHaveAttribute('aria-label', /, Orb \d+°\d{2}′, (Applying|Separating)$/);
+      await cell.scrollIntoViewIfNeeded();
+      await cell.tap();
+      // On a phone the views sit in a select, not links, so the route says where the tap went.
+      await expect(phone).toHaveURL(/\/natal\/wheel/);
+
+      await phone.getByLabel('Chart view', { exact: true }).selectOption({ label: 'Aspect matrix' });
+      await phone.getByRole('link', { name: 'Open the Aspects table for every orb and state', exact: true }).click();
+      await expect(phone).toHaveURL(/\/natal\/aspects/);
+      await expect(phone.getByLabel('Chart view', { exact: true })).toHaveValue(/aspects/);
+
+      // At 1280x800 the link and the phone hint are hidden, the wide hint is back.
+      await phone.getByLabel('Chart view', { exact: true }).selectOption({ label: 'Aspect matrix' });
+      await phone.setViewportSize({ width: 1280, height: 800 });
+      await expect(phone.locator('.mgrid')).toBeVisible();
+      await expect(phone.locator('.mgrid-hint-phone')).toBeHidden();
+      await expect(phone.locator('.mgrid-aspects-link')).toBeHidden();
+      await expect(phone.locator('.mgrid-hint-wide')).toBeVisible();
+    } finally {
+      await touch.close();
+    }
   });
 
   test('the aspect matrix has no visible header list and its text symbols match the AC and MC size (#900)', async () => {

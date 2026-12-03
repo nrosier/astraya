@@ -34,6 +34,9 @@ const labels = {
   minute: 'Min',
   house: 'House',
   retrograde: 'Retrograde',
+  orb: 'Orb',
+  applying: 'Applying',
+  separating: 'Separating',
 };
 
 let root: Root | undefined;
@@ -109,28 +112,31 @@ describe('AspectMatrixGrid (#820)', () => {
 
   it('takes each aspect cell tone from aspectTone and shows signed orb plus a or s', () => {
     const el = mount();
-    const square = el.querySelector('[aria-label="moon square sun"]');
+    const square = el.querySelector('[aria-label="moon square sun, Orb 0°12′, Separating"]');
     expect(square?.closest('[role="cell"]')?.getAttribute('data-tone')).toBe(aspectTone('square'));
     expect(square?.textContent).toBe('-0s');
-    const trine = el.querySelector('[aria-label="saturn trine sun"]');
+    const trine = el.querySelector('[aria-label="saturn trine sun, Orb 0°30′, Applying"]');
     expect(trine?.closest('[role="cell"]')?.getAttribute('data-tone')).toBe(aspectTone('trine'));
     expect(trine?.textContent).toBe('1a');
     expect(
-      el.querySelector('[aria-label="asc quintile moon"]')?.closest('[role="cell"]')?.getAttribute('data-tone'),
+      [...el.querySelectorAll('[role="cell"][data-tone]')]
+        .find((cell) => cell.textContent.includes('asc quintile moon, Orb 2°00′, Applying'))
+        ?.getAttribute('data-tone'),
     ).toBe(aspectTone('quintile'));
   });
 
   it('selects a pair on click and marks the selected one; unselectable pairs are not buttons', () => {
     const onToggle = vi.fn();
     const el = mount(onToggle, 'aspect:moon@0|sun@0');
-    const button = el.querySelector('button[aria-label="moon square sun"]');
+    const button = el.querySelector('button[aria-label="moon square sun, Orb 0°12′, Separating"]');
     expect(button?.getAttribute('aria-pressed')).toBe('true');
     act(() => {
       button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(onToggle).toHaveBeenCalledWith('aspect:moon@0|sun@0');
-    expect(el.querySelector('button[aria-label="asc quintile moon"]')).toBeNull();
-    expect(el.querySelector('[role="img"][aria-label="asc quintile moon"]')).not.toBeNull();
+    expect(el.querySelector('button[aria-label="asc quintile moon, Orb 2°00′, Applying"]')).toBeNull();
+    expect(el.querySelector('[role="img"]')).toBeNull();
+    expect(el.textContent).toContain('asc quintile moon, Orb 2°00′, Applying');
   });
 
   it('opens the Wheel view on the pair when a cell is clicked and the view can switch (#898)', () => {
@@ -138,13 +144,62 @@ describe('AspectMatrixGrid (#820)', () => {
     const onShowOnWheel = vi.fn();
     const el = mount(onToggle, undefined, onShowOnWheel);
     act(() => {
-      el.querySelector('button[aria-label="moon square sun"]')?.dispatchEvent(
+      el.querySelector('button[aria-label="moon square sun, Orb 0°12′, Separating"]')?.dispatchEvent(
         new MouseEvent('click', { bubbles: true }),
       );
     });
     expect(onShowOnWheel).toHaveBeenCalledWith('aspect:moon@0|sun@0');
     expect(onToggle).not.toHaveBeenCalled();
-    expect(el.querySelector('button[aria-label="asc quintile moon"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="asc quintile moon, Orb 2°00′, Applying"]')).toBeNull();
+  });
+
+  it('the frame is a labelled, focusable region', () => {
+    const frame = mount().querySelector('.mgrid-scroll');
+    expect(frame?.getAttribute('role')).toBe('region');
+    expect(frame?.getAttribute('tabindex')).toBe('0');
+    expect(frame?.getAttribute('aria-label')).toBe('Aspect matrix');
+    expect(frame?.classList.contains('data-table-scroll')).toBe(true);
+  });
+
+  it('a 22-body input renders 22 rows and one name per populated cell', () => {
+    const keys = Array.from({ length: 22 }, (_, i) => `body${String(i)}`);
+    const big: AspectMatrixInput = {
+      bodies: keys.map((key, i) => ({
+        key,
+        label: `B${String(i)}`,
+        name: `Body ${String(i)}`,
+        longitude: i * 15,
+        house: 1,
+      })),
+      aspects: keys.slice(1).map((key, i) => ({
+        aKey: key,
+        bKey: 'body0',
+        aspectKey: 'trine',
+        orb: 1 + i / 100,
+        signedOrb: 1,
+        applying: i % 2 === 0,
+      })),
+    };
+    const el = document.createElement('div');
+    document.body.append(el);
+    host = el;
+    root = createRoot(el);
+    const mounted = root;
+    act(() => {
+      mounted.render(
+        <AspectMatrixGrid
+          input={big}
+          label="Aspect matrix"
+          labels={labels}
+          locale="en"
+          describe={(a, b, aspect) => `${a} ${aspect} ${b}`}
+        />,
+      );
+    });
+    expect(el.querySelectorAll('[role="rowgroup"]:last-child > [role="row"]')).toHaveLength(22);
+    const cells = [...el.querySelectorAll('.mgrid-aspect')];
+    expect(cells).toHaveLength(21);
+    for (const cell of cells) expect(cell.textContent).toMatch(/Orb \d+°\d{2}′, (Applying|Separating)/);
   });
 
   it('draws no exact-aspect double border and no total row (D-820)', () => {
