@@ -11,6 +11,12 @@
  * it is 180-360 degrees past the Ascendant in the increasing-longitude
  * direction — no house cusps needed, just the Ascendant itself.
  *
+ * This is the projected-ecliptic horizon: a body counts as above the horizon by its ecliptic
+ * longitude alone, its latitude ignored. For the Sun (latitude under a few arcseconds) that
+ * matches its true altitude closely. For a planet with latitude, the Moon above all, it can
+ * differ from the true altitude near the horizon. That is Astraya's convention, kept for hayz as
+ * well as sect (owner decision on #2103). No true-altitude option is offered.
+ *
  * Orientality follows the same increasing-longitude sweep, but for *time*
  * rather than *height*: the Ascendant sweeps through increasing longitude
  * once per day, so of two bodies, whichever one the Ascendant reaches first
@@ -24,7 +30,7 @@
 /**
  * @module Sect
  * @purpose Determines a chart's sect (day/night), a body's solar phase (oriental/occidental), and Sun-proximity conditions (cazimi, combust, under the beams).
- * @conventions A longitude is above the horizon when it is 180-360 degrees past the Ascendant in the increasing-longitude direction (houses 7-12), needing only the Ascendant, no full cusp set; orientality follows the same increasing-longitude sweep but over time rather than height; cazimi/combustion/under-the-beams use traditional orbs (17 arcminutes, 8°30′ in the same sign, and 17°; Lilly, Christian Astrology, Book I, p. 113, the values Solar Fire also uses).
+ * @conventions A longitude is above the horizon when it is 180-360 degrees past the Ascendant in the increasing-longitude direction (houses 7-12), needing only the Ascendant, no full cusp set; projected-ecliptic horizon, latitude ignored, Astraya's convention for both sect and hayz (#2103), not the true altitude; orientality follows the same increasing-longitude sweep but over time rather than height; cazimi/combustion/under-the-beams use traditional orbs (17 arcminutes, 8°30′ in the same sign, and 17°; Lilly, Christian Astrology, Book I, p. 113, the values Solar Fire also uses).
  * @exports Sect, isAboveHorizon, sectOf, solarPhaseOf, solarConditionOf, solarConditionOfPosition
  */
 import type { BodyPosition, Degrees } from '../ephemeris/types.js';
@@ -39,7 +45,7 @@ function norm360(degrees: Degrees): Degrees {
 
 export type Sect = 'day' | 'night';
 
-/** True when a longitude is in the above-horizon half of the ecliptic (houses 7-12). */
+/** True when a longitude is in the above-horizon half of the ecliptic (houses 7-12): the projected-ecliptic horizon, latitude ignored (#2103). */
 export function isAboveHorizon(longitude: Degrees, ascendant: Degrees): boolean {
   return norm360(longitude - ascendant) >= 180;
 }
