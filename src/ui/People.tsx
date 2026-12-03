@@ -12,7 +12,7 @@
  * @conventions A person is the primary entity (charts belong to people, not vice versa); a person with no birth moment is listed as exactly that rather than hidden or faked complete; deletes are tombstones, shown under "Deleted" with a restore option until purged. A chart-query run filters the same list in place (matches, then a could-not-be-evaluated group with reasons), and the Chart query pill counts the conditions of the run that is filtering it; editing never runs the query. Everything that needs the chart-search code comes from one lazy chunk (`ChartSearchPanel.js`). Text comes from co-located `People.messages.ts` via `useMessages()`.
  * @exports People
  */
-import { personHref, routeHref } from './route.js';
+import { personHref, routeHref, searchBasisProgressionsHref } from './route.js';
 import { PageHeader } from './PageHeader.js';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { DEFAULT_EXTENDED_SETTINGS } from '../chart/extended-settings.js';
@@ -56,6 +56,8 @@ const SavedChartSearchList = lazy(async () => ({ default: (await chartSearchChun
 interface AppliedQuery {
   readonly search: ChartSearch;
   readonly results: readonly PersonRunResult[];
+  /** The as-of date the run used, carried into the search-basis link (#2104). */
+  readonly asOf: string;
 }
 
 export function People(): React.JSX.Element {
@@ -80,18 +82,22 @@ export function People(): React.JSX.Element {
   const [queryOpen, setQueryOpen] = useState(false);
   const [applied, setApplied] = useState<AppliedQuery>();
   // The search a run was started with, so the run's results are applied with the conditions that produced them.
-  const pendingSearch = useRef<ChartSearch | undefined>(undefined);
+  const pendingSearch = useRef<{ readonly search: ChartSearch; readonly asOf: string } | undefined>(undefined);
   const saved = useExclusiveOpen<'saved'>('people-saved-searches');
   const queryToggleId = useId();
 
   // A run applies when it finishes, never while the query is edited; a failed run leaves the list unfiltered.
   useEffect(() => {
-    const search = pendingSearch.current;
-    setApplied(run.results === undefined || search === undefined ? undefined : { search, results: run.results });
+    const pending = pendingSearch.current;
+    setApplied(
+      run.results === undefined || pending === undefined
+        ? undefined
+        : { search: pending.search, asOf: pending.asOf, results: run.results },
+    );
   }, [run.results]);
 
   const startRun = (search: ChartSearch, asOf: string): void => {
-    pendingSearch.current = search;
+    pendingSearch.current = { search, asOf };
     run.run(search, asOf);
   };
   const reset = (): void => {
@@ -107,6 +113,8 @@ export function People(): React.JSX.Element {
   const people = ordered(state.people);
   const filtered = quickFilterPeople(people, quick);
   const query = applied === undefined ? undefined : applyChartQuery(filtered, applied.results);
+  // A secondary-progression condition offers each match the Progressions screen on the search's own basis (#2104).
+  const hasProgressionCondition = applied?.search.conditions.some((c) => c.scope === 'progression') === true;
   const listed = query === undefined ? filtered : query.matches;
   trace('People', 'render', { deviceId: store.deviceId, people: people.length });
 
@@ -312,6 +320,17 @@ export function People(): React.JSX.Element {
                       {summary(person, locale)}
                     </span>
                   </a>
+                  {hasProgressionCondition && person.moment !== undefined && applied !== undefined && (
+                    <a
+                      className="people-search-basis"
+                      href={searchBasisProgressionsHref(person.id, applied.asOf)}
+                      aria-label={t.openWithSearchBasisLabel(
+                        person.displayName === '' ? t.unnamed : person.displayName,
+                      )}
+                    >
+                      {t.openWithSearchBasis}
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>

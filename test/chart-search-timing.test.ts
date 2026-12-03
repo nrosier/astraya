@@ -34,7 +34,12 @@ import {
   type SearchScope,
   type SearchSubject,
 } from '../src/domain/chart-search.js';
-import { asOfJulianDay, buildSearchSubject, orUndefinedWhenNotFound } from '../src/domain/chart-search-timing.js';
+import {
+  asOfJulianDay,
+  buildSearchSubject,
+  orUndefinedWhenNotFound,
+  searchProgressionOptions,
+} from '../src/domain/chart-search-timing.js';
 import { returnInForceAtJd } from '../src/domain/life-event-return.js';
 import { computeLunarReturns } from '../src/domain/lunar-returns.js';
 import { computeSecondaryProgression } from '../src/domain/secondary-progression.js';
@@ -242,6 +247,23 @@ describe('direction-aware aspects (answer 13)', () => {
     expect(subject.progression?.houses?.ascendant).toBeCloseTo(direct.houses.ascendant, 6);
     const skyAsc = (await engine.houses(asOfJd, PLACE, 'P')).ascendant;
     expect(subject.progression?.houses?.ascendant).not.toBeCloseTo(skyAsc, 1);
+  }, 120_000);
+});
+
+describe('the search-basis handoff options (#2104)', () => {
+  it('reproduce the search progression contacts on the person house system and orbs', async () => {
+    const asOfJd = natalJd + 365.25 * 30;
+    const settings = {
+      houseSystem: 'W' as const,
+      orbConfig: { ...DEFAULT_ORB_CONFIG, scalePercent: 40 },
+      mcMethod: 'naibod' as const,
+    };
+    const subject = await subjectFor(['progression'], asOfJd, true, settings);
+    const direct = await computeSecondaryProgression(NATAL, asOfJd, engine, {
+      ...searchProgressionOptions(settings),
+      mcMethod: 'naibod',
+    });
+    expect(subject.progression?.contacts).toEqual(direct.contacts);
   }, 120_000);
 });
 

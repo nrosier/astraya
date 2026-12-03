@@ -2,7 +2,7 @@
  * @module chart-search-timing
  * @purpose Builds the `SearchSubject` a chart search needs for each timing scope (#1405): the natal chart, the sky at an as-of date read against it (transit), the secondary progression, the solar-arc directed chart (#1486), and the solar and lunar return in force at that date.
  * @conventions Pure over the `EphemerisProvider` parameter; no store, UI or sweph-wasm access. Only the scopes asked for are computed. Every compute call receives the person's own `SearchTimingSettings` (house system, zodiac, rulership, orbs, bodies; answer 15), so a search matches the person's chart and can differ from the Transit and Progressions screens, which use engine defaults; this is a recorded known gap. The as-of date becomes a Julian day with `provider.julianDayFromUtc(y, m, d, 12, 0, 0)`, noon UTC, the conversion the Transit and Progressions screens use; this is the chosen rule for the "today, local timezone" default (answer 6): the caller passes the user's local calendar date and it is read as that date at noon UTC. Transit: `computeTransit` (contacts already use `orbConfigForContext('transit', ...)`), plus every transiting body to the natal Ascendant and Midheaven with `matchPointAspect` under that same transit orb config (answer 11, no invented orb); the natal angle is a fixed point (speed 0). Progression: `computeSecondaryProgression` with the person's `mcMethod`; its positions, progressed houses and contacts are used as they come, never rebuilt into a `ChartData` from the real sky, and the progressed houses are carried for display only (house conditions read the natal cusps, answer 14); progression contacts use the person's own orbs (natal context). Returns: `returnInForceAtJd` (last return at or before the as-of date; a solar date before that year's return falls back to the previous year, answers 3 and 7) then `computeSolarReturnChart` or `computeLunarReturnChart` for that return, cast at the birth place with the person's settings and zodiac. Angle contacts are empty when the birth time is unknown or the houses have no solution. Solar arc (#1486, cited to Tebbs, provisional): the same true solar arc `computeSolarArcDirections` applies, every natal body directed by it, contacts found by `findCrossAspects` with the person's own orbs (no transit or synastry offset), natal houses shifted by the arc for display; no exact-date bisection, since search needs only the contacts. The directed body is `bodyA`, as for progression. Both Suns are read in the person's zodiac, as the directions module reads them (#1489), so the two agree exactly.
- * @exports asOfJulianDay, orUndefinedWhenNotFound, SearchTimingSettings, SearchTimingInput, buildSearchSubject
+ * @exports asOfJulianDay, orUndefinedWhenNotFound, searchProgressionOptions, SearchTimingSettings, SearchTimingInput, buildSearchSubject
  */
 import { findCrossAspects, DEFAULT_ORB_CONFIG, type OrbConfig } from '../astrology/aspects.js';
 import { bodyById, bodyByKey, bodyIdsFor, type BodyCategory } from '../astrology/bodies.js';
@@ -103,8 +103,10 @@ async function solarArcReference(
   };
 }
 
-/** The `computeSecondaryProgression` options for a person's settings. */
-function progressionOptions(settings: SearchTimingSettings): Parameters<typeof computeSecondaryProgression>[3] {
+/** The `computeSecondaryProgression` options for a person's settings; the Progressions screen reuses it for the search-basis handoff (#2104). */
+export function searchProgressionOptions(
+  settings: SearchTimingSettings,
+): Parameters<typeof computeSecondaryProgression>[3] {
   return {
     ...(settings.orbConfig === undefined ? {} : { orbConfig: settings.orbConfig }),
     ...(settings.houseSystem === undefined ? {} : { houseSystem: settings.houseSystem }),
@@ -159,7 +161,12 @@ export async function buildSearchSubject(
 
   let progression: TimingReference | undefined;
   if (wanted.has('progression')) {
-    const progressed = await computeSecondaryProgression(natalMoment, asOfJd, provider, progressionOptions(settings));
+    const progressed = await computeSecondaryProgression(
+      natalMoment,
+      asOfJd,
+      provider,
+      searchProgressionOptions(settings),
+    );
     progression = {
       positions: progressed.positions,
       contacts: progressed.contacts,

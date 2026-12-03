@@ -122,6 +122,33 @@ test('a house condition lists the person with no birth time under Could not be e
   }
 });
 
+test('a secondary-progression query offers each match the Progressions screen on the search basis (#2104)', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const context = await newSeededContext(browser, baseUrl);
+  const page = await context.newPage();
+  try {
+    await gotoAndSettle(page, `${baseUrl}/#/people`);
+    await expect.poll(() => listedNames(page)).toHaveLength(3);
+    // No query applied: no search-basis link.
+    await expect(page.locator('a.people-search-basis')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Chart query', exact: true }).click();
+    await conditionRow(page).getByLabel('Scope', { exact: true }).selectOption({ label: 'Secondary progressions' });
+    await page.getByRole('button', { name: 'Run search', exact: true }).click();
+    await expect(page.locator('.people-query-status')).toBeVisible({ timeout: 60_000 });
+    const links = page.locator('main > ul.people a.people-search-basis');
+    await expect(links.first()).toHaveText('Open with search basis');
+    const matches = await listedNames(page);
+    await expect(links).toHaveCount(matches.length);
+    await links.first().click();
+    await expect(page).toHaveURL(/timing\/progressions\?date=\d{4}-\d{2}-\d{2}&basis=search/);
+    await expect(page.getByText(/Opened with the Chart query basis:/)).toBeVisible({ timeout: 60_000 });
+  } finally {
+    await context.close();
+  }
+});
+
 test('a saved search reopens into the query from Saved searches, and does not run', async ({ browser }) => {
   test.setTimeout(180_000);
   const context = await newSeededContext(browser, baseUrl);
