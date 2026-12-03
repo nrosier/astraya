@@ -68,6 +68,7 @@ import { Checkbox } from './primitives/Checkbox.js';
 import { ConfirmDialog } from './primitives/ConfirmDialog.js';
 import { ChoiceGroup } from './primitives/ChoiceGroup.js';
 import { FileInput } from './primitives/FileInput.js';
+import { importFileTooLargeText } from './import-file-limit.js';
 import { Select } from './primitives/Select.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { downloadText } from './download.js';
@@ -137,6 +138,10 @@ export function PreferencesView({
   const [includeHoraryQuestions, setIncludeHoraryQuestions] = useState(false);
   const [preview, setPreview] = useState<RestorePreview | undefined>(undefined);
   const [restoring, setRestoring] = useState(false);
+  // Count the files chosen for restore and for the calculation check, so only the last one acts (#2113).
+  const restoreSelection = useRef(0);
+  const checkSelection = useRef(0);
+  const [restoreSourceName, setRestoreSourceName] = useState<string | undefined>(undefined);
   // The restore summary shown in the confirmation dialog, or undefined while it is closed; Apply restore gets focus back.
   const [confirmingRestore, setConfirmingRestore] = useState<string>();
   const restoreTrigger = useRef<HTMLElement | null>(null);
@@ -271,11 +276,20 @@ export function PreferencesView({
       setStatus({ kind: 'error', text: t.exportNeedsStore });
       return;
     }
+    restoreSelection.current += 1;
+    const generation = restoreSelection.current;
     setPreview(undefined);
+    setRestoreSourceName(undefined);
+    const tooLarge = importFileTooLargeText(file, locale);
+    if (tooLarge !== undefined) {
+      setStatus({ kind: 'error', text: tooLarge });
+      return;
+    }
     setStatus({ kind: 'busy', text: t.restorePreparing });
     void file
       .text()
       .then(async (text) => {
+        if (generation !== restoreSelection.current) return;
         // An AAF file (#591) is staged through the same reviewed restore as a full export.
         if (isAafText(text)) {
           const { people, errors } = aafToExportedPeople(text);
@@ -288,6 +302,7 @@ export function PreferencesView({
             store.state,
           );
           setPreview(staged);
+          setRestoreSourceName(file.name);
           const firstError = errors[0];
           setStatus({
             kind: 'done',
@@ -309,6 +324,7 @@ export function PreferencesView({
         // A pin id must be the one its own target derives to; this is asynchronous, so it is checked here, once.
         const mismatch =
           result.value.research === undefined ? undefined : await findMismatchedPin(result.value.research);
+        if (generation !== restoreSelection.current) return;
         if (mismatch !== undefined) {
           throw new Error(
             t.restoreInvalid({ kind: 'malformed', path: mismatch, reason: 'is not the id its own event derives to' }),
@@ -324,11 +340,13 @@ export function PreferencesView({
           existingHorary(),
         );
         setPreview(staged);
+        setRestoreSourceName(file.name);
         // The counts themselves are shown once, inside the preview panel below (`restoreStaged`)
         // — this status line only has to say there's something to look at, not repeat it.
         setStatus({ kind: 'done', text: t.restoreReadyToReview });
       })
       .catch((error: unknown) => {
+        if (generation !== restoreSelection.current) return;
         setStatus({ kind: 'error', text: failureText(error) });
       });
   };
@@ -344,7 +362,9 @@ export function PreferencesView({
       ...horaryMutations,
     ];
     if (mutations.length === 0) {
+      restoreSelection.current += 1;
       setPreview(undefined);
+      setRestoreSourceName(undefined);
       setStatus({ kind: 'done', text: t.restoreNothingToApply });
       return;
     }
@@ -376,7 +396,9 @@ export function PreferencesView({
     void store
       .mutate(mutations)
       .then(() => {
+        restoreSelection.current += 1;
         setPreview(undefined);
+        setRestoreSourceName(undefined);
         // #1921: after an import, open the people list with no person selected, so the user picks or searches.
         window.location.hash = '#/people';
         setStatus({
@@ -401,11 +423,19 @@ export function PreferencesView({
       setStatus({ kind: 'error', text: t.exportNeedsEngine });
       return;
     }
+    checkSelection.current += 1;
+    const generation = checkSelection.current;
     setChecks(undefined);
+    const tooLarge = importFileTooLargeText(file, locale);
+    if (tooLarge !== undefined) {
+      setStatus({ kind: 'error', text: tooLarge });
+      return;
+    }
     setStatus({ kind: 'busy', text: t.checkPreparing });
     void file
       .text()
       .then(async (text) => {
+        if (generation !== checkSelection.current) return;
         let parsed: unknown;
         try {
           parsed = JSON.parse(text);
@@ -419,10 +449,12 @@ export function PreferencesView({
             ? (parsed as { people: readonly unknown[] }).people
             : [];
         const current = { astrayaVersion: APP_VERSION, swephVersion: await provider.version() };
+        if (generation !== checkSelection.current) return;
         const results = [
           ...(await checkExportedCalculations(result.value, rawPeople, provider, current)),
           ...(await checkExportedTechniques(result.value, parsed, provider, current)),
         ];
+        if (generation !== checkSelection.current) return;
         setChecks(results);
         const counts = { verified: 0, changed: 0, inconsistent: 0, 'no-artifact': 0, error: 0 };
         for (const { outcome } of results) counts[outcome.kind] += 1;
@@ -439,6 +471,7 @@ export function PreferencesView({
         });
       })
       .catch((error: unknown) => {
+        if (generation !== checkSelection.current) return;
         setStatus({ kind: 'error', text: t.checkFailed(error instanceof Error ? error.message : String(error)) });
       });
   };
@@ -637,7 +670,7 @@ export function PreferencesView({
                 <FileInput
                   buttonLabel={t.restoreFromFile}
                   accept="application/json,.json,.aaf,text/plain"
-                  disabled={store === undefined}
+                  disabled={store === undefined || restoring}
                   disabledReason={t.exportNeedsStore}
                   primary
                   onChange={onRestoreFileChosen}
@@ -645,6 +678,9 @@ export function PreferencesView({
               </div>
               {preview !== undefined && (
                 <div>
+                  {restoreSourceName !== undefined && (
+                    <p className="hint">{t.restoreFromFileName(restoreSourceName)}</p>
+                  )}
                   <p>
                     {t.restoreStaged(
                       preview.newCount,

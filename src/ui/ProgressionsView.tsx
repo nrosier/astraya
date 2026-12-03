@@ -17,7 +17,10 @@
  * @exports ProgressionsView; positionRows, positionColumns, contactColumns, mcMethodLabel (reused by pdf-export-plan.ts)
  */
 import { GlossaryText } from './GlossaryText.js';
-import { personHref } from './route.js';
+import { hashBasis, personHref } from './route.js';
+import { Notice } from './primitives/Notice.js';
+import { searchProgressionOptions, type SearchTimingSettings } from '../domain/chart-search-timing.js';
+import { toChartCalculationOptions } from '../chart/extended-settings.js';
 import { DateAnimationBar } from './DateAnimationBar.js';
 import { useAsOfDate } from './use-as-of-date.js';
 import { LifeEventPicker } from './LifeEventPicker.js';
@@ -201,13 +204,24 @@ export function ProgressionsView({ personId }: { personId: string }): React.JSX.
   const timelineT = useMessages(timingTimelineViewMessages);
   // Every technique reads the person's own zodiac, as the timing timeline does (#1935, owner decisions 2026-11-24),
   // so the zodiac does not change when the technique is switched; every other setting stays on the engine defaults.
-  const { settings: personSettings } = usePersonCalculationSettings(personId);
+  const { settings: personSettings, rulership } = usePersonCalculationSettings(personId);
   const zodiac = personSettings.zodiac;
+  // Opened from a Chart query hit (#2104): the secondary progression is computed on the person's own settings, as the search did.
+  const [searchBasis] = useState(() => hashBasis(window.location.hash) === 'search');
+  const searchSettings = useMemo<SearchTimingSettings>(
+    () => ({ ...toChartCalculationOptions(personSettings), rulership }),
+    [personSettings, rulership],
+  );
   const basisSettings = { ...DEFAULT_EXTENDED_SETTINGS, zodiac };
   const baseBasis = useCalculationBasisLine(basisSettings, DEFAULT_RULERSHIP_CHOICE, undefined, {
     rulers: false,
   });
-  const basisLine = withBasisItems(baseBasis, ...progressionBasisItems(technique, mcMethod, timingT));
+  const searchBaseBasis = useCalculationBasisLine(personSettings, rulership);
+  const onSearchBasis = searchBasis && technique === 'secondary';
+  const basisLine = withBasisItems(
+    onSearchBasis ? searchBaseBasis : baseBasis,
+    ...progressionBasisItems(technique, mcMethod, timingT),
+  );
   const { provider } = useEphemerisProvider();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   // True while the next date calculates and the earlier result stays on screen (#1440), so a playback step does not unmount the tables.
@@ -230,7 +244,12 @@ export function ProgressionsView({ personId }: { personId: string }): React.JSX.
         const targetJd = await provider.julianDayFromUtc(targetDate.year, targetDate.month, targetDate.day, 12, 0, 0);
         const data: ProgressionData =
           technique === 'secondary'
-            ? await computeSecondaryProgression(moment, targetJd, provider, { mcMethod, zodiac })
+            ? await computeSecondaryProgression(
+                moment,
+                targetJd,
+                provider,
+                searchBasis ? { ...searchProgressionOptions(searchSettings), mcMethod } : { mcMethod, zodiac },
+              )
             : await computeMinorProgression(technique, moment, targetJd, provider, { zodiac });
         const transitContacts = await transitsToProgressed(targetJd, data.positions, provider, { zodiac });
         if (!effect.cancelled) {
@@ -248,7 +267,7 @@ export function ProgressionsView({ personId }: { personId: string }): React.JSX.
     return () => {
       effect.cancelled = true;
     };
-  }, [personMoment, provider, targetDate, technique, mcMethod, zodiac]);
+  }, [personMoment, provider, targetDate, technique, mcMethod, zodiac, searchBasis, searchSettings]);
 
   const positions = load.kind === 'ready' ? positionRows(load.data.positions, load.data.houses) : undefined;
   const contacts =
@@ -348,6 +367,11 @@ export function ProgressionsView({ personId }: { personId: string }): React.JSX.
           />
         }
       />
+      <Notice tone="info">
+        {searchBasis
+          ? t.searchBasisNotice(person.displayName || t.thisPerson)
+          : t.basisDifferenceNotice(person.displayName || t.thisPerson)}
+      </Notice>
       <div className="progressions-controls">
         <Select
           label={t.techniqueLabel}

@@ -28,6 +28,7 @@ import { IS_DEMO_MODE } from '../demo-mode.js';
 import { trace } from '../trace.js';
 import type { AuthUser } from '../sync/auth-client.js';
 import type { SyncEngine } from '../sync/engine.js';
+import type { Hlc } from '../store/hlc.js';
 import type { OpRecord } from '../store/ops.js';
 import type { Store } from '../store/store.js';
 
@@ -38,6 +39,14 @@ export type StoreStatus =
   | { readonly kind: 'opening' }
   | { readonly kind: 'ready'; readonly store: Store }
   | { readonly kind: 'failed'; readonly message: string };
+
+/** What `switchTo` finishes once an adoption's records are in the account store (#2093). */
+interface AdoptionHandoff {
+  /** Records the relay still refused after the retry; kept on the cursor so they are reported, not resent. */
+  readonly refused: readonly Hlc[];
+  /** Runs after the account store holds the adopted records: records the adoption decision. */
+  readonly onReceived: () => Promise<void>;
+}
 
 /** Shown once, ever, per device — see `resolveAdoption`. */
 export interface AdoptionPrompt {
@@ -311,6 +320,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
     createEngine: boolean,
     adopted: readonly OpRecord[],
     candidates: AccountRegisters = {},
+    adoption?: AdoptionHandoff,
   ): Promise<void> {
     // The engine is created only after `receive` resolves (#321), not folded into a single
     // `openAccountStore(..., true, ...)` call: created any earlier, it could start its own
@@ -323,6 +333,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
     });
     trace('session', 'switchTo: account store opened', { userId: authUser.id, people: opened.store.state.people.size });
     if (adopted.length > 0) await opened.store.receive(adopted);
+    if (adoption !== undefined) {
+      // Durable on the account before the adoption counts as done (#2093): the engine neither resends nor forgets
+      // what the relay refused, and the status keeps reporting it.
+      if (adoption.refused.length > 0) {
+        const cursor = await opened.store.getSyncCursor();
+        await opened.store.setSyncCursor({
+          ...cursor,
+          quarantined: [...new Set([...(cursor.quarantined ?? []), ...adoption.refused])],
+        });
+      }
+      await adoption.onReceived();
+    }
     // The signed-out store's preferences are kept in the account store before the signed-out store closes, so they are
     // offered once after the first sync even if the page reloads first (#1066, ADR 0004 section 3.6).
     await persistSignInCandidates(opened.store, candidates);
@@ -431,11 +453,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
       // records are still sitting in the anonymous store, but nothing in the UI points
       // back at this flow. Leaving `pendingAdoptionRef`/`adoption` set lets the same
       // "accept" action be retried, and the caller sees the thrown error.
-      await pushRecords(outgoing, pending.user.id);
-      await pending.anonymousStore.setAdoptionDecision(`user:${pending.user.id}`);
+      const outcome = await pushRecords(outgoing, pending.user.id);
+      // The decision is written only once the account store holds the records (#2093). Written before the switch, an
+      // interruption between the two would leave a decision with nothing adopted, and the next sign-in would skip
+      // adoption. Left unwritten, the next sign-in asks again and pushes the same records, which the relay dedupes.
+      const decision = async (): Promise<void> => {
+        await pending.anonymousStore.setAdoptionDecision(`user:${pending.user.id}`);
+      };
       pendingAdoptionRef.current = undefined;
       setAdoption(undefined);
-      await switchTo(pending.user, true, outgoing, pending.candidates);
+      await switchTo(pending.user, true, outgoing, pending.candidates, {
+        refused: outcome.refused,
+        onReceived: decision,
+      });
     } else {
       pendingAdoptionRef.current = undefined;
       setAdoption(undefined);
