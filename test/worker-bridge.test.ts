@@ -429,3 +429,76 @@ describe('engine abort recovery (#1856)', () => {
     await expect(client.position(JD_2024, SE.SE_SUN)).resolves.toMatchObject({ longitude: 123 });
   });
 });
+
+/** An engine whose calls never settle, so the worker's serial queue stays blocked behind the head request (#2095). */
+function stuckEngine(): EphemerisProvider {
+  return {
+    initialize: () => Promise.resolve(),
+    position: () => new Promise<never>(() => {}),
+  } as unknown as EphemerisProvider;
+}
+
+describe('worker timeout recovery (#2095)', () => {
+  it('terminates and replaces a worker whose head request never settles, then recomputes on the new one', async () => {
+    const stuck = closable(loopback(stuckEngine()).transport);
+    const direct = await getEngine();
+    let spawned = 0;
+    const client = new WorkerEphemerisProvider(stuck.transport, {
+      requestTimeoutMs: 20,
+      spawn: () => {
+        spawned += 1;
+        return loopback(direct).transport;
+      },
+    });
+    await client.initialize();
+
+    const head = client.position(JD_2024, SE.SE_SUN);
+    const queued = client.position(JD_2024, SE.SE_MOON);
+    await expect(head).rejects.toThrow(/did not answer position within 20ms/);
+    // The call queued behind the stuck head was on the retired worker: it is told so, not left hanging.
+    await expect(queued).rejects.toBeInstanceOf(EphemerisEngineRestartedError);
+    expect(spawned).toBe(1);
+    expect(stuck.closed()).toBe(true);
+
+    // A fresh calculation on the replacement is the exact engine result, recomputed, not stale or partial.
+    await expect(client.position(JD_2024, SE.SE_SUN)).resolves.toEqual(await direct.position(JD_2024, SE.SE_SUN));
+  });
+
+  it('keeps the restart limit: after MAX_RESTARTS timeouts the failure latches', async () => {
+    let spawned = 0;
+    const client = new WorkerEphemerisProvider(loopback(stuckEngine()).transport, {
+      requestTimeoutMs: 10,
+      spawn: () => {
+        spawned += 1;
+        return loopback(stuckEngine()).transport;
+      },
+    });
+    await client.initialize();
+    for (let attempt = 0; attempt <= MAX_RESTARTS; attempt += 1) {
+      await expect(client.position(JD_2024, SE.SE_SUN)).rejects.toThrow(/did not answer position within 10ms/);
+    }
+    expect(spawned).toBe(MAX_RESTARTS);
+    // Latched with the timeout error: later calls fail fast and nothing more is spawned.
+    await expect(client.position(JD_2024, SE.SE_SUN)).rejects.toThrow(/did not answer position within 10ms/);
+    expect(spawned).toBe(MAX_RESTARTS);
+  });
+
+  it('ignores a late reply from the retired worker', async () => {
+    let lateReply: ((response: EphemerisResponse) => void) | undefined;
+    const healthy = healthyEngine();
+    const client = new WorkerEphemerisProvider(
+      {
+        send: () => {},
+        onMessage: (handler) => {
+          lateReply = handler;
+        },
+        onError: () => {},
+        close: () => {},
+      },
+      { requestTimeoutMs: 10, spawn: () => loopback(healthy.engine).transport },
+    );
+    await expect(client.position(JD_2024, SE.SE_SUN)).rejects.toThrow(/did not answer position/);
+    lateReply?.({ id: 1, ok: true, value: stubPosition(SE.SE_SUN, 999) });
+    await expect(client.position(JD_2024, SE.SE_SUN)).resolves.toMatchObject({ longitude: 123 });
+  });
+});
