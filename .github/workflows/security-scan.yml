@@ -1,7 +1,8 @@
 # Multi-engine security scan (#1279): Syft builds a CycloneDX SBOM, Grype scans
 # it, Trivy cross-checks CVEs and adds secret and IaC/Dockerfile checks. Both
-# engines upload SARIF to Code Scanning. Report only: nothing here fails a
-# pull request. Documented in docs/ops/SECURITY-SCANS.md.
+# engines upload SARIF to Code Scanning. The scan job itself reports only; the
+# separate "Security gate" job fails a pull request on new findings that are not
+# in the reviewed baseline (#2128). Documented in docs/ops/SECURITY-SCANS.md.
 name: Security scan
 
 on:
@@ -268,6 +269,17 @@ jobs:
           sarif_file: trivy-results.sarif
           category: trivy-engine
 
+      # Both SARIF files in one artifact for the Security gate job (#2128).
+      - name: Upload SARIF for the security gate
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-sarif
+          path: |
+            grype-results.sarif
+            trivy-results.sarif
+          if-no-files-found: warn
+
       - name: Count High and Critical findings
         id: count
         if: always() && github.event_name == 'schedule'
@@ -317,3 +329,31 @@ jobs:
             } else {
               await github.rest.issues.create({ owner, repo, title, body, labels: [label] });
             }
+
+  # Pull-request gate (#2128). Reads the SARIF files of the scan job and fails on a new Trivy secret or a new Grype or
+  # Trivy result of severity 7.0 or more that names a fixed version, unless .github/security-baseline.json holds a
+  # reviewed, unexpired entry for it. The download step may fail: a missing report is reported by the script (exit 2),
+  # never treated as clean. Exit codes: 0 clean, 1 new finding, 2 report missing, 3 baseline invalid or expired.
+  gate:
+    name: Security gate
+    needs: scan
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+
+      - name: Download the scan SARIF
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: scan-sarif
+
+      - name: Gate on new findings
+        run: node scripts/security-gate.mjs --baseline .github/security-baseline.json grype-results.sarif trivy-results.sarif

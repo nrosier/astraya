@@ -1,6 +1,6 @@
 # Security scans
 
-`.github/workflows/security-scan.yml` runs three scanners and reports to GitHub Code Scanning (#1279). It reports only: no finding fails a pull request.
+`.github/workflows/security-scan.yml` runs three scanners and reports to GitHub Code Scanning (#1279). The scan job reports only; a separate `Security gate` job fails a pull request on new findings that the reviewed baseline does not cover (#2128).
 
 ## What runs
 
@@ -26,12 +26,36 @@ Syft, Grype and Trivy each download a binary (and Grype its vulnerability databa
 
 - Label: the existing `risk:security`; no `security` label was created.
 - Trivy scan type: filesystem (`fs`) only. It reads the `Dockerfile` as a misconfiguration target but does not build the image; the image is already scanned by Harbor and the Docker workflow.
-- Pull requests: report only. Raising a gate is a one-line change (`fail-build: true` on Grype, a non-zero `exit-code` on Trivy) once the baseline is clean.
+- Pull requests: report only in the scan job (#1279), reversed for new findings by the `Security gate` job (#2128, see below). The scanners' own `fail-build: false` and `exit-code: '0'` are unchanged; the gate reads their SARIF output.
 
 ## Weekly tracking issue
 
 A scheduled run counts results in both SARIF files whose rule `security-severity` is 7.0 or higher (GitHub's High threshold); a result whose rule has no score counts too. With a count of zero nothing happens. Otherwise it looks for an open issue titled `Security scan: High or Critical findings` labelled `risk:security` and updates its body, or creates it if none exists, so there is never a duplicate. The body links to the Security tab for the itemised alerts.
 
-## Not verified locally
+## Pull-request gate (#2128)
 
-The workflow runs only on GitHub. The SARIF parsing, the label lookup and the issue step are exercised by the first scheduled or manual run.
+The `Security gate` job (`gate` in the workflow) runs on pull requests only. It needs the `scan` job, downloads the `scan-sarif` artifact (both SARIF files) and runs `node scripts/security-gate.mjs --baseline .github/security-baseline.json grype-results.sarif trivy-results.sarif`.
+
+Policy (owner decision on #2128): the job fails on
+
+- any newly found Trivy secret result, and
+- any new Grype or Trivy result whose rule `security-severity` is 7.0 or more and that names a fixed version.
+
+A finding is identified by its `ruleId` plus the first `physicalLocation.artifactLocation.uri`. A finding below 7.0, or one with no fixed version, does not fail the gate; the weekly tracking issue still counts it.
+
+| Exit code | Meaning                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0         | Clean, or every gated finding is covered by a reviewed, unexpired baseline entry.                                               |
+| 1         | One or more new gated findings, each printed as one `::error::` line.                                                           |
+| 2         | A report is missing or unreadable (never treated as clean).                                                                     |
+| 3         | The baseline is missing or invalid, holds an unreviewed entry (reason `OWNER TO SUPPLY` or no expiry), or holds an expired one. |
+
+### Baseline
+
+`.github/security-baseline.json` is `{ "entries": [{ "ruleId", "location", "owner", "reason", "expires" }] }`, with `expires` as `YYYY-MM-DD`. It was seeded from the main scan of 2026-12-02, where the Grype and Trivy analyses reported no results, so it starts empty. To accept a finding, the owner adds an entry with the `ruleId` and `location` the gate prints, a named `owner`, a written `reason` and an `expires` date. Every entry needs all five fields. An entry past its `expires` date fails the gate (exit 3) until it is renewed or removed. Neither the reason nor the date may be invented by a coder.
+
+The gate is made a required check in branch protection by the owner, after its first green run (a repository setting).
+
+## Verification
+
+`test/security-gate.test.ts` covers the gate with inline SARIF: clean, failing, secret, exception, expired exception, below threshold, no fixed version, missing report, truncated report, invalid baseline and the unreviewed placeholder. The scan steps, the label lookup and the issue step run only on GitHub and are exercised by the first scheduled or manual run.
