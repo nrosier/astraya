@@ -68,6 +68,26 @@ describe('checkResult states the natal verification and that tables were not com
   });
 });
 
+describe('technique rows of the calculation check (#2132)', () => {
+  it('names the technique, and says a verified technique was recomputed, in both locales', () => {
+    expect(preferencesViewMessages.en.checkTechniqueRow('Ada', 'solar-return')).toBe('Ada: solar return');
+    expect(preferencesViewMessages.nl.checkTechniqueRow('Ada', 'solar-return')).toBe('Ada: zonneterugkeer');
+    expect(preferencesViewMessages.en.checkTechniqueRow('', 'horary')).toBe('Horary judgment: horary');
+    expect(preferencesViewMessages.en.checkTechniqueResult({ kind: 'verified' })).toBe(
+      'Technique calculation verified.',
+    );
+    expect(preferencesViewMessages.nl.checkTechniqueResult({ kind: 'verified' })).toBe(
+      'Techniekberekening geverifieerd.',
+    );
+    expect(preferencesViewMessages.en.checkTechniqueResult({ kind: 'changed', differences: [] })).toBe('changed.');
+  });
+
+  it('the staged summary names the techniques only when the file holds some', () => {
+    expect(preferencesViewMessages.en.checkStaged(1, 0, 0, 0, 0, true)).toContain('technique calculations');
+    expect(preferencesViewMessages.nl.checkStaged(1, 0, 0, 0, 0, true)).toContain('techniekberekeningen');
+  });
+});
+
 describe('restoreStatusWord labels every status in both locales', () => {
   it('each status has its own non-English-coincidence Dutch word', () => {
     for (const status of ['new', 'updated', 'unchanged', 'deletedLocally'] as const) {

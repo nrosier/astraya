@@ -85,6 +85,7 @@ import type { FoldedNotes, NoteRevisionView } from '../store/notes.js';
 import type { ExportedResearch } from './research-export.js';
 import { buildHoraryExport, type ExportedHorary } from './horary-export.js';
 import type { SavedHoraryJudgment } from '../store/horary-judgments.js';
+import { buildTechniqueExport, type ExportedTechniques, type TechniqueSubject } from './technique-export.js';
 import type { EphemerisProvider } from '../ephemeris/types.js';
 
 export const FULL_EXPORT_FORMAT = 'astraya-export';
@@ -222,6 +223,12 @@ export interface FullExport {
    * reads exactly as it always did. Built by `buildHoraryExport`; its own record version travels with each judgment.
    */
   readonly horary?: ExportedHorary;
+  /**
+   * Replayable artifacts for returns, secondary progression, solar arc and saved horary judgments (#2132, additive: the
+   * version stays 5). Written only when the caller asks for it and at least one artifact could be built, so a file
+   * without it reads exactly as it always did. `checkExportedTechniques` recomputes each artifact and reports per technique.
+   */
+  readonly techniques?: ExportedTechniques;
 }
 
 /**
@@ -363,8 +370,11 @@ export async function buildFullExport(params: {
   readonly horaryJudgments?: ReadonlyMap<string, SavedHoraryJudgment> | undefined;
   /** Whether question text travels with the judgments (#2090 Q1/Q2): included by default; false holds it back and counts it. */
   readonly includeHoraryQuestions?: boolean | undefined;
+  /** Store the calculation artifacts of returns, progression, solar arc and horary (#2132). Off when omitted, so the export is unchanged. */
+  readonly includeTechniques?: boolean | undefined;
 }): Promise<FullExport> {
   const people: ExportedPerson[] = [];
+  const techniqueSubjects: TechniqueSubject[] = [];
   for (const person of params.people) {
     const birthNote = params.notes?.birthNotes.get(person.id);
     const consultationNotes = params.notes?.consultationNotes.get(person.id) ?? [];
@@ -431,6 +441,14 @@ export async function buildFullExport(params: {
         data,
         params,
       );
+      techniqueSubjects.push({
+        id: person.id,
+        moment: person.moment,
+        settings,
+        rulership,
+        customPoints: person.customPoints,
+        fixedStars: person.fixedStars,
+      });
       people.push({
         ...base,
         natalChart: chartExport(data, rulership, visibility, withHouses),
@@ -446,6 +464,16 @@ export async function buildFullExport(params: {
     params.horaryJudgments === undefined
       ? undefined
       : buildHoraryExport(params.horaryJudgments, { includeQuestions: params.includeHoraryQuestions ?? true });
+  const techniques =
+    params.includeTechniques === true
+      ? await buildTechniqueExport({
+          subjects: techniqueSubjects,
+          horary,
+          provider: params.provider,
+          appVersion: params.appVersion,
+          now: params.now,
+        })
+      : undefined;
   return {
     format: FULL_EXPORT_FORMAT,
     version: FULL_EXPORT_VERSION,
@@ -456,6 +484,7 @@ export async function buildFullExport(params: {
     people,
     ...(params.research === undefined ? {} : { research: params.research }),
     ...(horary === undefined ? {} : { horary }),
+    ...(techniques === undefined ? {} : { techniques }),
   };
 }
 

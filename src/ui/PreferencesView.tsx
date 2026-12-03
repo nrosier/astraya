@@ -45,7 +45,11 @@ import {
   type RestoreItem,
   type RestorePreview,
 } from '../domain/full-export-importer.js';
-import { checkExportedCalculations, type PersonCalculationCheck } from '../domain/full-export-check.js';
+import {
+  checkExportedCalculations,
+  checkExportedTechniques,
+  type PersonCalculationCheck,
+} from '../domain/full-export-check.js';
 import type { ExistingHorary } from '../domain/horary-export.js';
 import { APP_VERSION } from '../version.js';
 import { PREFERENCES_SECTIONS, routeHref, type PreferencesSection } from './route.js';
@@ -155,9 +159,19 @@ export function PreferencesView({
       {
         key: 'name',
         label: t.restoreNameColumn,
-        valueOf: (check) => (check.displayName === '' ? t.restoreNoName : check.displayName),
+        valueOf: (check) =>
+          check.technique === undefined
+            ? check.displayName === ''
+              ? t.restoreNoName
+              : check.displayName
+            : t.checkTechniqueRow(check.displayName, check.technique),
       },
-      { key: 'result', label: t.checkResultColumn, valueOf: (check) => t.checkResult(check.outcome) },
+      {
+        key: 'result',
+        label: t.checkResultColumn,
+        valueOf: (check) =>
+          check.technique === undefined ? t.checkResult(check.outcome) : t.checkTechniqueResult(check.outcome),
+      },
     ],
     [t],
   );
@@ -195,6 +209,7 @@ export function PreferencesView({
         research: buildResearchExport(store.state),
         horaryJudgments: store.state.horaryJudgments,
         includeHoraryQuestions,
+        includeTechniques: true,
       });
       downloadText(fullExportFilename(now), `${JSON.stringify(archive, null, 2)}\n`, 'application/json');
       // Question text held back and judgments that could not be read exactly are counted, so the reader is told.
@@ -404,7 +419,10 @@ export function PreferencesView({
             ? (parsed as { people: readonly unknown[] }).people
             : [];
         const current = { astrayaVersion: APP_VERSION, swephVersion: await provider.version() };
-        const results = await checkExportedCalculations(result.value, rawPeople, provider, current);
+        const results = [
+          ...(await checkExportedCalculations(result.value, rawPeople, provider, current)),
+          ...(await checkExportedTechniques(result.value, parsed, provider, current)),
+        ];
         setChecks(results);
         const counts = { verified: 0, changed: 0, inconsistent: 0, 'no-artifact': 0, error: 0 };
         for (const { outcome } of results) counts[outcome.kind] += 1;
@@ -416,6 +434,7 @@ export function PreferencesView({
             counts.inconsistent,
             counts['no-artifact'],
             counts.error,
+            results.some((row) => row.technique !== undefined),
           ),
         });
       })
@@ -674,7 +693,9 @@ export function PreferencesView({
                   caption={t.checkResultsHeading}
                   columns={checkColumns}
                   rows={checks}
-                  getRowKey={(check) => check.id}
+                  getRowKey={(check) =>
+                    `${check.technique ?? 'natal'}:${check.id}:${check.outcome.kind === 'error' ? check.outcome.message : ''}`
+                  }
                 />
               )}
             </section>
