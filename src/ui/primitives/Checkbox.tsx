@@ -1,5 +1,3 @@
-import { useEffect, useRef } from 'react';
-
 /**
  * The shared checkbox primitive (#506/#508): one size, stroke, selected colour, focus ring,
  * label gap, disabled treatment, and minimum row target, shared with `Radio` so the two read
@@ -12,6 +10,8 @@ import { useEffect, useRef } from 'react';
  * @conventions A bare labelled checkbox, not wrapped in Field — checkboxes are usually one of several in a fieldset with its own <legend>, not a single labelled value; a caller wanting help/error text around a lone checkbox composes Field itself.
  * @exports Checkbox
  */
+import { useEffect, useRef } from 'react';
+
 export interface CheckboxProps {
   /** Plain text, or a node such as a `GlossaryTerm` trigger (#901). */
   readonly label: React.ReactNode;
