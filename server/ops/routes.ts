@@ -16,7 +16,14 @@ import type { Database } from '../db.ts';
 import { requireUser, type User } from '../auth/identity.ts';
 import { decodeHlc, isHlc } from '../../src/store/hlc.ts';
 import { CURRENT_KEY_VERSION, decryptPayload, encryptPayload, loadEncryptionKey } from './crypto.ts';
-import { isEntityPurged, isPurgeMarker, parseOpBody, recordPurgeAndErase } from './purge.ts';
+import {
+  erasePurgedTargets,
+  isEntityPurged,
+  isPurgeMarker,
+  parseOpBody,
+  recordPurge,
+  type PurgeTarget,
+} from './purge.ts';
 import { BODY_REQUIRED_ERROR, bodyObject } from '../request-body.ts';
 
 /** An HLC this far ahead of the server's own clock is quarantined (#105, #312). */
@@ -199,6 +206,7 @@ export function registerOpsRoutes(app: FastifyInstance, db: Database): void {
       // place to run that side effect between iterations.
       db.exec('BEGIN');
       const seqs: number[] = [];
+      const purgeTargets: PurgeTarget[] = [];
       try {
         for (const op of accepted) {
           const aheadByMs = decodeHlc(op.hlc).millis - now;
@@ -247,14 +255,17 @@ export function registerOpsRoutes(app: FastifyInstance, db: Database): void {
           }
           seqs.push(seq);
 
-          // Erased immediately, in the same transaction, rather than after commit: an
-          // earlier op in this same batch for the same entity must already be gone by
-          // the time this request returns, and the deny-list check above must already
-          // see this entity as purged for anything still left in the loop.
+          // Deny-listed immediately so the check above refuses later ops for this entity in
+          // the loop; the rows already stored are erased once, after the loop (#2094).
           if (marker) {
-            recordPurgeAndErase(db, user.id, body.entity, body.entityId, receivedAt, op.hlc, key);
+            recordPurge(db, user.id, body.entity, body.entityId, receivedAt);
+            purgeTargets.push({ entity: body.entity, entityId: body.entityId, markerHlc: op.hlc });
           }
         }
+        // One decrypting pass over the log for every purge marker in the batch, still inside
+        // the transaction: an earlier op in this batch for a purged entity is gone by the
+        // time this request returns, and a failure rolls the markers back with it.
+        erasePurgedTargets(db, user.id, purgeTargets, key);
         db.exec('COMMIT');
       } catch (error) {
         db.exec('ROLLBACK');

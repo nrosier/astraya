@@ -237,7 +237,7 @@
     "provisional": false,
     "copyrighted": true,
     "notes": "Reading use only.",
-    "used_by": ["src/astrology/profections.ts", "src/astrology/zodiacal-releasing.ts"]
+    "used_by": ["src/astrology/profections.ts", "src/astrology/triplicity.ts", "src/astrology/zodiacal-releasing.ts"]
   },
   {
     "id": "collier-celebrating-the-quality-of-four-2009",
@@ -636,7 +636,7 @@
     "status": "extracted",
     "provisional": false,
     "copyrighted": true,
-    "used_by": ["src/astrology/antiscia.ts", "src/astrology/planetary-condition.ts"],
+    "used_by": ["src/astrology/antiscia.ts", "src/astrology/planetary-condition.ts", "src/astrology/triplicity.ts"],
     "notes": "Year is the date of the work; the edition is Houlding 1999/2022."
   },
   {

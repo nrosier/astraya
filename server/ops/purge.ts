@@ -15,7 +15,7 @@
  * @module purge
  * @purpose Server-side right-to-erasure support: records a permanent per-user deny-list of purged `(entity, entityId)` pairs and erases their already-stored op rows (and, for a person, their saved Tier 2 results) the moment a purge marker op lands.
  * @conventions Another deliberate, narrow exception to ADR 0002's opaque-relay rule, in the same category as `deletion-impact.ts`: push-time parsing of an op's plaintext body costs nothing extra, since `server/ops/routes.ts` already holds that plaintext transiently right before encrypting it, but erasing already-written rows does require decrypting at-rest ciphertext. The purge marker's own row is preserved (matched by its `hlc`) so a later pull still tells every device the entity is gone.
- * @exports OpBody, parseOpBody, isPurgeMarker, isEntityPurged, recordPurgeAndErase
+ * @exports OpBody, PurgeTarget, parseOpBody, isPurgeMarker, isEntityPurged, recordPurge, erasePurgedTargets, recordPurgeAndErase
  */
 import type { Database } from '../db.ts';
 import { decryptPayload } from './crypto.ts';
@@ -73,16 +73,81 @@ interface PayloadRow {
   readonly iv: Buffer | null;
 }
 
+/** One purge to carry out: the entity and the `hlc` of the marker row that must survive its erasure. */
+export interface PurgeTarget {
+  readonly entity: string;
+  readonly entityId: string;
+  readonly markerHlc: string;
+}
+
+/** Records `(entity, entityId)` as permanently purged for this user; the deny-list half, with no log scan. */
+export function recordPurge(db: Database, userId: string, entity: string, entityId: string, purgedAt: string): void {
+  db.prepare(
+    'INSERT INTO purged_entities (user_id, entity, entity_id, purged_at) VALUES (?, ?, ?, ?) ' +
+      'ON CONFLICT (user_id, entity, entity_id) DO NOTHING',
+  ).run(userId, entity, entityId, purgedAt);
+}
+
 /**
- * Records `(entity, entityId)` as permanently purged for this user, then erases every
- * already-stored row naming it — except the purge marker's own row (matched by `hlc`),
- * which must survive so a future pull still tells every device "this is gone".
+ * Erases every already-stored row naming any of `targets`, in one decrypting pass over the
+ * user's log (#2094), except each target's own purge marker row (matched by `hlc`), which must
+ * survive so a future pull still tells every device "this is gone".
+ *
+ * Same result as erasing the targets one after another: when one entity is named twice, only
+ * the *last* marker's row survives (the later erasure used to delete the earlier marker's row).
  *
  * Not `SCAN_LIMIT`-bounded like `deletion-impact.ts`'s preview: that scan is a best-effort
  * estimate shown to a human, but this one has to be complete or a stale row could survive
  * and resurrect on a later pull. `MAX_OPS_PER_USER` (`server/ops/routes.ts`) already bounds
  * one user's table to a size this can afford to scan in full.
  */
+export function erasePurgedTargets(db: Database, userId: string, targets: readonly PurgeTarget[], key: Buffer): void {
+  if (targets.length === 0) return;
+
+  // entity -> entityId -> surviving marker hlc (the last one given wins, as in sequential erasure).
+  const survivors = new Map<string, Map<string, string>>();
+  for (const target of targets) {
+    let byId = survivors.get(target.entity);
+    if (!byId) {
+      byId = new Map();
+      survivors.set(target.entity, byId);
+    }
+    byId.set(target.entityId, target.markerHlc);
+  }
+
+  const rows = db
+    .prepare('SELECT seq, hlc, payload, iv FROM ops WHERE user_id = ?')
+    .all(userId) as unknown as PayloadRow[];
+  const del = db.prepare('DELETE FROM ops WHERE seq = ?');
+  for (const row of rows) {
+    if (!row.iv) continue;
+    let body: OpBody | undefined;
+    try {
+      body = parseOpBody(decryptPayload(row.payload, row.iv, key));
+    } catch {
+      continue;
+    }
+    if (body === undefined) continue;
+    const survivingHlc = survivors.get(body.entity)?.get(body.entityId);
+    if (survivingHlc === undefined || row.hlc === survivingHlc) continue;
+    del.run(row.seq);
+  }
+
+  // A purged person's saved AI interpretations go with them (#768): same transaction as the
+  // op-log erasure above. Scoped by `user_id`, so another user's results are untouched.
+  for (const [entity, byId] of survivors) {
+    if (entity !== PERSON_ENTITY) continue;
+    for (const entityId of byId.keys()) {
+      db.prepare('DELETE FROM interpretation_results WHERE user_id = ? AND person_id = ?').run(userId, entityId);
+      // A purged *partner* only loses the link (#1852): the reading stays and shows the "no longer in your list" line.
+      db.prepare(
+        'UPDATE interpretation_results SET partner_person_id = NULL WHERE user_id = ? AND partner_person_id = ?',
+      ).run(userId, entityId);
+    }
+  }
+}
+
+/** Records one purge and erases it at once: `recordPurge` then `erasePurgedTargets` for a single target. */
 export function recordPurgeAndErase(
   db: Database,
   userId: string,
@@ -92,33 +157,6 @@ export function recordPurgeAndErase(
   markerHlc: string,
   key: Buffer,
 ): void {
-  db.prepare(
-    'INSERT INTO purged_entities (user_id, entity, entity_id, purged_at) VALUES (?, ?, ?, ?) ' +
-      'ON CONFLICT (user_id, entity, entity_id) DO NOTHING',
-  ).run(userId, entity, entityId, purgedAt);
-
-  const rows = db
-    .prepare('SELECT seq, hlc, payload, iv FROM ops WHERE user_id = ?')
-    .all(userId) as unknown as PayloadRow[];
-  const del = db.prepare('DELETE FROM ops WHERE seq = ?');
-  for (const row of rows) {
-    if (row.hlc === markerHlc || !row.iv) continue;
-    let body: OpBody | undefined;
-    try {
-      body = parseOpBody(decryptPayload(row.payload, row.iv, key));
-    } catch {
-      continue;
-    }
-    if (body?.entity === entity && body.entityId === entityId) del.run(row.seq);
-  }
-
-  // A purged person's saved AI interpretations go with them (#768): same transaction as the
-  // op-log erasure above. Scoped by `user_id`, so another user's results are untouched.
-  if (entity === PERSON_ENTITY) {
-    db.prepare('DELETE FROM interpretation_results WHERE user_id = ? AND person_id = ?').run(userId, entityId);
-    // A purged *partner* only loses the link (#1852): the reading stays and shows the "no longer in your list" line.
-    db.prepare(
-      'UPDATE interpretation_results SET partner_person_id = NULL WHERE user_id = ? AND partner_person_id = ?',
-    ).run(userId, entityId);
-  }
+  recordPurge(db, userId, entity, entityId, purgedAt);
+  erasePurgedTargets(db, userId, [{ entity, entityId, markerHlc }], key);
 }

@@ -23,7 +23,7 @@
  * @module astrology/formula-parser
  * @purpose Parses and evaluates a restricted arithmetic expression (+, -, parentheses, decimal literals, named identifiers) over a caller-supplied identifier resolver — the engine behind user-defined points.
  * @conventions Hand-rolled recursive-descent tokenizer + parser + evaluator; no eval/Function/code-generation of any kind; grammar is addition/subtraction/unary-minus/parentheses/identifiers only, matching this codebase's own lot-formula shape; depth and length limits guard against pathological input.
- * @exports parseFormula, evaluateFormula, FormulaError, FormulaNode, IdentifierResolver
+ * @exports parseFormula, evaluateFormula, evaluateFormulaRate, FormulaError, FormulaNode, IdentifierResolver
  */
 import type { Degrees } from '../ephemeris/types.js';
 
@@ -210,4 +210,35 @@ export function evaluateFormula(source: string, resolve: IdentifierResolver): De
   const result = evaluateNode(node, resolve);
   if (!Number.isFinite(result)) throw new FormulaError('Formula did not evaluate to a finite number.');
   return norm360(result);
+}
+
+/**
+ * The rate of change of a formula (#2102). The grammar is linear, so the rate is the same expression
+ * over the operands' rates: a number literal is constant and contributes 0, an identifier resolves
+ * through `resolveRate`. The result is not wrapped by `norm360`, since a rate can be negative.
+ * Throws `FormulaError` on any parse or resolution failure, or a non-finite result.
+ */
+export function evaluateFormulaRate(source: string, resolveRate: IdentifierResolver): number {
+  const node = parseFormula(source);
+  const rate = evaluateRateNode(node, resolveRate);
+  if (!Number.isFinite(rate)) throw new FormulaError('Formula did not evaluate to a finite rate.');
+  return rate;
+}
+
+function evaluateRateNode(node: FormulaNode, resolveRate: IdentifierResolver): number {
+  switch (node.kind) {
+    case 'number':
+      return 0;
+    case 'identifier': {
+      const value = resolveRate(node.name);
+      if (value === undefined) throw new FormulaError(`Unknown point or body "${node.name}".`);
+      return value;
+    }
+    case 'negate':
+      return -evaluateRateNode(node.operand, resolveRate);
+    case 'add':
+      return evaluateRateNode(node.left, resolveRate) + evaluateRateNode(node.right, resolveRate);
+    case 'subtract':
+      return evaluateRateNode(node.left, resolveRate) - evaluateRateNode(node.right, resolveRate);
+  }
 }

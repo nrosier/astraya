@@ -82,7 +82,7 @@ const en = {
   detrimentTooltip: 'Detriment: the planet is in the sign opposite the one it rules, where it is weakened',
   fallTooltip: 'Fall: the planet is in the sign opposite its exaltation, where it is most weakened',
   triplicityTooltip:
-    'Triplicity: an essential dignity assigned by element (fire, earth, air, water) and by day/night sect',
+    'Triplicity: an essential dignity assigned by element (fire, earth, air, water) and by day/night sect, from the Dorothean table. For water signs Lilly gives Mars by day and by night; Astraya uses the Dorothean rulers (Venus by day, Mars by night).',
   boundTooltip:
     'Bound (term): a classical subdivision of the sign into unequal segments, each ruled by a different planet',
   faceTooltip: 'Face (decan): a 10° third of the sign, ruled by a planet in a fixed rotating order',
@@ -138,7 +138,7 @@ const en = {
     'Direct +4 or retrograde −5 (a first station scores as retrograde, a second as direct), plus fast +2 or slow −2 against mean speed. Avelar & Ribeiro, p. 197. The Sun and Moon get the speed points only. Blank when a stationary planet’s station type is unknown.',
   hayzLabel: 'Hayz',
   hayzTooltip:
-    "In hayz: of the chart's sect, on its own side of the horizon for that sect, and in a sign of its own gender (masculine for a diurnal planet, feminine for a nocturnal one).",
+    "In hayz: of the chart's sect, on its own side of the horizon for that sect, and in a sign of its own gender (masculine for a diurnal planet, feminine for a nocturnal one). The side of the horizon is judged by the planet's zodiac degree alone, ignoring its latitude, so a planet near the horizon (most often the Moon) can be counted on the other side of its true altitude.",
   besiegedLabel: 'Besieged',
   besiegedTooltip: 'Within conjunction orb of both Mars and Saturn at once, one on each side.',
   besiegedEased: (rescuers: string) => `eased by ${rescuers}`,
@@ -502,7 +502,7 @@ const nl: typeof en = {
     'Val (detriment): de planeet staat in het teken tegenover het teken dat ze heerst, waar ze verzwakt is',
   fallTooltip: 'Val: de planeet staat in het teken tegenover haar verheffing, waar ze het meest verzwakt is',
   triplicityTooltip:
-    'Triplicitiet: een essentiële waardigheid toegekend op basis van element (vuur, aarde, lucht, water) en dag-/nachtsect',
+    'Triplicitiet: een essentiële waardigheid toegekend op basis van element (vuur, aarde, lucht, water) en dag-/nachtsect, volgens de tabel van Dorotheus. Voor watertekens geeft Lilly Mars bij dag en bij nacht; Astraya gebruikt de heersers van Dorotheus (Venus bij dag, Mars bij nacht).',
   boundTooltip:
     'Bound (term): een klassieke onderverdeling van het teken in ongelijke segmenten, elk geheerst door een andere planeet',
   faceTooltip: 'Decaan: een derde van 10° van het teken, geheerst door een planeet in een vaste, roterende volgorde',
@@ -558,7 +558,7 @@ const nl: typeof en = {
     'Direct +4 of retrograde −5 (een eerste station telt als retrograde, een tweede als direct), plus snel +2 of traag −2 ten opzichte van de gemiddelde snelheid. Avelar & Ribeiro, blz. 197. De zon en de maan krijgen alleen de snelheidspunten. Leeg wanneer het stationstype van een stationaire planeet onbekend is.',
   hayzLabel: 'Hayz',
   hayzTooltip:
-    'In hayz: van de sect van de horoscoop, aan de eigen kant van de horizon voor die sect, en in een teken van het eigen geslacht (mannelijk voor een dagplaneet, vrouwelijk voor een nachtplaneet).',
+    'In hayz: van de sect van de horoscoop, aan de eigen kant van de horizon voor die sect, en in een teken van het eigen geslacht (mannelijk voor een dagplaneet, vrouwelijk voor een nachtplaneet). De kant van de horizon wordt alleen bepaald door de graad in de dierenriem, zonder de breedte van de planeet; een planeet dicht bij de horizon (meestal de Maan) kan daardoor aan de andere kant staan dan haar werkelijke hoogte.',
   besiegedLabel: 'Belegerd',
   besiegedTooltip: 'Binnen conjunctie-orb van zowel Mars als Saturnus tegelijk, één op elke kant.',
   besiegedEased: (rescuers: string) => `verlicht door ${rescuers}`,

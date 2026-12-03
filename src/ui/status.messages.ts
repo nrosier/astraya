@@ -66,6 +66,12 @@ const en = {
   synced: 'Synced',
   syncedDetail: (ago: string) => `Everything reached your server ${ago}.`,
 
+  skippedLabel: (n: string) => (n === '1' ? 'Synced, 1 change skipped' : `Synced, ${n} changes skipped`),
+  skippedDetail: (n: string) =>
+    n === '1'
+      ? 'The server sent 1 change this device could not use, so it was skipped. Everything else was applied. Export a copy to keep your data.'
+      : `The server sent ${n} changes this device could not use, so they were skipped. Everything else was applied. Export a copy to keep your data.`,
+
   heldBackLine: (n: string) =>
     n === '1'
       ? '1 note kept on this device only because it is too long to sync.'
@@ -128,6 +134,13 @@ const nl: typeof en = {
 
   synced: 'Gesynchroniseerd',
   syncedDetail: (ago: string) => `Alles is ${ago} bij je server aangekomen.`,
+
+  skippedLabel: (n: string) =>
+    n === '1' ? 'Gesynchroniseerd, 1 wijziging overgeslagen' : `Gesynchroniseerd, ${n} wijzigingen overgeslagen`,
+  skippedDetail: (n: string) =>
+    n === '1'
+      ? 'De server stuurde 1 wijziging die dit apparaat niet kon gebruiken, daarom is die overgeslagen. Al het andere is verwerkt. Exporteer een kopie om je gegevens te behouden.'
+      : `De server stuurde ${n} wijzigingen die dit apparaat niet kon gebruiken, daarom zijn ze overgeslagen. Al het andere is verwerkt. Exporteer een kopie om je gegevens te behouden.`,
 
   heldBackLine: (n: string) =>
     n === '1'
