@@ -29,6 +29,7 @@ interface FullExport {
   people: ExportedPerson[];
   research?: ExportedResearch; // #1194 — saved queries, pins and annotations; absent when there are none
   horary?: ExportedHorary; // #2090 — saved horary judgments and their record versions; absent when there are none
+  techniques?: ExportedTechniques; // #2132 — replayable artifacts for returns, secondary progression, solar arc and horary; absent when none were built
 }
 
 // #1194 — live items only, so deleted queries and unpinned pins are not carried.
@@ -225,6 +226,18 @@ Each judgment carries its own record version (2 today), separate from the export
 current-version judgments are exported, ordered by id; a judgment this build cannot read exactly, or one still on
 record version 1, is left out and counted in `omittedUnreadable`. The record is written as stored: the summary is never
 recomputed, so a reopened judgment shows what was judged when it was saved.
+
+#2132 added the optional top-level `techniques` block (owner decision 2026-12-03: store technique artifacts in the full
+export). It is additive, so the version stays v5, an older reader ignores it, and a file made without it, or in which no
+artifact could be built, has no `techniques` key at all. `asOf` is the UTC date the targets were taken at (12:00 UT).
+`people[]` holds, per person with a computed chart, the `CalculationArtifact`s of the solar return of that year, the first
+lunar return from that date, the secondary progression (Naibod) and the solar arc directions (solar arc, x1, direct);
+`horary[]` holds one artifact per exported horary judgment, cast at its question moment. Each artifact records the
+settings the engine really used (`technique.effectiveSnapshot`) beside the requested `snapshot`: a progression only the
+person's zodiac on default houses and orbs (#1935), a horary chart its own house system and the Lilly 1647 orbs. A
+technique that cannot be built (no return in range, no Web Crypto) is left out. "Check a calculation file…" recomputes
+each artifact from its own recorded inputs and reports it per technique: verified, changed (with the provenance that
+differs), inconsistent or unreadable. The exported chart tables are still not compared.
 
 The question text is written only when the user ticks "Include question text" in Preferences (off by default, Q1). When
 it is held back, the judgment still exports and `questionsExcluded` counts the judgments whose text was left out. A

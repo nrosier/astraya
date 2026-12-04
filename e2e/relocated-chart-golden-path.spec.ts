@@ -54,6 +54,7 @@ test('a saved relocation renders a chart and natal-vs-relocated comparison (#559
   await page.getByRole('button', { name: 'Save location', exact: true }).click();
   await expect(page.getByRole('option', { name: /Sydney \(-33\.8688, 151\.2093\)/ })).toBeAttached();
 
+  await expect(page.getByText(/The relocated chart uses the default zodiac and houses with/)).toBeVisible();
   await expect(page.locator('div.chart-wheel')).toBeVisible();
   const comparison = page.getByRole('table', { name: 'Natal vs. relocated' });
   await expect(comparison).toBeVisible();

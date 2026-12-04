@@ -45,6 +45,7 @@ import { useEngineBasisLine, withBasisItems } from './calculation-basis.js';
 import { calculationBasisMessages } from './calculation-basis.messages.js';
 import { usePersonCalculationSettings } from './person-calculation-settings.js';
 import { UnreadableSettingsNotice } from './UnreadableSettingsNotice.js';
+import { Notice } from './primitives/Notice.js';
 import { orbsOf } from '../chart/extended-settings.js';
 import { useStableBy, useStableMoment } from './use-stable-moment.js';
 import { PageHeader } from './PageHeader.js';
@@ -313,6 +314,7 @@ export function RelocatedChartView({
         basis={basisLine}
       />
       <ChartTypeSelector personId={personId} type="relocated" view={view} />
+      <Notice tone="info">{t.basisNotice(person.displayName || t.thisPerson)}</Notice>
 
       <div className="relocation-saved-places">
         <Select

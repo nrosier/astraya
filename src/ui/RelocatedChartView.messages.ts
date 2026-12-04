@@ -15,6 +15,8 @@ const en = {
     `A relocated chart keeps the exact birth moment but recomputes houses and angles for a different place, so it needs a complete birth record with a known time. ${name}’s does not have one yet. Fill in or correct it on the`,
   personPageLink: 'person page',
 
+  basisNotice: (name: string) =>
+    `The relocated chart uses the default zodiac and houses with ${name}’s orbs, rulers, custom points and fixed stars.`,
   heading: (name: string) => `${name}’s Relocated Chart`,
   headingFallback: 'Relocated Chart',
   hint: 'The birth moment stays fixed; only the place changes. Planetary positions are identical to the natal chart — only houses, angles, and anything derived from the Ascendant (Vertex, Fortune, Spirit) move.',
@@ -53,6 +55,8 @@ const nl: typeof en = {
     `Een verplaatste horoscoop houdt het exacte geboortemoment vast maar herberekent huizen en assen voor een andere plaats, dus is een volledig geboorterecord met een bekende tijd vereist. Dat van ${name} is nog niet compleet. Vul het aan of corrigeer het op de`,
   personPageLink: 'persoonspagina',
 
+  basisNotice: (name: string) =>
+    `De verplaatste horoscoop gebruikt de standaarddierenriem en -huizen met de orbs, heersers, eigen punten en vaste sterren van ${name}.`,
   heading: (name: string) => `Verplaatste horoscoop van ${name}`,
   headingFallback: 'Verplaatste horoscoop',
   hint: 'Het geboortemoment blijft vast; alleen de plaats verandert. Planeetposities zijn identiek aan de geboortehoroscoop — alleen huizen, assen en wat van de Ascendant is afgeleid (Vertex, Fortuna, Lot van de Geest) verschuiven.',

@@ -6,7 +6,7 @@
  * silently execute it.
  */
 import { describe, expect, it } from 'vitest';
-import { evaluateFormula, FormulaError, parseFormula } from '../src/astrology/formula-parser.js';
+import { evaluateFormula, evaluateFormulaRate, FormulaError, parseFormula } from '../src/astrology/formula-parser.js';
 
 const resolver = (values: Record<string, number>) => (name: string) => values[name.toLowerCase()];
 
@@ -115,5 +115,23 @@ describe('parseFormula adversarial input (#566)', () => {
       left: { kind: 'add', left: { kind: 'identifier', name: 'sun' }, right: { kind: 'identifier', name: 'moon' } },
       right: { kind: 'identifier', name: 'mars' },
     });
+  });
+});
+
+describe('evaluateFormulaRate (#2102)', () => {
+  it('passes an operand rate through and lets the literal contribute 0', () => {
+    expect(evaluateFormulaRate('asc + 7', resolver({ asc: 264 }))).toBe(264);
+  });
+
+  it('returns a negative rate unwrapped', () => {
+    expect(evaluateFormulaRate('sun - asc', resolver({ sun: 1, asc: 264 }))).toBe(-263);
+  });
+
+  it('gives 0 for a literal alone', () => {
+    expect(evaluateFormulaRate('30', resolver({}))).toBe(0);
+  });
+
+  it('throws FormulaError for an unknown name', () => {
+    expect(() => evaluateFormulaRate('sun + nibiru', resolver({ sun: 1 }))).toThrow(FormulaError);
   });
 });

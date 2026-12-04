@@ -9,7 +9,7 @@
  */
 import type { ImportError } from '../domain/full-export-importer.js';
 import type { ResearchPreview } from '../domain/research-export.js';
-import type { CalculationCheckOutcome } from '../domain/full-export-check.js';
+import type { CalculationCheckOutcome, TechniqueKind } from '../domain/full-export-check.js';
 import type { ProvenanceDifference } from '../domain/calculation-artifact.js';
 import type { HoraryRestorePreview } from '../domain/horary-export.js';
 
@@ -55,6 +55,13 @@ interface CheckScopeWords {
   readonly natalVerified: string;
   /** Appended to every row: exported chart tables are never compared by this check. */
   readonly tablesNotCompared: string;
+  /** Replaces the outcome word on a verified technique row (#2132): the artifact was recomputed from its recorded inputs and matched. */
+  readonly techniqueVerified: string;
+  /** The staged summary's closing sentence when the file also holds technique artifacts (#2132). */
+  readonly summaryWithTechniques: string;
+  /** Names a technique row: the person (or the horary judgment) and the technique. */
+  readonly techniques: Record<TechniqueKind, string>;
+  readonly horaryJudgment: string;
 }
 
 function formatCheckResult(
@@ -72,12 +79,56 @@ function formatCheckResult(
 const enCheckScopeWord: CheckScopeWords = {
   natalVerified: 'Natal calculation verified.',
   tablesNotCompared: 'Exported chart tables not compared.',
+  techniqueVerified: 'Technique calculation verified.',
+  summaryWithTechniques:
+    'Natal and technique calculations (returns, progression, solar arc, horary) were checked; the exported chart tables were not compared.',
+  techniques: {
+    transit: 'transits',
+    synastry: 'synastry',
+    'primary-directions': 'primary directions',
+    'solar-return': 'solar return',
+    'lunar-return': 'lunar return',
+    'secondary-progression': 'secondary progression',
+    'solar-arc': 'solar arc',
+    horary: 'horary',
+  },
+  horaryJudgment: 'Horary judgment',
 };
 
 const nlCheckScopeWord: CheckScopeWords = {
   natalVerified: 'Geboortehoroscoop-berekening geverifieerd.',
   tablesNotCompared: 'Geëxporteerde horoscooptabellen niet vergeleken.',
+  techniqueVerified: 'Techniekberekening geverifieerd.',
+  summaryWithTechniques:
+    'Geboortehoroscoop- en techniekberekeningen (terugkeren, progressie, zonneboog, horarie) zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.',
+  techniques: {
+    transit: 'transits',
+    synastry: 'synastrie',
+    'primary-directions': 'primaire directies',
+    'solar-return': 'zonneterugkeer',
+    'lunar-return': 'maanterugkeer',
+    'secondary-progression': 'secundaire progressie',
+    'solar-arc': 'zonneboog',
+    horary: 'horarie',
+  },
+  horaryJudgment: 'Horarie-oordeel',
 };
+
+function formatTechniqueResult(
+  outcome: CalculationCheckOutcome,
+  words: CheckOutcomeWords,
+  fieldWords: ProvenanceFieldWords,
+  scope: CheckScopeWords,
+): string {
+  if (outcome.kind === 'verified') return scope.techniqueVerified;
+  const base = formatCheckOutcome(outcome, words, fieldWords);
+  return /[.!?]$/.test(base) ? base : `${base}.`;
+}
+
+function formatTechniqueRow(name: string, technique: TechniqueKind, scope: CheckScopeWords): string {
+  const label = scope.techniques[technique];
+  return name === '' ? `${scope.horaryJudgment}: ${label}` : `${name}: ${label}`;
+}
 
 const enProvenanceFieldWord: ProvenanceFieldWords = {
   astrayaVersion: 'app version',
@@ -157,6 +208,7 @@ const en = {
     'Restore people from a full export made on this or another device, or import birth records from an AAF file made by another astrology program. Nothing is written until you review and confirm it.',
   restoreFromFile: 'Restore from File...',
   restorePreparing: 'Reading the file…',
+  restoreFromFileName: (name: string) => `From ${name}`,
   restoreInvalidJson: 'This file is not valid JSON.',
   restoreInvalid: (error: ImportError): string => {
     switch (error.kind) {
@@ -246,8 +298,19 @@ const en = {
   checkResultColumn: 'Result',
   checkResult: (outcome: CalculationCheckOutcome): string =>
     formatCheckResult(outcome, enCheckOutcomeWord, enProvenanceFieldWord, enCheckScopeWord),
-  checkStaged: (verified: number, changed: number, inconsistent: number, noArtifact: number, error: number): string =>
-    `${String(verified)} verified, ${String(changed)} changed, ${String(inconsistent)} inconsistent, ${String(noArtifact)} with no calculation to check, ${String(error)} could not be checked. Only natal calculations were checked; the exported chart tables were not compared.`,
+  checkTechniqueResult: (outcome: CalculationCheckOutcome): string =>
+    formatTechniqueResult(outcome, enCheckOutcomeWord, enProvenanceFieldWord, enCheckScopeWord),
+  checkTechniqueRow: (name: string, technique: TechniqueKind): string =>
+    formatTechniqueRow(name, technique, enCheckScopeWord),
+  checkStaged: (
+    verified: number,
+    changed: number,
+    inconsistent: number,
+    noArtifact: number,
+    error: number,
+    withTechniques = false,
+  ): string =>
+    `${String(verified)} verified, ${String(changed)} changed, ${String(inconsistent)} inconsistent, ${String(noArtifact)} with no calculation to check, ${String(error)} could not be checked. ${withTechniques ? enCheckScopeWord.summaryWithTechniques : 'Only natal calculations were checked; the exported chart tables were not compared.'}`,
   checkFailed: (message: string): string => `The check failed: ${message}`,
 };
 
@@ -313,6 +376,7 @@ const nl: typeof en = {
     'Herstel personen uit een volledige export, gemaakt op dit of een ander apparaat, of importeer geboortegegevens uit een AAF-bestand van een ander astrologieprogramma. Er wordt niets geschreven voordat je het hebt bekeken en bevestigd.',
   restoreFromFile: 'Herstellen uit bestand...',
   restorePreparing: 'Bestand wordt gelezen…',
+  restoreFromFileName: (name: string) => `Uit ${name}`,
   restoreInvalidJson: 'Dit bestand is geen geldige JSON.',
   restoreInvalid: (error: ImportError): string => {
     switch (error.kind) {
@@ -404,8 +468,19 @@ const nl: typeof en = {
   checkResultColumn: 'Resultaat',
   checkResult: (outcome: CalculationCheckOutcome): string =>
     formatCheckResult(outcome, nlCheckOutcomeWord, nlProvenanceFieldWord, nlCheckScopeWord),
-  checkStaged: (verified: number, changed: number, inconsistent: number, noArtifact: number, error: number): string =>
-    `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(inconsistent)} inconsistent, ${String(noArtifact)} zonder berekening om te controleren, ${String(error)} konden niet worden gecontroleerd. Alleen geboortehoroscoop-berekeningen zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.`,
+  checkTechniqueResult: (outcome: CalculationCheckOutcome): string =>
+    formatTechniqueResult(outcome, nlCheckOutcomeWord, nlProvenanceFieldWord, nlCheckScopeWord),
+  checkTechniqueRow: (name: string, technique: TechniqueKind): string =>
+    formatTechniqueRow(name, technique, nlCheckScopeWord),
+  checkStaged: (
+    verified: number,
+    changed: number,
+    inconsistent: number,
+    noArtifact: number,
+    error: number,
+    withTechniques?: boolean,
+  ): string =>
+    `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(inconsistent)} inconsistent, ${String(noArtifact)} zonder berekening om te controleren, ${String(error)} konden niet worden gecontroleerd. ${withTechniques === true ? nlCheckScopeWord.summaryWithTechniques : 'Alleen geboortehoroscoop-berekeningen zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.'}`,
   checkFailed: (message: string): string => `De controle is mislukt: ${message}`,
 };
 

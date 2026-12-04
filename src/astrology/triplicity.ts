@@ -2,11 +2,15 @@
  * Triplicity rulers: day, night and participating (#26).
  *
  * Each of the four elements has three rulers rather than one, following the
- * table set out by Dorotheus and reproduced by Lilly in Christian Astrology —
- * the version most traditional astrologers use today, as distinct from
- * Ptolemy's own (differently-assigned, participating-ruler-free) triplicity
- * table in the Tetrabiblos. This module implements only the Dorothean/Lilly
- * table; it does not attempt to also model Ptolemy's variant.
+ * Dorothean table (Brennan, Hellenistic Astrology (2017), ch. 8, pp. 267-268,
+ * Table 8.1, after Dorotheus, Carmen 1.1), as distinct from Ptolemy's own
+ * (differently-assigned, participating-ruler-free) triplicity table in the
+ * Tetrabiblos. This module implements only the Dorothean table; it does not
+ * attempt to also model Ptolemy's variant.
+ *
+ * Lilly differs for water: he gives Mars as ruler of the watery triplicity by
+ * day and by night (Christian Astrology, Book I ch. X and ch. XVIII). Astraya
+ * keeps the Dorothean table (owner decision on #2101).
  *
  * Which ruler applies — day or night — depends on the sect of the chart
  * (whether the Sun is above or below the horizon), which this module does not
@@ -17,7 +21,7 @@
 /**
  * @module Triplicity
  * @purpose Resolves the day/night/participating triplicity rulers for an element or longitude.
- * @conventions Implements only the Dorothean/Lilly triplicity table (as reproduced in Christian Astrology), not Ptolemy's differently-assigned, participating-ruler-free variant; which ruler (day/night) applies depends on chart sect, computed elsewhere (sect.ts) and passed in by the caller.
+ * @conventions Implements only the Dorothean triplicity table (Brennan 2017, Table 8.1); Lilly's Mars-only water triplicity is not offered (#2101), nor Ptolemy's differently-assigned, participating-ruler-free variant; which ruler (day/night) applies depends on chart sect, computed elsewhere (sect.ts) and passed in by the caller.
  * @exports triplicityRulersOf, triplicityRulersAt, triplicityRoleOf
  */
 import { bodyByKey } from './bodies.js';

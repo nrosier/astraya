@@ -120,6 +120,11 @@ export interface SyncCursor {
    * syncing some of its own history with nothing to show for it.
    */
   readonly quarantined?: readonly Hlc[];
+  /**
+   * Relay sequence numbers of pulled rows this device could not use (#2092), bounded to the newest few hundred. The
+   * pull cursor moves past them, so this is what keeps the skipped count visible across a later clean poll and a reload.
+   */
+  readonly skipped?: readonly number[];
 }
 
 /** The result of merging records from a peer: what changed, and what could not be used. */
@@ -138,6 +143,12 @@ function isSyncCursor(value: unknown): value is SyncCursor {
   if (
     cursor.quarantined !== undefined &&
     !(Array.isArray(cursor.quarantined) && cursor.quarantined.every((hlc) => typeof hlc === 'string'))
+  ) {
+    return false;
+  }
+  if (
+    cursor.skipped !== undefined &&
+    !(Array.isArray(cursor.skipped) && cursor.skipped.every((seq) => typeof seq === 'number'))
   ) {
     return false;
   }

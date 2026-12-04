@@ -13,7 +13,7 @@
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actWaitFor } from './act-wait-for.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -320,6 +320,126 @@ describe('adoption on sign-in with existing local data (#109)', () => {
       const decision = await reopenedAnonymous.getAdoptionDecision();
       reopenedAnonymous.close();
       expect(decision).toBe('declined');
+    } finally {
+      unmount(root, container);
+    }
+  });
+});
+
+describe('adoption when the relay skips operations (#2093)', () => {
+  /** Answers the first `rounds` pushes as if the relay had skipped every op in them, storing none. */
+  function skipPushes(rounds: number): void {
+    let remaining = rounds;
+    const previous = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'POST' && typeof input === 'string' && input.includes('/api/ops') && remaining > 0) {
+        remaining -= 1;
+        const sent = (
+          JSON.parse(typeof init.body === 'string' ? init.body : '{}') as { ops: { hlc: string }[] }
+        ).ops.map((op) => op.hlc);
+        return new Response(JSON.stringify({ seqs: [], skipped: sent }), { status: 200 });
+      }
+      return previous(input, init);
+    };
+  }
+
+  async function adoptWithSkips(rounds: number): Promise<{ quarantined: number; relayOps: number }> {
+    const anonymous = await openStore();
+    await anonymous.mutate([{ entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' }]);
+    anonymous.close();
+    const { container, root } = mount();
+    try {
+      await actWaitFor(() => {
+        expect(latest?.status.kind).toBe('ready');
+      }, WAIT);
+      await act(async () => {
+        await latest?.signIn('alice', 'correct-horse-battery');
+      });
+      await actWaitFor(() => {
+        expect(latest?.adoption?.recordCount).toBe(1);
+      }, WAIT);
+      skipPushes(rounds);
+      await act(async () => {
+        await latest?.resolveAdoption(true);
+      });
+      await actWaitFor(() => {
+        expect(latest?.user?.username).toBe('alice');
+      }, WAIT);
+      const store = latest?.status.kind === 'ready' ? latest.status.store : undefined;
+      const cursor = await store?.getSyncCursor();
+      const raw = new DatabaseSync(dbPath, { readOnly: true });
+      const row = raw.prepare('SELECT COUNT(*) AS count FROM ops').get() as { count: number };
+      raw.close();
+      return { quarantined: cursor?.quarantined?.length ?? 0, relayOps: row.count };
+    } finally {
+      unmount(root, container);
+    }
+  }
+
+  it('lands the records on the relay when a skip clears on the retry', async () => {
+    const result = await adoptWithSkips(1);
+    expect(result.relayOps).toBeGreaterThanOrEqual(1);
+    expect(result.quarantined).toBe(0);
+  });
+
+  it('records a record the relay keeps refusing on the account, so it is reported rather than lost', async () => {
+    const result = await adoptWithSkips(2);
+    expect(result.quarantined).toBe(1);
+  });
+});
+
+describe('adoption interrupted inside switchTo (#2093)', () => {
+  it('records no decision, asks again, and converges with one copy of each record on the relay', async () => {
+    const anonymous = await openStore();
+    await anonymous.mutate([{ entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' }]);
+    anonymous.close();
+    const { container, root } = mount();
+    try {
+      await actWaitFor(() => {
+        expect(latest?.status.kind).toBe('ready');
+      }, WAIT);
+      await act(async () => {
+        await latest?.signIn('alice', 'correct-horse-battery');
+      });
+      await actWaitFor(() => {
+        expect(latest?.adoption?.recordCount).toBe(1);
+      }, WAIT);
+
+      // The push lands, then opening the account store fails: the switch is interrupted after the relay has the
+      // records and before the account store does.
+      const open = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+        throw new Error('interrupted');
+      });
+      await act(async () => {
+        await expect(latest?.resolveAdoption(true)).rejects.toThrow('interrupted');
+      });
+      open.mockRestore();
+      expect(latest?.user).toBeUndefined();
+
+      const interrupted = await openStore();
+      const decision = await interrupted.getAdoptionDecision();
+      interrupted.close();
+      expect(decision).toBeUndefined();
+
+      // A second sign-in offers the same records again; accepting converges.
+      await act(async () => {
+        await latest?.signIn('alice', 'correct-horse-battery');
+      });
+      await actWaitFor(() => {
+        expect(latest?.adoption?.recordCount).toBe(1);
+      }, WAIT);
+      await act(async () => {
+        await latest?.resolveAdoption(true);
+      });
+      await actWaitFor(() => {
+        expect(latest?.user?.username).toBe('alice');
+      }, WAIT);
+      expect(latest?.status.kind === 'ready' && latest.status.store.state.people.get('p1')?.displayName).toBe('Ada');
+
+      const raw = new DatabaseSync(dbPath, { readOnly: true });
+      const row = raw.prepare('SELECT COUNT(*) AS count FROM ops').get() as { count: number };
+      raw.close();
+      expect(row.count).toBe(1);
     } finally {
       unmount(root, container);
     }

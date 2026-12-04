@@ -16,6 +16,12 @@ describe('isAboveHorizon (#28)', () => {
     expect(isAboveHorizon(ascendant, ascendant)).toBe(false); // exactly on the ascendant: rising, not yet above
   });
 
+  it('isAboveHorizon is the projected-ecliptic half: 180 to 360 degrees past the Ascendant', () => {
+    expect(isAboveHorizon(180, 0)).toBe(true);
+    expect(isAboveHorizon(179.999, 0)).toBe(false);
+    expect(isAboveHorizon(0, 0)).toBe(false);
+  });
+
   it('wraps longitude and ascendant before comparing', () => {
     const ascendant = 350;
     expect(isAboveHorizon(340, ascendant)).toBe(true); // 340 is 350 past the ascendant, wrapped
