@@ -236,6 +236,52 @@
               {
                 "group": ["**/tools/**", "tools/*"],
                 "message": "tools/ is build-time only and must never reach the browser bundle."
+              },
+              {
+                "group": ["**/server/interpretation/**", "server/interpretation/*"],
+                "message": "The Tier 2 LLM client is server-only. src/ calls the same-origin /api/interpretation route instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/ephemeris/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/tools/**", "tools/*"],
+                "message": "tools/ is build-time only and must never reach the browser bundle."
+              },
+              {
+                "group": ["**/server/interpretation/**", "server/interpretation/*"],
+                "message": "The Tier 2 LLM client is server-only. src/ calls the same-origin /api/interpretation route instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["server/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "sweph-wasm",
+                "message": "Swiss Ephemeris is only reachable through src/ephemeris/. Use EphemerisProvider."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["**/tools/**", "tools/*"],
+                "message": "tools/ is build-time only and must never be imported by the server runtime."
               }
             ]
           }
