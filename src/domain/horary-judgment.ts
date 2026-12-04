@@ -13,7 +13,7 @@
  * prohibitors): horary's own tradition never uses the outer planets, nodes, or asteroids in this
  * role, matching the same scope `planetary-condition.ts`/`reception.ts` already use.
  *
- * Prohibition uses relative-motion estimates when positions are supplied. Frustration is reported
+ * Prohibition uses solved aspect roots when the caller supplies them (#2177), otherwise relative-motion estimates. Frustration is reported
  * when a significator changes sign before that estimate can perfect; refranation is reported when
  * a supplied station forecast turns a significator retrograde/direct before perfection.
  * Frustration follows Lilly (Christian Astrology, 1647, Book I, p. 72): a swift planet would join a more ponderous one, but a third planet
@@ -23,8 +23,8 @@
 /**
  * @module domain/horary-judgment
  * @purpose Horary significator selection, perfection and impediment detection, reception, and relative-motion timing.
- * @conventions Scoped to the seven classical planets; forward station forecasts are supplied by the caller because ChartData has no future ephemeris context. Collection follows Lilly (Christian Astrology, 1647, p. 126): both significators cast an aspect to a weightier planet than themselves and both receive it in an essential dignity. The weight is the sphere order of `HORARY_PLANET_IDS` (Lilly p. 108: application goes from the lighter to the more ponderous; p. 113: Saturn, Jupiter and Mars are the ponderous planets). Without positions and a sect/rulership context, collection cannot be established and is not reported. Which contact comes first (interference, sign change, refranation) is a constant-speed estimate from the current relative speed (`timeToPerfect`), not a solved ephemeris time.
- * @exports HORARY_PLANET_IDS, Significator, significatorOf, PerfectionKind, PerfectionResult, HoraryMotionForecast, judgePerfection, CollectionContext, orderIsEstimated, HoraryJudgmentOptions, HoraryMoonInput, HoraryJudgment, receptionAidsPerfection, judgeHorary, HORARY_PRACTITIONER_KEYS, HoraryPractitionerKey, HoraryPractitionerInput, HORARY_PRACTITIONER_REASON_MAX_CHARACTERS, HORARY_PRACTITIONER_REASONS, practitionerInputFor
+ * @conventions Scoped to the seven classical planets; forward station forecasts are supplied by the caller because ChartData has no future ephemeris context. Collection follows Lilly (Christian Astrology, 1647, p. 126): both significators cast an aspect to a weightier planet than themselves and both receive it in an essential dignity. The weight is the sphere order of `HORARY_PLANET_IDS` (Lilly p. 108: application goes from the lighter to the more ponderous; p. 113: Saturn, Jupiter and Mars are the ponderous planets). Without positions and a sect/rulership context, collection cannot be established and is not reported. Which contact comes first (interference, sign change, refranation) is solved from ephemeris roots (exact aspect, station, sign ingress) by `judgeHoraryWithMotion` (#2177); a contact without a solved root keeps the constant-speed estimate (`timeToPerfect`) and stays labelled estimated.
+ * @exports HORARY_PLANET_IDS, Significator, significatorOf, PerfectionKind, PerfectionResult, HoraryMotionForecast, judgePerfection, CollectionContext, contactKey, orderIsEstimated, HoraryJudgmentOptions, HoraryMoonInput, HoraryJudgment, receptionAidsPerfection, judgeHorary, judgeHoraryWithMotion, HORARY_PRACTITIONER_KEYS, HoraryPractitionerKey, HoraryPractitionerInput, HORARY_PRACTITIONER_REASON_MAX_CHARACTERS, HORARY_PRACTITIONER_REASONS, practitionerInputFor
  */
 import { bodyById, bodyByKey } from '../astrology/bodies.js';
 import { aspectMotionOf, type Aspect } from '../astrology/aspects.js';
@@ -33,6 +33,8 @@ import { horaryConsiderations, isRadical, type HoraryConsideration, type HoraryI
 import { mutualReceptionBetween, receptionsOf, type MutualReceptionResult } from '../astrology/reception.js';
 import type { Sect } from '../astrology/sect.js';
 import { signIndex } from '../astrology/signs.js';
+import { findFirstAspectRoots } from '../astrology/aspect-roots.js';
+import { findSignIngresses } from '../astrology/sign-ingress.js';
 import { findStations } from '../astrology/stations.js';
 import type { BodyId, BodyPosition, Degrees, EphemerisProvider, JulianDayUT } from '../ephemeris/types.js';
 import type { ChartData } from './chart-compute.js';
@@ -117,8 +119,16 @@ export interface PerfectionResult {
   /** The carrying/collecting/prohibiting body, set for every kind but `'directAspect'`/`'none'`. */
   readonly thirdBody?: BodyId;
   readonly thirdBodyKey?: string;
-  /** Linear relative-motion estimate from the current chart to exactness, in days. */
+  /**
+   * Days from the question moment to exactness: a solved ephemeris root when `fromEphemeris` is true, otherwise a
+   * linear relative-motion estimate from the current chart (#2177).
+   */
   readonly timeToPerfectDays?: number;
+  /**
+   * True when `timeToPerfectDays` and every contact whose order chose this kind were solved from ephemeris roots
+   * (#2177). Absent otherwise, and the UI then labels the time and the order as estimated.
+   */
+  readonly fromEphemeris?: true;
   readonly impedimentBody?: BodyId;
   /**
    * Other rules that also held, in the code's fixed order, never the chosen kind (#1960). Absent when none. It only
@@ -190,8 +200,12 @@ function collectionHolds(
   return collectorOf(aspects, others, querent, quesited, positions, context) !== undefined;
 }
 
-/** Whether the order of a perfection kind rests on constant-speed estimates, so the UI labels it as estimated. */
-export function orderIsEstimated(kind: PerfectionKind): boolean {
+/**
+ * Whether the order of a perfection kind rests on constant-speed estimates, so the UI labels it as estimated. An order
+ * solved from ephemeris roots (`fromEphemeris`, #2177) is not estimated.
+ */
+export function orderIsEstimated(kind: PerfectionKind, fromEphemeris?: boolean): boolean {
+  if (fromEphemeris === true) return false;
   return kind === 'prohibition' || kind === 'frustration' || kind === 'signChange' || kind === 'refranation';
 }
 
@@ -206,6 +220,21 @@ export interface HoraryMotionForecast {
   readonly stationDays?: ReadonlyMap<BodyId, number>;
   /** Days from the question moment to a significator's next sign change under its current motion. */
   readonly signChangeDays?: ReadonlyMap<BodyId, number>;
+  /**
+   * Solved days from the question moment to each aspect's exact moment, keyed by `contactKey` (#2177). A contact
+   * missing here is unsettled and falls back to the constant-speed estimate.
+   */
+  readonly contactDays?: ReadonlyMap<string, number>;
+  /**
+   * True when `stationDays` and `signChangeDays` are solved roots over a search window, so a body absent from them has
+   * no such event there (#2177). Absent for caller-supplied or estimated forecasts.
+   */
+  readonly solved?: boolean;
+}
+
+/** The key of an unordered body pair in `HoraryMotionForecast.contactDays`. */
+export function contactKey(a: BodyId, b: BodyId): string {
+  return `${Math.min(a, b)}:${Math.max(a, b)}`;
 }
 
 function timeToPerfect(aspect: Aspect, positions: readonly BodyPosition[] | undefined): number | undefined {
@@ -237,8 +266,19 @@ export function judgePerfection(
   const direct = aspectBetween(aspects, querent, quesited);
   const others = HORARY_PLANET_IDS.filter((id) => id !== querent && id !== quesited);
 
+  // A contact's time: the solved root when the forecast has one, else the constant-speed estimate (#2177).
+  const timingOf = (aspect: Aspect): { readonly days: number | undefined; readonly solved: boolean } => {
+    const root = motionForecast?.contactDays?.get(contactKey(aspect.bodyA, aspect.bodyB));
+    return root === undefined
+      ? { days: timeToPerfect(aspect, positions), solved: false }
+      : { days: root, solved: true };
+  };
+  const solvedFlag = (...solved: readonly boolean[]): { readonly fromEphemeris?: true } =>
+    solved.every(Boolean) ? { fromEphemeris: true } : {};
+
   if (perfects(direct)) {
-    const directTiming = timeToPerfect(direct, positions);
+    const directRoot = timingOf(direct);
+    const directTiming = directRoot.days;
     // Every impediment that holds for the direct aspect is collected in the fixed order below; the first is the
     // reported kind and the rest are `alsoApplies` (#1960, practitioner note). The order is the code's own choice.
     const held: PerfectionResult[] = [];
@@ -247,7 +287,8 @@ export function judgePerfection(
     prohibition: for (const third of others) {
       for (const target of [querent, quesited]) {
         const toThird = aspectBetween(aspects, third, target);
-        const interferenceTiming = toThird === undefined ? undefined : timeToPerfect(toThird, positions);
+        const interference = toThird === undefined ? undefined : timingOf(toThird);
+        const interferenceTiming = interference?.days;
         const perfectsFirst =
           interferenceTiming !== undefined && directTiming !== undefined
             ? interferenceTiming < directTiming
@@ -262,6 +303,7 @@ export function judgePerfection(
             thirdBody: third,
             thirdBodyKey: bodyById(third)?.key ?? String(third),
             ...(interferenceTiming === undefined ? {} : { timeToPerfectDays: interferenceTiming }),
+            ...solvedFlag(interference?.solved === true, directRoot.solved),
           });
           break prohibition;
         }
@@ -274,7 +316,8 @@ export function judgePerfection(
       for (const target of [querent, quesited]) {
         const toTarget = aspectBetween(aspects, third, target);
         if (!perfects(toTarget)) continue;
-        const reachTiming = timeToPerfect(toTarget, positions);
+        const reach = timingOf(toTarget);
+        const reachTiming = reach.days;
         const reachesFirst =
           reachTiming !== undefined && directTiming !== undefined
             ? reachTiming < directTiming
@@ -287,6 +330,7 @@ export function judgePerfection(
             thirdBodyKey: bodyById(third)?.key ?? String(third),
             impedimentBody: target,
             ...(reachTiming === undefined ? {} : { timeToPerfectDays: reachTiming }),
+            ...solvedFlag(reach.solved, directRoot.solved),
           });
           break frustration;
         }
@@ -301,6 +345,7 @@ export function judgePerfection(
           aspect: direct,
           ...(directTiming === undefined ? {} : { timeToPerfectDays: directTiming }),
           impedimentBody: body,
+          ...solvedFlag(directRoot.solved, motionForecast?.solved === true),
         });
       }
       const signChangeDays = motionForecast?.signChangeDays?.get(body);
@@ -310,6 +355,7 @@ export function judgePerfection(
           aspect: direct,
           ...(directTiming === undefined ? {} : { timeToPerfectDays: directTiming }),
           impedimentBody: body,
+          ...solvedFlag(directRoot.solved, motionForecast?.solved === true),
         });
       }
     }
@@ -319,6 +365,7 @@ export function judgePerfection(
         kind: 'directAspect',
         aspect: direct,
         ...(directTiming === undefined ? {} : { timeToPerfectDays: directTiming }),
+        ...solvedFlag(directRoot.solved),
       };
     }
     return withAlsoApplies(
@@ -518,18 +565,64 @@ export function practitionerInputFor(
   }));
 }
 
-function signChangeDays(position: BodyPosition): number | undefined {
-  if (position.longitudeSpeed === 0) return undefined;
-  const sign = signIndex(position.longitude);
-  const boundary = position.longitudeSpeed > 0 ? (sign + 1) * 30 : sign * 30;
-  const distance =
-    position.longitudeSpeed > 0
-      ? (boundary - position.longitude + 360) % 360
-      : (position.longitude - boundary + 360) % 360;
-  return distance === 0 ? 0 : distance / Math.abs(position.longitudeSpeed);
+/** The longest forward search, in days: past a year no horary perfection is read, so an unsettled contact stays estimated. */
+const MAX_SEARCH_DAYS = 365;
+
+/**
+ * Solves the order of the contacts from the real ephemeris (#2177, owner decision: solve, do not estimate). Over one
+ * window starting at the question moment it finds, for every major aspect that involves a significator, the first
+ * exact moment (a root of the separation minus the aspect angle), each significator's first station and its first
+ * sign ingress, all by sample-then-bisect to a second. The window is twice the longest constant-speed estimate among
+ * those contacts, at least 30 days and at most `MAX_SEARCH_DAYS`. A contact with no root in the window keeps its
+ * estimate and the result stays labelled estimated.
+ */
+async function solveMotionForecast(
+  data: ChartData,
+  questionJd: JulianDayUT,
+  provider: EphemerisProvider,
+  significators: readonly BodyId[],
+): Promise<HoraryMotionForecast> {
+  const contacts = data.aspects.filter(
+    (found) =>
+      found.aspect.family === 'major' &&
+      HORARY_PLANET_IDS.includes(found.bodyA) &&
+      HORARY_PLANET_IDS.includes(found.bodyB) &&
+      (significators.includes(found.bodyA) || significators.includes(found.bodyB)),
+  );
+  const estimates = contacts.map((found) => timeToPerfect(found, data.positions) ?? 0);
+  const window = Math.min(MAX_SEARCH_DAYS, Math.max(30, 2 * Math.max(0, ...estimates)));
+  const toJd = questionJd + window;
+
+  const rootsByIndex = await findFirstAspectRoots(
+    provider,
+    contacts.map((found) => ({ bodyA: found.bodyA, bodyB: found.bodyB, angle: found.aspect.angle })),
+    questionJd,
+    toJd,
+  );
+  const contactDays = new Map<string, number>();
+  for (const [index, jd] of rootsByIndex) {
+    const found = contacts[index];
+    if (found !== undefined) contactDays.set(contactKey(found.bodyA, found.bodyB), jd - questionJd);
+  }
+
+  const stations = await findStations(provider, significators, questionJd, toJd);
+  const stationDays = new Map<BodyId, number>();
+  for (const station of stations) {
+    if (!stationDays.has(station.body)) stationDays.set(station.body, station.jd - questionJd);
+  }
+  const signChangeDays = new Map<BodyId, number>();
+  for (const body of significators) {
+    const [first] = await findSignIngresses(body, questionJd, toJd, provider);
+    if (first !== undefined) signChangeDays.set(body, first.jd - questionJd);
+  }
+  return { stationDays, signChangeDays, contactDays, solved: true };
 }
 
-/** Runs a short real-ephemeris station search, then judges with frustration/refranation enabled. */
+/**
+ * Solves the order of the contacts from the real ephemeris, then judges with prohibition, frustration, sign change and
+ * refranation read from those solved times (#2177). Where a contact cannot be solved the estimate stays and the
+ * result is not marked `fromEphemeris`.
+ */
 export async function judgeHoraryWithMotion(
   data: ChartData,
   questionJd: JulianDayUT,
@@ -539,21 +632,8 @@ export async function judgeHoraryWithMotion(
   options: HoraryJudgmentOptions = {},
 ): Promise<HoraryJudgment> {
   const initial = judgeHorary(data, quesitedHouse, moon, options);
-  const directTiming = initial.perfection.timeToPerfectDays ?? 30;
-  const bodies = [initial.querent.ruler, initial.quesited.ruler];
-  const stations = await findStations(provider, bodies, questionJd, questionJd + Math.max(30, directTiming * 2));
-  const stationDays = new Map<BodyId, number>();
-  for (const station of stations) {
-    if (!stationDays.has(station.body)) stationDays.set(station.body, station.jd - questionJd);
-  }
-  const signChanges = new Map<BodyId, number>();
-  for (const body of bodies) {
-    const position = data.positions.find((candidate) => candidate.body === body);
-    const days = position === undefined ? undefined : signChangeDays(position);
-    if (days !== undefined) signChanges.set(body, days);
-  }
-  return judgeHorary(data, quesitedHouse, moon, {
-    ...options,
-    motionForecast: { stationDays, signChangeDays: signChanges },
-  });
+  const forecast = await solveMotionForecast(data, questionJd, provider, [
+    ...new Set([initial.querent.ruler, initial.quesited.ruler]),
+  ]);
+  return judgeHorary(data, quesitedHouse, moon, { ...options, motionForecast: forecast });
 }

@@ -17,6 +17,9 @@ const en = {
   needsKnownTime: (name: string) =>
     `Progressed houses need a known birth time. ${name}’s birth time is unknown — the same reason their chart has no houses.`,
 
+  basisDifferenceNotice: (name: string) =>
+    `Progressions use ${name}’s zodiac with the default houses and orbs. A Chart query uses ${name}’s own settings, so its contacts can differ.`,
+  searchBasisNotice: (name: string) => `Opened with the Chart query basis: ${name}’s own chart settings.`,
   heading: (name: string) => `${name}’s Progressions`,
   hint: 'A progressed chart substitutes elapsed time since birth for a symbolic unit of time, then recomputes positions and houses as if that substituted moment were the real one. The three techniques below differ only in which substitution they use.',
   techniqueLabel: 'Technique',
@@ -86,6 +89,9 @@ const nl: typeof en = {
   needsKnownTime: (name: string) =>
     `Progressieve huizen vereisen een bekende geboortetijd. De geboortetijd van ${name} is onbekend — dezelfde reden waarom hun horoscoop geen huizen heeft.`,
 
+  basisDifferenceNotice: (name: string) =>
+    `Progressies gebruiken de dierenriem van ${name} met de standaardhuizen en -orbs. Een horoscoopzoekopdracht gebruikt de eigen instellingen van ${name}, dus de contacten kunnen verschillen.`,
+  searchBasisNotice: (name: string) => `Geopend met de zoekbasis: de eigen horoscoopinstellingen van ${name}.`,
   heading: (name: string) => `Progressies van ${name}`,
   hint: 'Een progressieve horoscoop vervangt de verstreken tijd sinds de geboorte door een symbolische tijdseenheid, en berekent vervolgens posities en huizen opnieuw alsof dat vervangende moment het echte moment was. De drie technieken hieronder verschillen alleen in welke vervanging ze gebruiken.',
   techniqueLabel: 'Techniek',

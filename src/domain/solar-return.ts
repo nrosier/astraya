@@ -24,6 +24,7 @@ import type {
   HousePositions,
   HouseSystem,
   JulianDayUT,
+  PolarMc,
   Zodiac,
 } from '../ephemeris/types.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -42,6 +43,8 @@ export interface SolarReturnOptions extends BodySetOptions {
   readonly place?: GeoPosition;
   readonly houseSystem?: HouseSystem;
   readonly zodiac?: Zodiac;
+  /** The MC convention in polar regions (#2012), as the natal chart uses it; `towardsEquator` when omitted (#2161). */
+  readonly polarMc?: PolarMc;
 }
 
 export interface SolarReturnData {
@@ -76,7 +79,7 @@ export async function computeSolarReturn(
 
   const [positions, houses] = await Promise.all([
     provider.positions(returnJd, bodyIdsFor(options), positionOptions),
-    provider.houses(returnJd, place, houseSystem, options.zodiac),
+    provider.houses(returnJd, place, houseSystem, options.zodiac, options.polarMc),
   ]);
 
   const contacts = findCrossAspects(

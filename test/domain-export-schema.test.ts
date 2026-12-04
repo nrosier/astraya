@@ -91,6 +91,28 @@ describe('docs/schema/astraya-export.schema.json (#561)', () => {
     }
   });
 
+  it('knows every key of the techniques block (#2132)', async () => {
+    const schema = loadSchema();
+    const archive = await buildFullExport({
+      people: [ADA],
+      provider: engine,
+      appVersion: '9.9.9',
+      settings: DEFAULT_EXTENDED_SETTINGS,
+      rulership: 'modern',
+      symbolClass: 'drawn',
+      now: new Date('2026-10-13T00:00:00.000Z'),
+      includeTechniques: true,
+    });
+    assertKeysKnown(schema, archive as unknown as Record<string, unknown>, 'FullExport');
+    const defs = (schema as unknown as { $defs: { exportedTechniques: JsonSchemaLike } }).$defs;
+    expect(archive.techniques).toBeDefined();
+    assertKeysKnown(
+      defs.exportedTechniques,
+      archive.techniques as unknown as Record<string, unknown>,
+      'ExportedTechniques',
+    );
+  });
+
   it('knows every key of the research block (#1194)', async () => {
     const schema = loadSchema();
     const research = {

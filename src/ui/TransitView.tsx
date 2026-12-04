@@ -26,6 +26,7 @@ import { DateAnimationBar } from './DateAnimationBar.js';
 import { dateAnimationBarMessages } from './DateAnimationBar.messages.js';
 import { transitFilterPanelMessages } from './TransitFilterPanel.messages.js';
 import { Disclosure } from './primitives/Disclosure.js';
+import { Notice } from './primitives/Notice.js';
 import { useAsOfDate } from './use-as-of-date.js';
 import { GlossaryText } from './GlossaryText.js';
 import { personHref } from './route.js';
@@ -417,6 +418,7 @@ export function TransitView({ personId }: { personId: string }): React.JSX.Eleme
         )}
       </PageHeader>
       <DateAnimationBar date={asOf} onDateChange={setAsOf} onPlayingChange={setPlayback} showHint={false} />
+      <Notice tone="info">{t.basisDifferenceNotice(person.displayName || t.thisPerson)}</Notice>
       {/* The owner's explainer text (review 2026-11-12), closed until opened; the live count is computed from the filter. */}
       <Disclosure
         title={t.explainerTitle}

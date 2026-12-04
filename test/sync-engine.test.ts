@@ -19,11 +19,11 @@ import { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { build } from '../server/index.ts';
 import { hashPassword } from '../server/auth/passwords.ts';
-import { ACCOUNT_HEADER, createSyncEngine } from '../src/sync/engine.ts';
+import { ACCOUNT_HEADER, createSyncEngine, pushRecords } from '../src/sync/engine.ts';
 import { openStore } from '../src/store/store.ts';
 import { openDatabase, allRecords } from '../src/store/db.ts';
 import { birthNoteRevision } from '../src/store/notes.ts';
-import { createClock, randomNodeId, tick } from '../src/store/hlc.ts';
+import { createClock, isHlc, randomNodeId, tick } from '../src/store/hlc.ts';
 import { HORARY_PRACTITIONER_REASONS } from '../src/domain/horary-judgment.ts';
 
 const BOOTSTRAP_TOKEN = 'test-bootstrap-token';
@@ -486,6 +486,71 @@ describe('pull resilience (#320)', () => {
       store.close();
     }
   });
+
+  it('a row the store refuses is counted, survives a later clean poll and a reload, and leaves good rows applied (#2092)', async () => {
+    const clock = createClock(randomNodeId());
+    const first = tick(clock, Date.now());
+    const second = tick(first.clock, Date.now() + 1);
+    const row = (seq: number, hlc: string, nodeId: string, body: unknown): Record<string, unknown> => ({
+      seq,
+      hlc,
+      deviceId: nodeId,
+      opVersion: 1,
+      payload: Buffer.from(JSON.stringify(body)).toString('base64'),
+    });
+    const goodRow = row(1, first.hlc, first.clock.nodeId, {
+      entity: 'person',
+      entityId: 'p1',
+      field: 'displayName',
+      value: 'Ada',
+    });
+    // Valid JSON that decodes on the wire but is not an operation the store can read, so `receive` refuses it.
+    const refusedRow = row(2, second.hlc, second.clock.nodeId, 'not an operation');
+
+    let served = true;
+    globalThis.fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
+      if (url.pathname === '/api/ops') {
+        return new Response(JSON.stringify({ ops: served ? [goodRow, refusedRow] : [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ops: [] }), { status: 200 });
+    };
+
+    const name = freshDbName();
+    const store = await openStore({ name });
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+      expect(store.state.people.get('p1')?.displayName).toBe('Ada');
+      expect(engine.status).toMatchObject({ dropped: { count: 1, seqs: [2] } });
+
+      // A later poll that finds nothing new must not clear the skipped count.
+      served = false;
+      engine.syncNow();
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+      expect(engine.status).toMatchObject({ dropped: { count: 1, seqs: [2] } });
+    } finally {
+      engine.close();
+      store.close();
+    }
+
+    // A reload: a fresh store and engine on the same database still report it.
+    const reopened = await openStore({ name });
+    const reloaded = await createSyncEngine({ store: reopened, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(reloaded.status.kind).toBe('synced');
+      }, WAIT);
+      expect(reloaded.status).toMatchObject({ dropped: { count: 1, seqs: [2] } });
+    } finally {
+      reloaded.close();
+      reopened.close();
+    }
+  });
 });
 
 describe('failure', () => {
@@ -745,6 +810,86 @@ describe('partial push recovery (#106)', () => {
       store.close();
     }
   }, 10_000);
+});
+
+describe('a one-off push retries what the relay skipped (#2093)', () => {
+  /** A fetch that answers the first `rounds` pushes as if the relay had skipped every op in them, storing none. */
+  function skippingFetch(real: typeof fetch, rounds: number, bodies: { hlcs: string[] }[]): typeof fetch {
+    let remaining = rounds;
+    return async (input, init) => {
+      if (init?.method !== 'POST') return real(input, init);
+      const sent = (JSON.parse(typeof init.body === 'string' ? init.body : '{}') as { ops: { hlc: string }[] }).ops.map(
+        (op) => op.hlc,
+      );
+      bodies.push({ hlcs: sent });
+      if (remaining > 0) {
+        remaining -= 1;
+        return new Response(JSON.stringify({ seqs: [], skipped: sent }), { status: 200 });
+      }
+      return real(input, init);
+    };
+  }
+
+  async function twoRecords(): Promise<{
+    hlcs: string[];
+    records: ReturnType<Awaited<ReturnType<typeof openStore>>['outgoing']>;
+  }> {
+    const store = await openStore({ name: freshDbName() });
+    await store.mutate([{ entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' }]);
+    const records = store.outgoing();
+    store.close();
+    return { hlcs: records.map((record) => record.hlc).filter(isHlc), records };
+  }
+
+  it('sends the skipped records again and reports them mirrored once the relay takes them', async () => {
+    const real = await loginAs('alice', 'correct-horse-battery');
+    const bodies: { hlcs: string[] }[] = [];
+    globalThis.fetch = skippingFetch(real, 1, bodies);
+    const { hlcs, records } = await twoRecords();
+
+    const outcome = await pushRecords(records, aliceId);
+
+    expect(outcome).toEqual({ mirrored: hlcs, refused: [], localOnly: [] });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]?.hlcs).toEqual(hlcs);
+    expect(serverOpCount(aliceId)).toBe(hlcs.length);
+  });
+
+  it('reports a record the relay refuses twice as refused, not as sent', async () => {
+    const real = await loginAs('alice', 'correct-horse-battery');
+    const bodies: { hlcs: string[] }[] = [];
+    globalThis.fetch = skippingFetch(real, 2, bodies);
+    const { hlcs, records } = await twoRecords();
+
+    const outcome = await pushRecords(records, aliceId);
+
+    expect(outcome).toEqual({ mirrored: [], refused: hlcs, localOnly: [] });
+    expect(bodies).toHaveLength(2);
+    expect(serverOpCount(aliceId)).toBe(0);
+  });
+
+  it('does not send anything a second time when the relay skipped nothing', async () => {
+    const real = await loginAs('alice', 'correct-horse-battery');
+    const bodies: { hlcs: string[] }[] = [];
+    globalThis.fetch = skippingFetch(real, 0, bodies);
+    const { hlcs, records } = await twoRecords();
+
+    const outcome = await pushRecords(records, aliceId);
+
+    expect(outcome.mirrored).toEqual(hlcs);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('pushing the same records twice leaves one copy on the relay (a repeat push, not an interruption)', async () => {
+    globalThis.fetch = await loginAs('alice', 'correct-horse-battery');
+    const { hlcs, records } = await twoRecords();
+
+    await pushRecords(records, aliceId);
+    const again = await pushRecords(records, aliceId);
+
+    expect(again.mirrored).toEqual(hlcs);
+    expect(serverOpCount(aliceId)).toBe(hlcs.length);
+  });
 });
 
 describe('local writes are never blocked by a failing sync (#106)', () => {

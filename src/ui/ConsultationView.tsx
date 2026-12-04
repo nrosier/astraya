@@ -189,17 +189,30 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
             rulership,
             ...(fixedStars === undefined ? {} : { fixedStars }),
           }),
-          computeProfections(moment, todayJd, provider),
+          computeProfections(moment, todayJd, provider, {
+            ...(personSettings.polarMc === undefined ? {} : { polarMc: personSettings.polarMc }),
+          }),
           generatePrimaryDirections(moment, provider),
           // The person's own zodiac (#1492), so a sidereal person's directions are not read in the tropical.
-          computeSolarArcDirections(moment, todayJd, provider, { zodiac: personSettings.zodiac }),
+          computeSolarArcDirections(moment, todayJd, provider, {
+            zodiac: personSettings.zodiac,
+            ...(personSettings.polarMc === undefined ? {} : { polarMc: personSettings.polarMc }),
+          }),
           computeTransit(moment, todayJd, provider),
         ]);
         // The angles are never among the ranked contacts (#678), so they are found and listed apart.
         const angles = housesAreDefined(natal.houses)
           ? await angleTransits(transit.transit.positions, natal.houses, todayJd, provider)
           : undefined;
-        const year = await consultationYear(moment, natal, natalJd, todayJd, provider, rulership);
+        const year = await consultationYear(
+          moment,
+          natal,
+          natalJd,
+          todayJd,
+          provider,
+          rulership,
+          personSettings.polarMc,
+        );
         // Released from both lots (#680): Fortune for the body and life, Spirit for action and career.
         const fromFortune = zodiacalReleasingPeriods(natal.partOfFortune, natalJd, 18);
         const fromSpirit = zodiacalReleasingPeriods(natal.partOfSpirit, natalJd, 18);
@@ -235,7 +248,16 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
     return () => {
       effect.cancelled = true;
     };
-  }, [stableMoment, fixedStars, provider, now, rulership, settingsUnreadable, personSettings.zodiac]);
+  }, [
+    stableMoment,
+    fixedStars,
+    provider,
+    now,
+    rulership,
+    settingsUnreadable,
+    personSettings.zodiac,
+    personSettings.polarMc,
+  ]);
 
   const natalHouses = load.kind === 'ready' ? load.transit.natal.houses : undefined;
   const rules = useMemo<TransitRuleContext>(

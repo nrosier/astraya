@@ -5,6 +5,7 @@ Pure astrological calculation (no DOM/React): bodies, aspects, houses, dignities
 - `almuten.ts` — Ibn Ezra's Almuten Figuris (essential-dignity scoring). Deps: `bodies`, `bounds`, `decans`, `rulership`, `sect`, `triplicity`.
 - `antiscia.ts` — Antiscia/contra-antiscia ("hidden conjunctions") reflection + detection. Deps: `aspects`.
 - `arabic-parts.ts` — Paulus's seven Hermetic lots; Fortune/Spirit take a sect-reversed or same-day-and-night (Marr) formula. Deps: `sect`.
+- `aspect-roots.ts` — First exact moment of an aspect between two moving bodies, sample-then-bisect (#2177). Deps: `ephemeris/types`.
 - `aspects.ts` — Shared aspect-finding engine (Ptolemaic/minor, orbs, four-state motion: applying/exact/separating/indeterminate) and the per-aspect tone table (hard/soft/minor). Deps: `bodies`.
 - `aspect-patterns.ts` — Stellium, Grand Trine, T-Square, Grand Cross, Yod, Cradle, Mystic Rectangle from a chart's own aspects, per Astrolog 8.00 (#640); Kite from the registry (#741). Deps: `./aspects`, `./kite-registry`.
 - `astrocartography.ts` — ACG + Local Space line calculation (MC/IC/AC/DC, fixed-star map lines #2018, great circles). Deps: `fixed-stars`.
@@ -57,6 +58,6 @@ Pure astrological calculation (no DOM/React): bodies, aspects, houses, dignities
 - `synastry-importance.ts` — Synastry aspect ranking (body weight + aspect weight + orb closeness). Deps: `aspects`, `bodies`.
 - `transit-events.ts` — Exact transit-to-natal aspect timing (via sample-then-bisect). Deps: `aspects`.
 - `transit-importance.ts` — Transit filtering + ranking engine (daily/yearly presets, the 16-body transiting grid list, angle-contact filter and ranking at the chart-ruler weight, #1508). Deps: `aspects`, `bodies`, `rulership`.
-- `triplicity.ts` — Triplicity rulership (Dorothean/Lilly, day/night/participating). Deps: `bodies`, `signs`.
+- `triplicity.ts` — Triplicity rulership (Dorothean, day/night/participating). Deps: `bodies`, `signs`.
 - `void-of-course.ts` — Void-of-course Moon (last exact aspect before leaving sign). Deps: `aspects`, `bodies`.
 - `zodiacal-releasing.ts` — Zodiacal releasing Levels 1–2 with Valens’ sign periods and Level-2 loosing-of-the-bond jump (#554). Deps: `dignities`, `signs`, `ephemeris/types`.
