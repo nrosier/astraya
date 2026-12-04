@@ -48,6 +48,7 @@ import {
   type HousePositions,
   type HouseSystem,
   type JulianDayUT,
+  type PolarMc,
   type Zodiac,
 } from '../ephemeris/types.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -70,6 +71,8 @@ export interface SolarArcDirectionsOptions extends BodySetOptions {
   readonly orbConfig?: OrbConfig;
   readonly houseSystem?: HouseSystem;
   readonly zodiac?: Zodiac;
+  /** The MC convention in polar regions (#2012), as the natal chart uses it; `towardsEquator` when omitted (#2161). */
+  readonly polarMc?: PolarMc;
   /** The arc that directs the chart; `solar` when omitted (#1407). */
   readonly arcKind?: SolarArcKind;
   /** Scales the arc before it is applied; 1 when omitted (#1407). */
@@ -141,6 +144,8 @@ const ANGLE_ARC_STEP_DAYS = 0.25;
 /** What the progressed Ascendant or Vertex is measured from: the natal MC, the natal angle and the natal Sun. */
 interface NatalAngles {
   readonly midheaven: Degrees;
+  /** The natal ARMC: the progressed one stays on its branch (see `progressedAngle`). */
+  readonly armc: Degrees;
   readonly angle: Degrees;
   readonly sunLongitude: Degrees;
 }
@@ -151,13 +156,15 @@ async function natalAngles(
   natalJd: JulianDayUT,
   place: GeoPosition,
   houseSystem: HouseSystem,
+  polarMc: PolarMc | undefined,
 ): Promise<NatalAngles> {
   const [houses, sun] = await Promise.all([
-    provider.houses(natalJd, place, houseSystem),
+    provider.houses(natalJd, place, houseSystem, undefined, polarMc),
     provider.position(natalJd, SUN_ID),
   ]);
   return {
     midheaven: houses.midheaven,
+    armc: houses.armc,
     angle: kind === 'ascendant' ? houses.ascendant : houses.vertex,
     sunLongitude: sun.longitude,
   };
@@ -176,19 +183,27 @@ async function progressedAngle(
   progressedJd: JulianDayUT,
   place: GeoPosition,
   houseSystem: HouseSystem,
+  polarMc: PolarMc | undefined,
 ): Promise<Degrees> {
   const [sun, obliquity, sunDeclination] = await Promise.all([
     provider.position(progressedJd, SUN_ID),
     provider.obliquity(progressedJd),
     needsSunDeclination(houseSystem) ? progressedSunDeclination(provider, progressedJd) : Promise.resolve(undefined),
   ]);
-  const progressedMc = norm360(natal.midheaven + signedArc(sun.longitude - natal.sunLongitude));
+  const arc = signedArc(sun.longitude - natal.sunLongitude);
+  const progressedMc = norm360(natal.midheaven + arc);
+  // An "above horizon" natal MC can be the antipode of the ARMC point (#2161, as #2099 for progressions), so its right
+  // ascension is the ARMC + 180: keep the progressed ARMC on the natal ARMC's branch, to cast the same sky.
+  const rawArmc = rightAscensionOf(progressedMc, obliquity);
+  const armc =
+    Math.abs(((rawArmc - norm360(natal.armc + arc) + 540) % 360) - 180) > 90 ? norm360(rawArmc + 180) : rawArmc;
   const progressed = await provider.housesFromArmc(
-    rightAscensionOf(progressedMc, obliquity),
+    armc,
     place.latitude,
     obliquity,
     houseSystem,
     sunDeclination,
+    polarMc,
   );
   return kind === 'ascendant' ? progressed.ascendant : progressed.vertex;
 }
@@ -205,9 +220,11 @@ async function angleArc(
   progressedJd: JulianDayUT,
   place: GeoPosition,
   houseSystem: HouseSystem,
+  polarMc: PolarMc | undefined,
 ): Promise<{ readonly arc: Degrees; readonly speed: number }> {
-  const natal = await natalAngles(kind, provider, natalJd, place, houseSystem);
-  const at = (jd: JulianDayUT): Promise<Degrees> => progressedAngle(kind, provider, natal, jd, place, houseSystem);
+  const natal = await natalAngles(kind, provider, natalJd, place, houseSystem, polarMc);
+  const at = (jd: JulianDayUT): Promise<Degrees> =>
+    progressedAngle(kind, provider, natal, jd, place, houseSystem, polarMc);
   const span = progressedJd - natalJd;
   const steps = Math.max(1, Math.ceil(Math.abs(span) / ANGLE_ARC_STEP_DAYS));
   let arc = 0;
@@ -255,7 +272,7 @@ export async function computeSolarArcDirections(
   }
 
   const [natalHouses, natalPositions] = await Promise.all([
-    provider.houses(natalJd, place, houseSystem, options.zodiac),
+    provider.houses(natalJd, place, houseSystem, options.zodiac, options.polarMc),
     provider.positions(natalJd, bodyIdsFor(options), positionOptions),
   ]);
   const natalSun = natalPositions.find((position) => position.body === sun.id);
@@ -281,7 +298,7 @@ export async function computeSolarArcDirections(
     arcSpeed = progressedSun.longitudeSpeed * arcMultiplier * (converse ? -1 : 1);
   } else {
     // The speed per progressed day decides whether a contact is applying or separating.
-    const angle = await angleArc(arcKind, provider, natalJd, progressedJd, place, houseSystem);
+    const angle = await angleArc(arcKind, provider, natalJd, progressedJd, place, houseSystem, options.polarMc);
     arc = angle.arc * arcMultiplier;
     arcSpeed = angle.speed * arcMultiplier * (converse ? -1 : 1);
   }

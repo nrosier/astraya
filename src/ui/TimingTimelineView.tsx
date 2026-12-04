@@ -162,7 +162,11 @@ export function TimingTimelineView({ personId }: { personId: string }): React.JS
         const natalJd = await julianDayFor(provider, resolveMoment(moment));
         const [natal, profections, directions, progressions, solarArc, transit, forecast] = await Promise.all([
           computeChartData(moment, provider, fixedStars === undefined ? options : { ...options, fixedStars }),
-          computeProfections(moment, targetJd, provider, { houseSystem, zodiac }),
+          computeProfections(moment, targetJd, provider, {
+            houseSystem,
+            zodiac,
+            ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
+          }),
           // Always tropical and Placidus by design (src/domain/primary-directions.ts:28-30), whatever the person's settings.
           generatePrimaryDirections(moment, provider),
           computeSecondaryProgression(moment, targetJd, provider, {
@@ -171,7 +175,12 @@ export function TimingTimelineView({ personId }: { personId: string }): React.JS
             orbConfig,
             ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
           }),
-          computeSolarArcDirections(moment, targetJd, provider, { houseSystem, zodiac, orbConfig }),
+          computeSolarArcDirections(moment, targetJd, provider, {
+            houseSystem,
+            zodiac,
+            orbConfig,
+            ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
+          }),
           computeTransit(moment, targetJd, provider, options),
           computePeriodicTransitForecast(
             moment,

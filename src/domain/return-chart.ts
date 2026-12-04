@@ -76,6 +76,7 @@ export async function computeSolarReturnChart(
     ...(options.place === undefined ? {} : { place: options.place }),
     ...(options.houseSystem === undefined ? {} : { houseSystem: options.houseSystem }),
     ...(options.zodiac === undefined ? {} : { zodiac: options.zodiac }),
+    ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
     ...(options.orbConfig === undefined ? {} : { orbConfig: options.orbConfig }),
     ...(options.includePholus === true ? { includePholus: true } : {}),
   });
@@ -99,6 +100,7 @@ export async function computeLunarReturnChart(
     ...(options.place === undefined ? {} : { place: options.place }),
     ...(options.houseSystem === undefined ? {} : { houseSystem: options.houseSystem }),
     ...(options.zodiac === undefined ? {} : { zodiac: options.zodiac }),
+    ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
     ...(options.orbConfig === undefined ? {} : { orbConfig: options.orbConfig }),
     ...(options.includePholus === true ? { includePholus: true } : {}),
   });

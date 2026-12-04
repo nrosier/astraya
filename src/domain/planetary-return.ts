@@ -24,6 +24,7 @@ import type {
   HousePositions,
   HouseSystem,
   JulianDayUT,
+  PolarMc,
   Zodiac,
 } from '../ephemeris/types.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -42,6 +43,8 @@ export interface PlanetaryReturnOptions extends BodySetOptions {
   readonly place?: GeoPosition;
   readonly houseSystem?: HouseSystem;
   readonly zodiac?: Zodiac;
+  /** The MC convention in polar regions (#2012), as the natal chart uses it; `towardsEquator` when omitted (#2161). */
+  readonly polarMc?: PolarMc;
   /**
    * Overrides the generic crossing search's step size (days) and iteration
    * budget for bodies without a dedicated exact root-finder — i.e. every
@@ -91,7 +94,7 @@ export async function computePlanetaryReturn(
 
   const [positions, houses] = await Promise.all([
     provider.positions(returnJd, bodyIdsFor(options), positionOptions),
-    provider.houses(returnJd, place, houseSystem, options.zodiac),
+    provider.houses(returnJd, place, houseSystem, options.zodiac, options.polarMc),
   ]);
 
   const contacts = findCrossAspects(

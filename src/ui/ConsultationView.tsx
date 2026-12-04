@@ -188,7 +188,10 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
           computeProfections(moment, todayJd, provider),
           generatePrimaryDirections(moment, provider),
           // The person's own zodiac (#1492), so a sidereal person's directions are not read in the tropical.
-          computeSolarArcDirections(moment, todayJd, provider, { zodiac: personSettings.zodiac }),
+          computeSolarArcDirections(moment, todayJd, provider, {
+            zodiac: personSettings.zodiac,
+            ...(personSettings.polarMc === undefined ? {} : { polarMc: personSettings.polarMc }),
+          }),
           computeTransit(moment, todayJd, provider),
         ]);
         // The angles are never among the ranked contacts (#678), so they are found and listed apart.
@@ -231,7 +234,16 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
     return () => {
       effect.cancelled = true;
     };
-  }, [stableMoment, fixedStars, provider, now, rulership, settingsUnreadable, personSettings.zodiac]);
+  }, [
+    stableMoment,
+    fixedStars,
+    provider,
+    now,
+    rulership,
+    settingsUnreadable,
+    personSettings.zodiac,
+    personSettings.polarMc,
+  ]);
 
   const natalHouses = load.kind === 'ready' ? load.transit.natal.houses : undefined;
   const rules = useMemo<TransitRuleContext>(

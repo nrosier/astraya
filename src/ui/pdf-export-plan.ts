@@ -1307,6 +1307,7 @@ async function buildSolarArcSectionPlan(
   const targetJd = await targetJdOf(options.asOfDate, provider);
   const data = await computeSolarArcDirections(person.moment, targetJd, provider, {
     zodiac: context.settings.zodiac,
+    ...(context.settings.polarMc === undefined ? {} : { polarMc: context.settings.polarMc }),
   });
   const heading = `${pt.solarArcLabel}${person.displayName === '' ? '' : ` — ${person.displayName}`}`;
 
