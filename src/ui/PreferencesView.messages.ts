@@ -9,7 +9,12 @@
  */
 import type { ImportError } from '../domain/full-export-importer.js';
 import type { ResearchPreview } from '../domain/research-export.js';
-import type { CalculationCheckOutcome, TechniqueKind } from '../domain/full-export-check.js';
+import type {
+  CalculationCheckOutcome,
+  ExportCheckOutcome,
+  ExportedTableName,
+  TechniqueKind,
+} from '../domain/full-export-check.js';
 import type { ProvenanceDifference } from '../domain/calculation-artifact.js';
 import type { HoraryRestorePreview } from '../domain/horary-export.js';
 
@@ -148,6 +153,59 @@ const nlProvenanceFieldWord: ProvenanceFieldWords = {
   timeResolution: 'resolutie van de geboortetijd',
   houseSystem: 'huizensysteem',
   orbs: 'orbisniveaus',
+};
+
+/** The four outcomes of the table-aware check (#2132, D4), worded once per locale. */
+interface ReportWords {
+  readonly natalVerified: string;
+  readonly techniqueVerified: string;
+  readonly changed: string;
+  readonly tablesDiffer: string;
+  readonly unchecked: string;
+  readonly tables: Record<ExportedTableName, string>;
+  readonly summary: (verified: number, changed: number, tablesDiffer: number, unchecked: number) => string;
+}
+
+function formatReportResult(
+  outcome: ExportCheckOutcome,
+  isTechnique: boolean,
+  words: ReportWords,
+  fieldWords: ProvenanceFieldWords,
+): string {
+  switch (outcome.kind) {
+    case 'verified':
+      return isTechnique ? words.techniqueVerified : words.natalVerified;
+    case 'changed':
+      return outcome.differences.length === 0
+        ? `${words.changed}.`
+        : `${words.changed}: ${outcome.differences.map((difference) => fieldWords[difference.field]).join(', ')}.`;
+    case 'tables-differ':
+      return `${words.tablesDiffer}: ${outcome.tables.map((table) => words.tables[table]).join(', ')}.`;
+    case 'unchecked':
+      return `${words.unchecked}.`;
+  }
+}
+
+const enReportWord: ReportWords = {
+  natalVerified: 'Natal calculation and exported tables verified.',
+  techniqueVerified: 'Technique calculation verified.',
+  changed: 'changed',
+  tablesDiffer: 'tables differ',
+  unchecked: 'unchecked: nothing recorded to compare',
+  tables: { natalChart: 'natal chart', harmonicCharts: 'harmonic charts' },
+  summary: (verified, changed, tablesDiffer, unchecked) =>
+    `${String(verified)} verified, ${String(changed)} changed, ${String(tablesDiffer)} with tables that differ, ${String(unchecked)} unchecked. Natal calculations and the exported natal and harmonic chart tables were compared exactly; technique calculations (returns, progression, solar arc, horary) were compared by their result.`,
+};
+
+const nlReportWord: ReportWords = {
+  natalVerified: 'Geboortehoroscoop-berekening en geëxporteerde tabellen geverifieerd.',
+  techniqueVerified: 'Techniekberekening geverifieerd.',
+  changed: 'gewijzigd',
+  tablesDiffer: 'tabellen verschillen',
+  unchecked: 'niet gecontroleerd: niets vastgelegd om te vergelijken',
+  tables: { natalChart: 'geboortehoroscoop', harmonicCharts: 'harmonische horoscopen' },
+  summary: (verified, changed, tablesDiffer, unchecked) =>
+    `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(tablesDiffer)} met tabellen die verschillen, ${String(unchecked)} niet gecontroleerd. Geboortehoroscoop-berekeningen en de geëxporteerde tabellen van de geboortehoroscoop en de harmonische horoscopen zijn exact vergeleken; techniekberekeningen (terugkeren, progressie, zonneboog, horarie) zijn op hun resultaat vergeleken.`,
 };
 
 const en = {
@@ -311,6 +369,10 @@ const en = {
     withTechniques = false,
   ): string =>
     `${String(verified)} verified, ${String(changed)} changed, ${String(inconsistent)} inconsistent, ${String(noArtifact)} with no calculation to check, ${String(error)} could not be checked. ${withTechniques ? enCheckScopeWord.summaryWithTechniques : 'Only natal calculations were checked; the exported chart tables were not compared.'}`,
+  checkReportResult: (outcome: ExportCheckOutcome, isTechnique: boolean): string =>
+    formatReportResult(outcome, isTechnique, enReportWord, enProvenanceFieldWord),
+  checkReportStaged: (verified: number, changed: number, tablesDiffer: number, unchecked: number): string =>
+    enReportWord.summary(verified, changed, tablesDiffer, unchecked),
   checkFailed: (message: string): string => `The check failed: ${message}`,
 };
 
@@ -481,6 +543,10 @@ const nl: typeof en = {
     withTechniques?: boolean,
   ): string =>
     `${String(verified)} geverifieerd, ${String(changed)} gewijzigd, ${String(inconsistent)} inconsistent, ${String(noArtifact)} zonder berekening om te controleren, ${String(error)} konden niet worden gecontroleerd. ${withTechniques === true ? nlCheckScopeWord.summaryWithTechniques : 'Alleen geboortehoroscoop-berekeningen zijn gecontroleerd; de geëxporteerde horoscooptabellen zijn niet vergeleken.'}`,
+  checkReportResult: (outcome: ExportCheckOutcome, isTechnique: boolean): string =>
+    formatReportResult(outcome, isTechnique, nlReportWord, nlProvenanceFieldWord),
+  checkReportStaged: (verified: number, changed: number, tablesDiffer: number, unchecked: number): string =>
+    nlReportWord.summary(verified, changed, tablesDiffer, unchecked),
   checkFailed: (message: string): string => `De controle is mislukt: ${message}`,
 };
 
