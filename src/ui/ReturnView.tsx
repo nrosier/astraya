@@ -49,6 +49,7 @@ import type { Locale } from '../interpretation/schema.js';
 import type { TableColumn } from './table-sort.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { useStableBy, useStableMoment } from './use-stable-moment.js';
+import { basisEditFor } from './basis-edit-link.js';
 import { PageHeader } from './PageHeader.js';
 import { ChartHelpTooltip } from './ChartHelpTooltip.js';
 
@@ -121,7 +122,10 @@ export function ReturnView({
     unreadable: settingsUnreadable,
     setSettings: setSettings,
     rulership,
+    source: settingsSource,
+    rulershipSource,
   } = usePersonCalculationSettings(personId);
+  const basisEdit = basisEditFor(personId, { source: settingsSource, rulershipSource });
   const basisLine = useCalculationBasisLine(settings, rulership);
   const { provider } = useEphemerisProvider();
   const solar = kind === 'solar-return';
@@ -304,6 +308,7 @@ export function ReturnView({
         titleTerm="solarReturn"
         titleAside={<ChartHelpTooltip explanation={solar ? t.solarHint : t.lunarHint} />}
         basis={basisLine}
+        {...basisEdit}
         variant="return"
       >
         <PdfCreatorLink href={creatorHref} />

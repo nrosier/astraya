@@ -32,6 +32,7 @@ import { ordinal } from './placement-label.js';
 import { useStoreState } from './store-context.js';
 import { summary } from './people-list.js';
 import { usePersonCalculationSettings } from './person-calculation-settings.js';
+import { basisEditFor } from './basis-edit-link.js';
 import { PageHeader } from './PageHeader.js';
 import { UnreadableSettingsNotice } from './UnreadableSettingsNotice.js';
 import { useStableMoment } from './use-stable-moment.js';
@@ -57,7 +58,10 @@ export function Overview({ personId }: { readonly personId: string }): React.JSX
     settings: personSettings,
     unreadable: settingsUnreadable,
     rulership,
+    source: settingsSource,
+    rulershipSource,
   } = usePersonCalculationSettings(personId);
+  const basisEdit = basisEditFor(personId, { source: settingsSource, rulershipSource });
   const orbLibrary = useOrbLibrary();
   const orbSources = useOrbContextSource();
   // The basis the person's natal chart is cast with, stated under the title as on every calculated page (#1059).
@@ -160,7 +164,7 @@ export function Overview({ personId }: { readonly personId: string }): React.JSX
 
   return (
     <main className="shell">
-      <PageHeader title={t.heading(person.displayName || t.personFallback)} basis={basisLine} />
+      <PageHeader title={t.heading(person.displayName || t.personFallback)} basis={basisLine} {...basisEdit} />
 
       <div className="overview-grid">
         <div className="overview-column">

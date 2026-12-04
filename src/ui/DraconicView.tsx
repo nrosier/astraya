@@ -33,6 +33,7 @@ import { usePersonCalculationSettings } from './person-calculation-settings.js';
 import { UnreadableSettingsNotice } from './UnreadableSettingsNotice.js';
 import { orbsOf } from '../chart/extended-settings.js';
 import { useStableBy, useStableMoment } from './use-stable-moment.js';
+import { basisEditFor } from './basis-edit-link.js';
 import { PageHeader } from './PageHeader.js';
 import { ChartHelpTooltip } from './ChartHelpTooltip.js';
 
@@ -66,7 +67,10 @@ export function DraconicView({
     settings: extendedSettings,
     unreadable: settingsUnreadable,
     rulership,
+    source: settingsSource,
+    rulershipSource,
   } = usePersonCalculationSettings(personId);
+  const basisEdit = basisEditFor(personId, { source: settingsSource, rulershipSource });
   const orbs = useStableBy(orbsOf(extendedSettings), (config) => JSON.stringify(config));
   // The draconic chart calculates with the engine defaults, the person's orbs and rulers, and the draconic zodiac.
   const basisLine = useEngineBasisLine(rulership, extendedSettings, useMessages(calculationBasisMessages).draconic);
@@ -146,6 +150,7 @@ export function DraconicView({
         titleTerm="draconic"
         titleAside={<ChartHelpTooltip explanation={t.hint} />}
         basis={basisLine}
+        {...basisEdit}
       >
         <PdfCreatorLink href={creatorHref} />
       </PageHeader>
