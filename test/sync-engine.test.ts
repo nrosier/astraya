@@ -551,6 +551,77 @@ describe('pull resilience (#320)', () => {
       reopened.close();
     }
   });
+
+  it('keeps a future-version operation as received: not dropped, not rewritten, still there after a reload (#2092)', async () => {
+    const clock = createClock(randomNodeId());
+    const first = tick(clock, Date.now());
+    const second = tick(first.clock, Date.now() + 1);
+    const goodBody = { entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' };
+    // A body shape this build does not understand, under an opVersion above the one it writes.
+    const futureBody = {
+      entity: 'person',
+      entityId: 'p2',
+      field: 'displayName',
+      value: { shape: 'v99', nested: [1, 2] },
+    };
+    const wire = (
+      seq: number,
+      hlc: string,
+      nodeId: string,
+      opVersion: number,
+      body: unknown,
+    ): Record<string, unknown> => ({
+      seq,
+      hlc,
+      deviceId: nodeId,
+      opVersion,
+      payload: Buffer.from(JSON.stringify(body)).toString('base64'),
+    });
+    const rows = [
+      wire(1, first.hlc, first.clock.nodeId, 1, goodBody),
+      wire(2, second.hlc, second.clock.nodeId, 99, futureBody),
+    ];
+    globalThis.fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
+      if (url.pathname === '/api/ops') return new Response(JSON.stringify({ ops: rows }), { status: 200 });
+      return new Response(JSON.stringify({ ops: [] }), { status: 200 });
+    };
+
+    const expectedFuture = { ...futureBody, opVersion: 99, hlc: second.hlc, deviceId: second.clock.nodeId };
+    const futureRecordOf = (records: readonly Readonly<Record<string, unknown>>[]): unknown =>
+      records.find((r) => r.hlc === second.hlc);
+    const name = freshDbName();
+    const store = await openStore({ name });
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+      // The readable neighbour applies; the future operation is not interpreted into state.
+      expect(store.state.people.get('p1')?.displayName).toBe('Ada');
+      expect(store.state.people.has('p2')).toBe(false);
+      // Kept on the log with its version and body untouched.
+      const observer = await openDatabase(name);
+      try {
+        expect(futureRecordOf(await allRecords(observer))).toEqual(expectedFuture);
+      } finally {
+        observer.close();
+      }
+      // Retained, not refused: nothing is reported as dropped, unlike a corrupt row.
+      expect(engine.status).not.toHaveProperty('dropped');
+    } finally {
+      engine.close();
+      store.close();
+    }
+
+    // A reload: the future operation is still in durable storage, byte for byte.
+    const db = await openDatabase(name);
+    try {
+      expect(futureRecordOf(await allRecords(db))).toEqual(expectedFuture);
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe('failure', () => {
