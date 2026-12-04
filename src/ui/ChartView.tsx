@@ -1395,6 +1395,7 @@ export function ChartDataView({
                     natal={data}
                     rulership={overlayContext.options?.rulership}
                     personId={personId}
+                    polarMc={overlayContext.options?.polarMc}
                   />
                 ) : undefined
               }

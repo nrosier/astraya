@@ -79,7 +79,10 @@ export function Overview({ personId }: { readonly personId: string }): React.JSX
           0,
           0,
         );
-        const data = await computeProfections(personMoment, targetJd, provider, { rulership });
+        const data = await computeProfections(personMoment, targetJd, provider, {
+          rulership,
+          ...(personSettings.polarMc === undefined ? {} : { polarMc: personSettings.polarMc }),
+        });
         const lord = bodyById(data.year.ruler)?.key;
         if (!effect.cancelled && lord !== undefined) {
           setNow({ sign: degreeParts(data.year.longitude).sign, house: data.year.house, lord });
@@ -91,7 +94,7 @@ export function Overview({ personId }: { readonly personId: string }): React.JSX
     return () => {
       effect.cancelled = true;
     };
-  }, [personMoment, provider, knownTime, rulership]);
+  }, [personMoment, provider, knownTime, rulership, personSettings.polarMc]);
 
   if (person === undefined) {
     return <PersonNotFound />;

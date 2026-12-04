@@ -111,7 +111,7 @@ export function ProfectionsView({ personId }: { personId: string }): React.JSX.E
   const userLayer = useUserCorpusLayer(locale);
   const [asOf, setAsOf] = useState(todayInputValue);
   const { provider } = useEphemerisProvider();
-  const { rulership, setRulership } = usePersonCalculationSettings(personId);
+  const { rulership, setRulership, settings: personSettings } = usePersonCalculationSettings(personId);
   // Profections count whole-sign houses from the Ascendant's sign, use the engine zodiac and the person's rulers, and no orbs.
   const basisLine = useCalculationBasisLine(DEFAULT_EXTENDED_SETTINGS, rulership, undefined, {
     houses: 'whole-sign',
@@ -153,7 +153,10 @@ export function ProfectionsView({ personId }: { personId: string }): React.JSX.E
         // civil day intact under any timezone offset the target's own calculation might
         // apply — midnight on a date near a DST/offset boundary can round to the day before.
         const targetJd = await provider.julianDayFromUtc(targetDate.year, targetDate.month, targetDate.day, 12, 0, 0);
-        const data = await computeProfections(moment, targetJd, provider, { rulership });
+        const data = await computeProfections(moment, targetJd, provider, {
+          rulership,
+          ...(personSettings.polarMc === undefined ? {} : { polarMc: personSettings.polarMc }),
+        });
         if (!effect.cancelled) {
           setLoad({ kind: 'ready', personId, data });
           setRefreshing(false);
@@ -169,7 +172,7 @@ export function ProfectionsView({ personId }: { personId: string }): React.JSX.E
     return () => {
       effect.cancelled = true;
     };
-  }, [personId, personMoment, provider, targetDate, rulership]);
+  }, [personId, personMoment, provider, targetDate, rulership, personSettings.polarMc]);
 
   const rows =
     load.kind === 'ready' ? [toRow(t.yearPeriod, load.data.year), toRow(t.monthPeriod, load.data.month)] : undefined;
