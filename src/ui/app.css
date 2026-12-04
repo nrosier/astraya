@@ -11496,17 +11496,10 @@ a.quiet,
   font-weight: 600;
 }
 
-.command-palette-row {
+.command-palette-option {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.command-palette-option {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -11523,6 +11516,13 @@ a.quiet,
   cursor: default;
 }
 
+.command-palette-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
 .command-palette-title {
   font-weight: 600;
 }
@@ -11533,8 +11533,8 @@ a.quiet,
   font-size: var(--text-xs);
 }
 
-/* Pin toggle: a circle, the shape of every icon-only button (#1650). Its own class until the shared circle class lands. */
-.command-palette-pin {
+/* Pin mark: a decorative, mouse-only circle at the end of an option (#2109). Keyboard users use the Pin action below the list. */
+.command-palette-pin-mark {
   flex: 0 0 auto;
   display: inline-grid;
   place-items: center;
@@ -11549,7 +11549,7 @@ a.quiet,
   cursor: pointer;
 }
 
-.command-palette-pin svg {
+.command-palette-pin-mark svg {
   width: 1rem;
   height: 1rem;
   fill: none;
@@ -11558,25 +11558,26 @@ a.quiet,
   stroke-linejoin: round;
 }
 
-.command-palette-pin.pinned {
+.command-palette-pin-mark.pinned {
   color: var(--accent);
 }
 
-.command-palette-pin.pinned svg {
+.command-palette-pin-mark.pinned svg {
   fill: currentcolor;
 }
 
-.command-palette-pin:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 @media (pointer: coarse) {
-  .command-palette-pin {
+  .command-palette-pin-mark {
     width: 44px;
     height: 44px;
     min-width: 44px;
   }
+}
+
+.command-palette-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-2) var(--space-3) 0;
 }
 
 .command-palette-empty {

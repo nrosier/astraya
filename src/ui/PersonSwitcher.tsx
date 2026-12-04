@@ -12,7 +12,7 @@
 /**
  * @module ui/PersonSwitcher
  * @purpose Searchable person-switcher dropdown for the header (#506/#509): preserves the current feature on switch when the target person meets its prerequisites, otherwise routes to Overview (which explains what's missing).
- * @conventions Reuses AppNav.tsx's shared ExclusiveOpen instance and NavGroup-equivalent markup/CSS classes rather than a second dropdown mechanism; uses feature-registry.ts to decide the destination href, never a hand-written hash.
+ * @conventions Reuses AppNav.tsx's shared ExclusiveOpen instance and NavGroup-equivalent markup/CSS classes rather than a second dropdown mechanism; uses feature-registry.ts to decide the destination href, never a hand-written hash. The trigger declares `aria-haspopup="dialog"` because the popup it opens is a `role="dialog"`, not a menu (#2109).
  * @exports PersonSwitcher, monogram
  */
 import { useEffect, useId, useRef, useState } from 'react';
@@ -87,7 +87,7 @@ export function PersonSwitcher({
         variant="plain"
         ref={dropdown.buttonRef(GROUP_KEY)}
         className="app-nav-person person-switcher-trigger"
-        aria-haspopup="true"
+        aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-controls={isOpen ? popupId : undefined}
         title={t.triggerLabel(name)}

@@ -5,8 +5,8 @@
  * and lists the results as a listbox driven from the input. With an empty query it shows the pinned
  * entries first, then the recent ones (`palette-recents.ts`). Enter opens the highlighted entry and
  * records it as recent. Escape, the close button and a press on the backdrop close the palette and
- * return focus to the control that opened it, through the shared `StagedDialog`. Each result has a
- * pin toggle.
+ * return focus to the control that opened it, through the shared `StagedDialog`. One Pin or Unpin action below the
+ * results acts on the highlighted result.
  *
  * Person entries use the last opened person (`last-person.ts`), and that person's name leads their
  * breadcrumb (owner answer 2). Pins and recents are per device. The body is mounted only while the
@@ -15,7 +15,7 @@
 /**
  * @module ui/CommandPalette
  * @purpose The command palette dialog (#1654): a modal search over the app's features, charts, tabs and Preferences, with arrow-key results, Enter to open, pins and recents.
- * @conventions Built on the shared `StagedDialog` (focus wrap, Escape, backdrop, focus return) with no footer, and the shared `TextField` and `Button` primitives, so no raw dialog, input or button is written here (`test/ui-primitive-enforcement.test.ts`). Results are a `role="listbox"` driven from a `role="combobox"` input with `aria-activedescendant`; the listbox always renders so `aria-controls` names a real element. The pin button sits beside each option, not inside it, so the option's children stay presentational. Pins and recents are device-local; all strings come from `CommandPalette.messages.ts`. The pin button uses the `.command-palette-pin` class, which carries the #1650 circle shape until the shared circle class lands.
+ * @conventions Built on the shared `StagedDialog` (focus wrap, Escape, backdrop, focus return) with no footer, and the shared `TextField` and `Button` primitives, so no raw dialog, input or button is written here (`test/ui-primitive-enforcement.test.ts`). Results are a `role="listbox"` driven from a `role="combobox"` input with `aria-activedescendant`; the listbox always renders so `aria-controls` names a real element. The listbox holds only options (grouped in `role="group"` runs on an empty query), so no button sits inside it (#2109). A Pin or Unpin button outside the listbox acts on the highlighted result for keyboard and screen-reader users; each option also carries a decorative, mouse-only pin mark. Pins and recents are device-local; all strings come from `CommandPalette.messages.ts`.
  * @exports CommandPalette, CommandPaletteProps
  */
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
@@ -158,57 +158,73 @@ function PaletteBody({
     setActive((previous) => (previous + step + rows.length) % rows.length);
   }
 
-  let previousGroup: RowGroup | undefined;
+  const emptyQuery = query.trim() === '';
   const listItems: React.JSX.Element[] = [];
-  rows.forEach((row, position) => {
-    if (query.trim() === '' && row.group !== previousGroup) {
-      const heading = row.group === 'pinned' ? t.pinnedHeading : t.recentHeading;
-      listItems.push(
-        <div role="presentation" className="command-palette-group" key={`group-${row.group}-${position}`}>
+  let groupItems: React.JSX.Element[] = [];
+  let groupKey: RowGroup | undefined;
+  const flushGroup = (): void => {
+    if (groupKey === undefined) return;
+    const headingId = `${baseId}-group-${groupKey}`;
+    const heading = groupKey === 'pinned' ? t.pinnedHeading : t.recentHeading;
+    listItems.push(
+      <div role="group" aria-labelledby={headingId} key={`group-${groupKey}`}>
+        <div role="presentation" id={headingId} className="command-palette-group">
           {heading}
-        </div>,
-      );
-    }
-    previousGroup = row.group;
+        </div>
+        {groupItems}
+      </div>,
+    );
+    groupItems = [];
+    groupKey = undefined;
+  };
+  rows.forEach((row, position) => {
+    if (emptyQuery && row.group !== groupKey) flushGroup();
     const { entry } = row;
     const pinned = pinnedIds.has(entry.id);
     const isActive = position === current;
-    const optionId = `${baseId}-option-${position}`;
-    listItems.push(
-      <div role="none" className="command-palette-row" key={entry.id}>
-        <div
-          role="option"
-          id={optionId}
-          aria-selected={isActive}
-          aria-disabled={entry.disabled === true ? true : undefined}
-          className={isActive ? 'command-palette-option active' : 'command-palette-option'}
-          onMouseMove={() => {
-            setActive(position);
-          }}
-          onClick={() => {
-            activate(row);
-          }}
-        >
+    const option = (
+      <div
+        role="option"
+        id={`${baseId}-option-${position}`}
+        key={entry.id}
+        aria-selected={isActive}
+        aria-disabled={entry.disabled === true ? true : undefined}
+        className={isActive ? 'command-palette-option active' : 'command-palette-option'}
+        onMouseMove={() => {
+          setActive(position);
+        }}
+        onClick={() => {
+          activate(row);
+        }}
+      >
+        <span className="command-palette-text">
           <span className="command-palette-title">{entry.title}</span>
           {entry.breadcrumb !== '' && <span className="command-palette-breadcrumb">{entry.breadcrumb}</span>}
           {entry.disabled === true && <span className="command-palette-hint">{t.disabledHint}</span>}
-        </div>
-        <Button
-          variant="plain"
-          className={pinned ? 'command-palette-pin pinned' : 'command-palette-pin'}
-          aria-label={pinned ? t.unpin(entry.title) : t.pin(entry.title)}
-          aria-pressed={pinned}
-          onClick={() => {
+        </span>
+        <span
+          className={pinned ? 'command-palette-pin-mark pinned' : 'command-palette-pin-mark'}
+          aria-hidden="true"
+          onClick={(event) => {
+            event.stopPropagation(); // the option's own click opens the entry
             togglePinned(entry);
           }}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <svg viewBox="0 0 24 24" focusable="false">
             <path d="M12 3l3 6 6 .9-4.5 4.2 1.1 6.1L12 17.6 6.4 20.2l1.1-6.1L3 9.9 9 9z" />
           </svg>
-        </Button>
-      </div>,
+        </span>
+      </div>
     );
+    if (emptyQuery) {
+      groupKey = row.group;
+      groupItems.push(option);
+    } else {
+      listItems.push(option);
+    }
   });
+  flushGroup();
+  const activePinned = activeRow !== undefined && pinnedIds.has(activeRow.entry.id);
 
   return (
     <>
@@ -258,6 +274,21 @@ function PaletteBody({
       <div role="listbox" id={listId} aria-label={t.resultsLabel} className="command-palette-list">
         {listItems}
       </div>
+      {activeRow !== undefined && (
+        <div className="command-palette-actions">
+          <Button
+            size="compact"
+            className="command-palette-pin-action"
+            aria-pressed={activePinned}
+            aria-label={activePinned ? t.unpin(activeRow.entry.title) : t.pin(activeRow.entry.title)}
+            onClick={() => {
+              togglePinned(activeRow.entry);
+            }}
+          >
+            {activePinned ? t.unpinAction : t.pinAction}
+          </Button>
+        </div>
+      )}
       {rows.length === 0 &&
         (query.trim() === '' ? (
           <StatusMessage kind="empty" className="command-palette-empty">

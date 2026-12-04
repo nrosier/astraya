@@ -8,7 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routeHref } from '../src/ui/route.js';
-import { recordRecent, togglePin } from '../src/ui/palette-recents.js';
+import { readPaletteState, recordRecent, togglePin } from '../src/ui/palette-recents.js';
 import { CommandPalette } from '../src/ui/CommandPalette.js';
 import { commandPaletteMessages } from '../src/ui/CommandPalette.messages.js';
 import type * as localeModule from '../src/ui/locale.js';
@@ -195,8 +195,56 @@ describe('CommandPalette', () => {
   it('gives each pin toggle an accessible name that names its entry', () => {
     recordRecent(SECTION_APPEARANCE);
     render(true);
-    const pin = container.querySelector<HTMLButtonElement>('.command-palette-pin');
+    const pin = container.querySelector<HTMLButtonElement>('.command-palette-pin-action');
     // The entry's title is the menu label, "Appearance & Accessibility".
     expect(pin?.getAttribute('aria-label')).toBe(commandPaletteMessages.en.pin('Appearance & Accessibility'));
+  });
+
+  it('the listbox owns only options, or groups of options on an empty query', () => {
+    recordRecent(SECTION_APPEARANCE);
+    recordRecent(SECTION_DATA);
+    togglePin(SECTION_DATA);
+    render(true);
+    const listbox = container.querySelector('[role="listbox"]');
+    if (listbox === null) throw new Error('no listbox');
+    const groups = Array.from(listbox.children);
+    expect(groups.length).toBeGreaterThan(0);
+    for (const group of groups) {
+      expect(group.getAttribute('role')).toBe('group');
+      const headingId = group.getAttribute('aria-labelledby') ?? '';
+      for (const child of Array.from(group.children)) {
+        const role = child.getAttribute('role');
+        if (role === 'presentation') expect(child.id).toBe(headingId);
+        else expect(role).toBe('option');
+      }
+    }
+    expect(listbox.querySelectorAll('button')).toHaveLength(0);
+    expect(listbox.querySelectorAll('[tabindex]')).toHaveLength(0);
+
+    typeQuery('appearance');
+    const flat = container.querySelector('[role="listbox"]');
+    expect(flat?.children.length).toBeGreaterThan(0);
+    for (const child of Array.from(flat?.children ?? [])) expect(child.getAttribute('role')).toBe('option');
+    expect(flat?.querySelectorAll('button')).toHaveLength(0);
+    expect(flat?.querySelectorAll('[tabindex]')).toHaveLength(0);
+  });
+
+  it('the Pin action pins the highlighted result and names it', () => {
+    recordRecent(SECTION_APPEARANCE);
+    render(true);
+    const action = (): HTMLButtonElement => {
+      const found = container.querySelector<HTMLButtonElement>('.command-palette-pin-action');
+      if (found === null) throw new Error('pin action not rendered');
+      return found;
+    };
+    const title = 'Appearance & Accessibility';
+    expect(action().getAttribute('aria-label')).toBe(commandPaletteMessages.en.pin(title));
+    expect(action().getAttribute('aria-pressed')).toBe('false');
+    act(() => {
+      action().click();
+    });
+    expect(action().getAttribute('aria-pressed')).toBe('true');
+    expect(action().getAttribute('aria-label')).toBe(commandPaletteMessages.en.unpin(title));
+    expect(readPaletteState().pins).toContain(SECTION_APPEARANCE);
   });
 });
