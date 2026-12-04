@@ -51,7 +51,7 @@
  * @module full-export
  * @purpose Builds the whole-device export: every person's birth record plus (where possible) their computed natal and named Varga chart tables, as one JSON document or a people CSV.
  * @conventions Plain JSON with its own `format`/`version` fields rather than a database dump; charts are computed with the caller-supplied `ExtendedSettings`/`rulership` (#541), carried verbatim into `preferences` so the document states exactly what was in force; each named Varga chart includes its radix-to-result longitude provenance; one person's chart failure is caught and reported per-person rather than failing the whole export; deleted people are excluded; `FULL_EXPORT_VERSION`'s own compatibility policy lives in docs/domain/EXPORT_SCHEMA.md, not in this file; `full-export-importer.ts` is this file's restore counterpart.
- * @exports buildFullExport, peopleToCsv, fullExportFilename, peopleCsvFilename, peopleAafFilename, FullExport, ExportedPerson, ExportedChart, ExportedHarmonicChart, ExportedNoteRevision, ExportedConsultationNote, FULL_EXPORT_FORMAT, FULL_EXPORT_VERSION, SUPPORTED_IMPORT_VERSIONS
+ * @exports buildFullExport, recomputeExportedTables, peopleToCsv, fullExportFilename, peopleCsvFilename, peopleAafFilename, FullExport, ExportedPerson, ExportedChart, ExportedHarmonicChart, ExportedNoteRevision, ExportedConsultationNote, FULL_EXPORT_FORMAT, FULL_EXPORT_VERSION, SUPPORTED_IMPORT_VERSIONS
  */
 import { VARGA_PRESETS } from '../astrology/harmonics.js';
 import type { RulershipChoice } from '../astrology/rulership.js';
@@ -63,7 +63,11 @@ import {
 } from '../chart/extended-settings.js';
 import { housesAreDefined, computeChartData, type ChartData } from './chart-compute.js';
 import { buildCalculationArtifact, type CalculationArtifact } from './calculation-artifact.js';
-import { buildCalculationSnapshot, type CalculationSnapshot } from './calculation-snapshot.js';
+import {
+  buildCalculationSnapshot,
+  snapshotCalculationOptions,
+  type CalculationSnapshot,
+} from './calculation-snapshot.js';
 import { computeHarmonic, harmonicPositionProvenance } from './harmonic.js';
 import {
   allMidpointsRows,
@@ -263,7 +267,7 @@ function noteFor(settings: ExtendedSettings, rulership: RulershipChoice): string
   );
 }
 
-function chartExport(
+export function chartExport(
   data: ChartData,
   rulership: RulershipChoice,
   visibility: PointVisibilityOptions,
@@ -292,7 +296,7 @@ function chartExport(
   };
 }
 
-async function harmonicExports(
+export async function harmonicExports(
   moment: Person['moment'],
   provider: EphemerisProvider,
   options: ReturnType<typeof toChartCalculationOptions>,
@@ -323,6 +327,37 @@ async function harmonicExports(
       };
     }),
   );
+}
+
+/**
+ * The `natalChart` and `harmonicCharts` rows a person's recorded inputs produce now (#2132), built by the same
+ * `chartExport` and `harmonicExports` the export itself uses, so the export check compares like with like.
+ * `harmonicCharts` is absent exactly where the export omits it: no usable houses.
+ */
+export async function recomputeExportedTables(
+  moment: NonNullable<Person['moment']>,
+  snapshot: CalculationSnapshot,
+  timeAccuracy: Person['timeAccuracy'],
+  provider: EphemerisProvider,
+): Promise<{ readonly natalChart: ExportedChart; readonly harmonicCharts?: readonly ExportedHarmonicChart[] }> {
+  const options = snapshotCalculationOptions(snapshot);
+  const visibility = toPointVisibilityOptions(snapshot.settings);
+  const data = await computeChartData(moment, provider, options);
+  const withHouses = timeAccuracy !== 'unknown' && housesAreDefined(data.houses);
+  const harmonicCharts = withHouses
+    ? await harmonicExports(
+        moment,
+        provider,
+        { ...toChartCalculationOptions(snapshot.settings), rulership: snapshot.rulership },
+        snapshot.rulership,
+        visibility,
+        snapshot.customPoints.length === 0 ? undefined : snapshot.customPoints,
+      )
+    : undefined;
+  return {
+    natalChart: chartExport(data, snapshot.rulership, visibility, withHouses),
+    ...(harmonicCharts === undefined ? {} : { harmonicCharts }),
+  };
 }
 
 /** The natal artifact, or `undefined` where it cannot be built (no Web Crypto) — never a reason to fail the export. */

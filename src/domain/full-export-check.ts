@@ -25,17 +25,18 @@
 /**
  * @module full-export-check
  * @purpose Verifies each person's recorded CalculationArtifact in a full-export file against what the current engine actually produces, without restoring or writing anything.
- * @conventions Reads `calculation` off the file's raw, unvalidated people array — `validateFullExport`'s own output never carries it. Each person's check runs independently inside its own try/catch, so one malformed artifact reports as an error for that person rather than failing the whole file.
- * @exports PersonCalculationCheck, TechniqueKind, CalculationCheckOutcome, checkExportedCalculations, checkExportedTechniques
+ * @conventions Table comparison (#2132) is exact: the exported `natalChart` and `harmonicCharts` are compared, as canonical JSON, with rows rebuilt by `recomputeExportedTables` from the natal artifact's own recorded inputs; no tolerance. `reportExportCheck` folds the hash and table checks into the four outcomes verified, changed, tables-differ and unchecked. Reads `calculation` off the file's raw, unvalidated people array — `validateFullExport`'s own output never carries it. Each person's check runs independently inside its own try/catch, so one malformed artifact reports as an error for that person rather than failing the whole file.
+ * @exports PersonCalculationCheck, TechniqueKind, CalculationCheckOutcome, ExportedTableName, TableCheck, TableCheckOutcome, ExportCheckOutcome, ExportCheckRow, checkExportedCalculations, checkExportedTechniques, checkExportedTables, reportExportCheck
  */
 import {
+  canonicalJson,
   verifyCalculationArtifact,
   type ArtifactVerification,
   type CalculationArtifact,
   type CalculationArtifactInputs,
   type ProvenanceDifference,
 } from './calculation-artifact.js';
-import type { FullExport } from './full-export.js';
+import { recomputeExportedTables, type FullExport } from './full-export.js';
 import type { EphemerisProvider } from '../ephemeris/types.js';
 
 export type CalculationCheckOutcome =
@@ -200,4 +201,122 @@ export async function checkExportedCalculations(
     }
   }
   return checks;
+}
+
+/** The exported tables the check compares (#2132, D3): the rows of the person's `natalChart` and of every `harmonicCharts` entry. */
+export type ExportedTableName = 'natalChart' | 'harmonicCharts';
+
+export type TableCheckOutcome =
+  /** Every recorded table equals the rows recomputed from the recorded inputs. */
+  | { readonly kind: 'verified' }
+  /** At least one recorded table differs from the recomputed rows; names each one. */
+  | { readonly kind: 'tables-differ'; readonly tables: readonly ExportedTableName[] }
+  /** No table was recorded, or it could not be recomputed (no recorded inputs, or the engine refused them). */
+  | { readonly kind: 'unchecked' };
+
+export interface TableCheck {
+  readonly id: string;
+  readonly displayName: string;
+  readonly outcome: TableCheckOutcome;
+}
+
+/** Exact equality of two JSON values: same canonical text, so key order never matters and nothing is rounded. */
+function sameRows(recorded: unknown, recomputed: unknown): boolean {
+  return canonicalJson(recorded) === canonicalJson(JSON.parse(JSON.stringify(recomputed)));
+}
+
+/**
+ * Compares each person's exported `natalChart` and `harmonicCharts` exactly (#2132, D3) with the rows the current
+ * engine builds from the natal artifact's recorded moment and snapshot, the same inputs `checkExportedCalculations`
+ * recomputes from. A table the file does not hold is not compared; a person with none, or with no natal artifact to
+ * take the inputs from, is `unchecked`. `rawPeople` is the file's untouched `people` array, in the order of `archive.people`.
+ */
+export async function checkExportedTables(
+  archive: FullExport,
+  rawPeople: readonly unknown[],
+  provider: EphemerisProvider,
+): Promise<readonly TableCheck[]> {
+  const checks: TableCheck[] = [];
+  for (const [index, person] of archive.people.entries()) {
+    const raw = rawPeople[index];
+    const label = { id: person.id, displayName: person.displayName };
+    const natalChart = isRecord(raw) ? raw.natalChart : undefined;
+    const harmonicCharts = isRecord(raw) ? raw.harmonicCharts : undefined;
+    const calculation = isRecord(raw) ? raw.calculation : undefined;
+    if ((natalChart === undefined && harmonicCharts === undefined) || !isRecord(calculation)) {
+      checks.push({ ...label, outcome: { kind: 'unchecked' } });
+      continue;
+    }
+    try {
+      const artifact = calculation as unknown as CalculationArtifact;
+      const rows = await recomputeExportedTables(artifact.moment, artifact.snapshot, person.timeAccuracy, provider);
+      const differing: ExportedTableName[] = [];
+      if (natalChart !== undefined && !sameRows(natalChart, rows.natalChart)) differing.push('natalChart');
+      if (harmonicCharts !== undefined && !sameRows(harmonicCharts, rows.harmonicCharts ?? null)) {
+        differing.push('harmonicCharts');
+      }
+      checks.push({
+        ...label,
+        outcome: differing.length === 0 ? { kind: 'verified' } : { kind: 'tables-differ', tables: differing },
+      });
+    } catch {
+      checks.push({ ...label, outcome: { kind: 'unchecked' } });
+    }
+  }
+  return checks;
+}
+
+/** The four outcomes reported per person and per technique (#2132, D4); nothing else is ever emitted. */
+export type ExportCheckOutcome =
+  /** The result hash reproduces and, for a natal row, the recorded tables equal the recomputed rows. */
+  | { readonly kind: 'verified' }
+  /** The result hash differs (or the recorded inputs no longer match their own hash); `differences` is the provenance that differs, empty when none moved. */
+  | { readonly kind: 'changed'; readonly differences: readonly ProvenanceDifference[] }
+  /** The hash reproduces but a recorded table differs; names which. */
+  | { readonly kind: 'tables-differ'; readonly tables: readonly ExportedTableName[] }
+  /** Nothing recorded to check, or the record could not be read. */
+  | { readonly kind: 'unchecked' };
+
+export interface ExportCheckRow {
+  readonly id: string;
+  readonly displayName: string;
+  /** Absent for the natal row; the technique otherwise. */
+  readonly technique?: TechniqueKind;
+  readonly outcome: ExportCheckOutcome;
+}
+
+/**
+ * Folds the hash checks and the table checks into one row per person and per technique, with one of four outcomes.
+ * Precedence on a natal row: a changed hash first, then differing tables, then verified, and a natal row whose tables
+ * were not recorded is `unchecked` even when its hash reproduces, because "hash and tables match" cannot be said.
+ * A technique row has no tables in the file, so its hash alone decides it. A damaged record (`inconsistent`) is
+ * `changed`, with no provenance difference to name; an unreadable one (`error`, `no-artifact`) is `unchecked`.
+ */
+export function reportExportCheck(
+  calculations: readonly PersonCalculationCheck[],
+  tables: readonly TableCheck[],
+): readonly ExportCheckRow[] {
+  const tableOf = new Map(tables.map((table) => [table.id, table.outcome]));
+  return calculations.map((row): ExportCheckRow => {
+    const base = {
+      id: row.id,
+      displayName: row.displayName,
+      ...(row.technique === undefined ? {} : { technique: row.technique }),
+    };
+    const outcome = row.outcome;
+    switch (outcome.kind) {
+      case 'changed':
+        return { ...base, outcome: { kind: 'changed', differences: outcome.differences } };
+      case 'inconsistent':
+        return { ...base, outcome: { kind: 'changed', differences: [] } };
+      case 'error':
+      case 'no-artifact':
+        return { ...base, outcome: { kind: 'unchecked' } };
+      case 'verified': {
+        if (row.technique !== undefined) return { ...base, outcome: { kind: 'verified' } };
+        const tableOutcome = tableOf.get(row.id) ?? { kind: 'unchecked' as const };
+        return { ...base, outcome: tableOutcome };
+      }
+    }
+  });
 }

@@ -47,8 +47,10 @@ import {
 } from '../domain/full-export-importer.js';
 import {
   checkExportedCalculations,
+  checkExportedTables,
   checkExportedTechniques,
-  type PersonCalculationCheck,
+  reportExportCheck,
+  type ExportCheckRow,
 } from '../domain/full-export-check.js';
 import type { ExistingHorary } from '../domain/horary-export.js';
 import { APP_VERSION } from '../version.js';
@@ -145,7 +147,7 @@ export function PreferencesView({
   // The restore summary shown in the confirmation dialog, or undefined while it is closed; Apply restore gets focus back.
   const [confirmingRestore, setConfirmingRestore] = useState<string>();
   const restoreTrigger = useRef<HTMLElement | null>(null);
-  const [checks, setChecks] = useState<readonly PersonCalculationCheck[] | undefined>(undefined);
+  const [checks, setChecks] = useState<readonly ExportCheckRow[] | undefined>(undefined);
   // Two near-identical result tables can be on screen at once (restore, then check, or vice versa); each has its
   // own caption, so a reader is not left telling them apart by column header text alone.
   const restoreColumns = useMemo<readonly TableColumn<RestoreItem>[]>(
@@ -159,7 +161,7 @@ export function PreferencesView({
     ],
     [t],
   );
-  const checkColumns = useMemo<readonly TableColumn<PersonCalculationCheck>[]>(
+  const checkColumns = useMemo<readonly TableColumn<ExportCheckRow>[]>(
     () => [
       {
         key: 'name',
@@ -174,8 +176,7 @@ export function PreferencesView({
       {
         key: 'result',
         label: t.checkResultColumn,
-        valueOf: (check) =>
-          check.technique === undefined ? t.checkResult(check.outcome) : t.checkTechniqueResult(check.outcome),
+        valueOf: (check) => t.checkReportResult(check.outcome, check.technique !== undefined),
       },
     ],
     [t],
@@ -450,24 +451,19 @@ export function PreferencesView({
             : [];
         const current = { astrayaVersion: APP_VERSION, swephVersion: await provider.version() };
         if (generation !== checkSelection.current) return;
-        const results = [
+        const calculations = [
           ...(await checkExportedCalculations(result.value, rawPeople, provider, current)),
           ...(await checkExportedTechniques(result.value, parsed, provider, current)),
         ];
+        const tables = await checkExportedTables(result.value, rawPeople, provider);
         if (generation !== checkSelection.current) return;
+        const results = reportExportCheck(calculations, tables);
         setChecks(results);
-        const counts = { verified: 0, changed: 0, inconsistent: 0, 'no-artifact': 0, error: 0 };
+        const counts = { verified: 0, changed: 0, 'tables-differ': 0, unchecked: 0 };
         for (const { outcome } of results) counts[outcome.kind] += 1;
         setStatus({
           kind: 'done',
-          text: t.checkStaged(
-            counts.verified,
-            counts.changed,
-            counts.inconsistent,
-            counts['no-artifact'],
-            counts.error,
-            results.some((row) => row.technique !== undefined),
-          ),
+          text: t.checkReportStaged(counts.verified, counts.changed, counts['tables-differ'], counts.unchecked),
         });
       })
       .catch((error: unknown) => {
@@ -729,9 +725,7 @@ export function PreferencesView({
                   caption={t.checkResultsHeading}
                   columns={checkColumns}
                   rows={checks}
-                  getRowKey={(check) =>
-                    `${check.technique ?? 'natal'}:${check.id}:${check.outcome.kind === 'error' ? check.outcome.message : ''}`
-                  }
+                  getRowKey={(check) => `${String(checks.indexOf(check))}:${check.technique ?? 'natal'}:${check.id}`}
                 />
               )}
             </section>
