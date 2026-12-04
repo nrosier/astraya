@@ -84,6 +84,7 @@ import type { TableColumn } from './table-sort.js';
 import type { Locale } from '../interpretation/schema.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { useStableMoment } from './use-stable-moment.js';
+import { basisEditFor } from './basis-edit-link.js';
 import { PageHeader } from './PageHeader.js';
 import { orbSourceName, useCalculationBasisLine } from './calculation-basis.js';
 
@@ -158,7 +159,10 @@ export function TransitView({ personId }: { personId: string }): React.JSX.Eleme
     settings: extendedSettings,
     unreadable: settingsUnreadable,
     rulership,
+    source: settingsSource,
+    rulershipSource,
   } = usePersonCalculationSettings(personId);
+  const basisEdit = basisEditFor(personId, { source: settingsSource, rulershipSource });
   const orbLibrary = useOrbLibrary();
   const orbSources = useOrbContextSource();
   const snapshot = useMemo(
@@ -400,6 +404,7 @@ export function TransitView({ personId }: { personId: string }): React.JSX.Eleme
         title={person.displayName ? t.heading(person.displayName) : t.transitsFallback}
         titleTerm="transit"
         basis={basisLine}
+        {...basisEdit}
       >
         {/* The transit filter button and Export sit in the heading row, to the right (#1227, owner review 2026-11-07); the date has its own bar below (#1400). */}
         {load.kind === 'ready' && wheelMarkup !== undefined && (

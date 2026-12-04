@@ -31,6 +31,7 @@ import { interpretationExclusions } from '../chart/object-policy.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { Tooltip } from './primitives/Tooltip.js';
 import { useStableBy, useStableMoment } from './use-stable-moment.js';
+import { basisEditFor } from './basis-edit-link.js';
 import { PageHeader } from './PageHeader.js';
 
 type Load =
@@ -61,7 +62,10 @@ export function ReportScreen({ personId }: { personId: string }): React.JSX.Elem
     unreadable: settingsUnreadable,
     rulership,
     setRulership,
+    source: settingsSource,
+    rulershipSource,
   } = usePersonCalculationSettings(personId);
+  const basisEdit = basisEditFor(personId, { source: settingsSource, rulershipSource });
   const orbLibrary = useOrbLibrary();
   const orbSources = useOrbContextSource();
   const settings = useMemo(
@@ -138,6 +142,7 @@ export function ReportScreen({ personId }: { personId: string }): React.JSX.Elem
         title={person.displayName ? t.heading(person.displayName) : t.reportFallback}
         titleAside={disclaimer}
         basis={basisLine}
+        {...basisEdit}
       />
 
       {/* The result region: busy while the report (re)calculates, as the Astrocartography map is. */}

@@ -85,6 +85,7 @@ import { angleTransits, exactPassDates, type AngleKey, type AngleTransit } from 
 import { chartOverviewRows } from './chart-overview-rows.js';
 import { chartOverviewMessages } from './chart-overview.messages.js';
 import { ordinal } from './placement-label.js';
+import { basisEditFor } from './basis-edit-link.js';
 import { PageHeader } from './PageHeader.js';
 import { useCalculationBasisLine } from './calculation-basis.js';
 import { Disclosure } from './primitives/Disclosure.js';
@@ -152,7 +153,10 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
     settings: personSettings,
     unreadable: settingsUnreadable,
     rulership,
+    source: settingsSource,
+    rulershipSource,
   } = usePersonCalculationSettings(personId);
+  const basisEdit = basisEditFor(personId, { source: settingsSource, rulershipSource });
   const calcBasis = useCalculationBasisLine(personSettings, rulership);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   // The session's moment (#676): when the page opened, or when Now was last pressed. Not noon UT, where the Moon can be 6° off.
@@ -504,7 +508,7 @@ export function ConsultationView({ personId }: { readonly personId: string }): R
 
   return (
     <main className="shell consultation">
-      <PageHeader title={title} basis={basisLine}>
+      <PageHeader title={title} basis={basisLine} {...basisEdit}>
         <a className="primitive-button-primary" href={chartHref(personId, 'wheel', 'natal', undefined, selectedDay)}>
           {t.viewWheel}
         </a>

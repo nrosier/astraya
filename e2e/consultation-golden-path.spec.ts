@@ -123,10 +123,9 @@ test('the Consultation header opens the chart wheel on the day shown, and the ca
 
   // The title names the feature and the person (#1064); the muted basis line keeps the calculation basis.
   await expect(page.locator('.page-header-basis')).toContainText('Tropical · Placidus');
-  await expect(page.getByRole('link', { name: 'Edit calculation basis in Preferences' })).toHaveAttribute(
-    'href',
-    '#/preferences/astrology',
-  );
+  await expect(
+    page.getByRole('link', { name: 'Edit calculation basis in this person’s chart settings' }),
+  ).toHaveAttribute('href', /drawer=extended-settings/);
 
   // No date picker: the date is static text.
   await expect(page.locator('select, input[type="date"]')).toHaveCount(0);
