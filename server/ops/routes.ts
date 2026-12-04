@@ -8,7 +8,7 @@
 /**
  * @module routes
  * @purpose The op-log sync relay's HTTP surface (#102): append (`POST /api/ops`) and pull (`GET /api/ops`) against the opaque, per-user `ops` log.
- * @conventions Every op is scoped to `requireUser`'s authenticated user; both routes require an `X-Astraya-Account` header naming the account the client means to sync and refuse a request without it (400, code `account-required`) or naming anyone else (403, code `account-mismatch`) before reading or writing a row, so a request that outlives an account switch in the same browser cannot reach the new account's log (#1378); the relay never interprets payload contents except for the narrow, documented purge-marker check (`purge.ts`) performed on plaintext it already holds transiently before encrypting; an op whose HLC is too far ahead of server time is quarantined rather than stored, and a batch push is transactional so a mid-batch failure leaves no partial write; the relay is disabled outright (503) rather than storing unencrypted rows when `ASTRAYA_ENCRYPTION_KEY` is unset.
+ * @conventions A pull page ends at 500 rows or 256 KiB of encoded body, whichever hits first, always holds at least one row, and sets `more: true` when rows remain (#2091). Every op is scoped to `requireUser`'s authenticated user; both routes require an `X-Astraya-Account` header naming the account the client means to sync and refuse a request without it (400, code `account-required`) or naming anyone else (403, code `account-mismatch`) before reading or writing a row, so a request that outlives an account switch in the same browser cannot reach the new account's log (#1378); the relay never interprets payload contents except for the narrow, documented purge-marker check (`purge.ts`) performed on plaintext it already holds transiently before encrypting; an op whose HLC is too far ahead of server time is quarantined rather than stored, and a batch push is transactional so a mid-batch failure leaves no partial write; the relay is disabled outright (503) rather than storing unencrypted rows when `ASTRAYA_ENCRYPTION_KEY` is unset.
  * @exports registerOpsRoutes
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -34,6 +34,14 @@ const SKEW_WARN_THRESHOLD_MS = 5 * 60 * 1000;
 /** Bounds on a single request, so one client can't hand the server an unbounded array or an unbounded result set. */
 const MAX_BATCH_SIZE = 500;
 const MAX_PAGE_SIZE = 500;
+/**
+ * Byte budget for one pull page's encoded JSON body (#2091, owner decision Q1: 256 KiB, the same figure as the push
+ * cap). A page ends at whichever of this and `MAX_PAGE_SIZE` hits first, never splits a row, and always holds at
+ * least one row so a single oversized row cannot stall a client for good.
+ */
+const MAX_PAGE_BYTES = 256 * 1024;
+/** The body's fixed framing around the rows, counted at its widest: `{"ops":[` + `],"more":true}`. */
+const PAGE_FRAMING_BYTES = Buffer.byteLength('{"ops":[],"more":true}');
 
 /**
  * Row-count cap on one account's whole op log (#322). Generous for this app's
@@ -300,17 +308,27 @@ export function registerOpsRoutes(app: FastifyInstance, db: Database): void {
         return reply.code(400).send({ code: 'invalid-request', error: 'since must be a non-negative integer' });
       }
 
-      const rows = db
-        .prepare(
-          'SELECT seq, hlc, device_id, op_version, payload, iv, received_at FROM ops WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?',
-        )
-        .all(user.id, since, MAX_PAGE_SIZE) as unknown as OpRow[];
-
-      const results = rows.map((row) => {
+      // One row past the row ceiling, so "rows remain" is known without a second query. Rows are read and
+      // decrypted one at a time and reading stops at the byte budget, so only the page itself is ever decrypted.
+      const statement = db.prepare(
+        'SELECT seq, hlc, device_id, op_version, payload, iv, received_at FROM ops WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?',
+      );
+      const results: object[] = [];
+      let bytes = PAGE_FRAMING_BYTES;
+      let more = false;
+      for (const row of statement.iterate(
+        user.id,
+        since,
+        MAX_PAGE_SIZE + 1,
+      ) as IterableIterator<unknown> as Iterable<OpRow>) {
+        if (results.length >= MAX_PAGE_SIZE) {
+          more = true;
+          break;
+        }
         // Every row this relay ever writes has an iv (see the insert above); a null
         // one would mean a row written some other way, which is a bug, not data.
         if (!row.iv) throw new Error(`ops row seq=${row.seq} has no iv; the relay never writes unencrypted rows.`);
-        return {
+        const result = {
           seq: row.seq,
           hlc: row.hlc,
           deviceId: row.device_id,
@@ -318,9 +336,18 @@ export function registerOpsRoutes(app: FastifyInstance, db: Database): void {
           payload: decryptPayload(row.payload, row.iv, key).toString('base64'),
           receivedAt: row.received_at,
         };
-      });
+        // The encoded size of exactly what is sent, plus the comma between rows.
+        const rowBytes = Buffer.byteLength(JSON.stringify(result)) + (results.length > 0 ? 1 : 0);
+        if (results.length > 0 && bytes + rowBytes > MAX_PAGE_BYTES) {
+          more = true;
+          break;
+        }
+        bytes += rowBytes;
+        results.push(result);
+      }
 
-      return reply.send({ ops: results });
+      // `more` is only sent when true, so a response without it is byte-identical to the pre-#2091 one.
+      return reply.send(more ? { ops: results, more } : { ops: results });
     },
   );
 }

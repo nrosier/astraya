@@ -598,3 +598,21 @@ each profile is its own synced value, keyed by its id, so concurrent additions m
     cap. It is the pull-side counterpart of the push cap (#919), lives in `server/ops/routes.ts` (a frozen-contract
     review file), and is not made worse by this change: per-profile ops are smaller than the whole-library op they
     replace. Tracked on #1250's comments.
+
+## 12. Amendment: the pull page is byte-limited (#2091, 2026-12-04)
+
+This amendment closes finding E of section 11, which deferred the byte cap on `GET /api/ops`. It adds to the relay
+contract and changes no existing sentence above. The op spine, the existing response fields and their meaning are
+unchanged.
+
+- **`more` field.** The pull response may carry `more: true` when rows remain after the page. It is omitted when no
+  rows remain, so a response without it is the same as before. A reader that does not know the field ignores it
+  (the reader support shipped first, in #2249).
+- **256 KiB page budget.** A page holds at most 500 rows and at most 256 KiB of encoded response body, whichever limit
+  is hit first. The size counted is the encoded body that is sent, not the decrypted size. A row is never split, and
+  only the rows in the page are decrypted.
+- **One-row minimum.** A page always holds at least one row, even when that row alone is over 256 KiB, so a large row
+  already on the server cannot stall a client. The per-row push limit is a separate step.
+- **Old clients.** A reader that stops when fewer than 500 rows come back still converges, one page per poll.
+- **Account figure.** The per-account byte quota of 1 MiB, and the grandfathering of accounts already over it, are left
+  to a later step of #2091.

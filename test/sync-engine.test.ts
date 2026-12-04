@@ -1130,9 +1130,20 @@ describe('push batch size (#919)', () => {
       // Every request stays under the server's 1 MiB body limit (server/index.ts).
       for (const size of pushBodySizes) expect(size).toBeLessThan(1024 * 1024);
 
-      const pull = await loggedIn(new URL('/api/ops', baseUrl), { headers: { [ACCOUNT_HEADER]: aliceId } });
-      const { ops } = (await pull.json()) as { ops: unknown[] };
-      expect(ops).toHaveLength(16);
+      // A pull page is byte-limited (#2091), so read pages until the server says no rows remain.
+      const pulled: { seq: number }[] = [];
+      let since = 0;
+      for (let guard = 0; guard < 50; guard += 1) {
+        const pull = await loggedIn(new URL(`/api/ops?since=${String(since)}`, baseUrl), {
+          headers: { [ACCOUNT_HEADER]: aliceId },
+        });
+        const page = (await pull.json()) as { ops: { seq: number }[]; more?: boolean };
+        pulled.push(...page.ops);
+        const last = page.ops[page.ops.length - 1];
+        if (page.more !== true || last === undefined) break;
+        since = last.seq;
+      }
+      expect(pulled).toHaveLength(16);
     } finally {
       engine.close();
       store.close();
