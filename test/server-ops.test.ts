@@ -721,7 +721,7 @@ describe('GET /api/ops byte-limited pages (#2091)', () => {
 });
 
 describe('POST /api/ops per-row limit (#2091)', () => {
-  const ROW_LIMIT = 256 * 1024;
+  const ROW_LIMIT = 262_059;
 
   /** Encoded size of an op exactly as the client sends it, which is what the server measures. */
   function wireBytes(op: ReturnType<typeof makeOp>): number {
@@ -992,4 +992,184 @@ describe('per-account byte quota (#2091)', () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ code: 'quota-exceeded' });
   }, 60_000);
+});
+
+describe('multilingual convergence across pages (#2091)', () => {
+  const PAGE_BYTES = 256 * 1024;
+
+  interface PulledOp {
+    seq: number;
+    hlc: string;
+    deviceId: string;
+    payload: string;
+  }
+  interface Page {
+    ops: PulledOp[];
+    more?: boolean;
+  }
+
+  /** One script per row, so the set mixes CJK (3 bytes a character), Latin (1), emoji (4) and a blend of all three. */
+  const SCRIPTS = [
+    Array.from('占星術の手紙漢字星座'),
+    Array.from('Astraya natal chart ñ é ü ø '),
+    Array.from('✨🌙🪐😀🔭'),
+    Array.from('占星 Astraya 🌙 ✨ 手紙 é '),
+  ];
+
+  /** Bytes of the op as the client sends it, which is what the push limit measures. */
+  function wireBytes(op: ReturnType<typeof makeOp>): number {
+    return Buffer.byteLength(JSON.stringify(op));
+  }
+
+  /** The largest note of `script` text whose encoded op is still at most `target` bytes (binary search over code points). */
+  function noteAtMost(target: number, label: string, deviceId: string, script: readonly string[]) {
+    const build = (codePoints: number) => {
+      const text = Array.from({ length: codePoints }, (_, i) => script[i % script.length] ?? '').join('');
+      return makeOp(0, {
+        deviceId,
+        payload: Buffer.from(
+          JSON.stringify({ entity: 'person', entityId: label, field: 'note', value: `${label}:${text}` }),
+        ).toString('base64'),
+      });
+    };
+    let low = 0;
+    let high = target;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (wireBytes(build(mid)) <= target) low = mid;
+      else high = mid - 1;
+    }
+    return build(low);
+  }
+
+  /** Three devices, 24 rows: 16 within a few bytes of the 256 KiB row limit and 8 of about 100 KB, rotating through the scripts. */
+  function buildRows() {
+    const rows: ReturnType<typeof makeOp>[] = [];
+    for (let i = 0; i < 24; i += 1) {
+      const script = SCRIPTS[i % SCRIPTS.length] ?? [];
+      const target = i % 3 === 2 ? 100_000 : MAX_ROW_BYTES - 8;
+      rows.push(noteAtMost(target, `n${String(i)}`, `device-${String(i % 3)}`, script));
+    }
+    return rows;
+  }
+
+  /** Pushes one row per request (a near-limit row is a whole request), the way separate devices would, in `ops` order. */
+  async function pushEach(session: string, ops: ReturnType<typeof makeOp>[]) {
+    for (const op of ops) {
+      const response = await appendOps(app, session, [op]);
+      expect(response.statusCode).toBe(200);
+    }
+  }
+
+  async function pullPage(session: string, since: number): Promise<{ page: Page; bytes: number }> {
+    const response = await pullOps(app, session, since);
+    expect(response.statusCode).toBe(200);
+    return { page: response.json<Page>(), bytes: Buffer.byteLength(response.body) };
+  }
+
+  /** A reader that follows `more` until it is false, recording every page's encoded body size. */
+  async function readFollowingMore(session: string) {
+    const ops: PulledOp[] = [];
+    const sizes: number[] = [];
+    let since = 0;
+    for (let guard = 0; guard < 200; guard += 1) {
+      const { page, bytes } = await pullPage(session, since);
+      sizes.push(bytes);
+      ops.push(...page.ops);
+      const last = page.ops[page.ops.length - 1];
+      if (last === undefined || page.more !== true) return { ops, sizes };
+      since = last.seq;
+    }
+    throw new Error('reader did not finish within 200 pages');
+  }
+
+  it('rows really are near the limit, under it, and cover every script', () => {
+    const rows = buildRows();
+    expect(rows).toHaveLength(24);
+    const near = rows.filter((_, i) => i % 3 !== 2);
+    for (const op of near) {
+      expect(wireBytes(op)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+      expect(wireBytes(op)).toBeGreaterThan(MAX_ROW_BYTES - 16);
+    }
+    const text = rows.map((op) => Buffer.from(op.payload, 'base64').toString('utf8')).join('');
+    expect(text).toMatch(/[一-鿿]/);
+    expect(text).toMatch(/[A-Za-z]/);
+    expect(text).toContain('🌙');
+    expect(new Set(rows.map((op) => op.deviceId)).size).toBe(3);
+    expect(rows.reduce((sum, op) => sum + wireBytes(op), 0)).toBeGreaterThan(4 * PAGE_BYTES);
+  });
+
+  it('a reader that follows `more` reaches exactly the full set over several pages, each at most 256 KiB', async () => {
+    const session = await setupAdmin(app);
+    const rows = buildRows();
+    await pushEach(session, rows);
+
+    const { ops, sizes } = await readFollowingMore(session);
+
+    expect(sizes.length).toBeGreaterThan(8);
+    for (const size of sizes) expect(size).toBeLessThanOrEqual(PAGE_BYTES);
+    const hlcs = ops.map((op) => op.hlc);
+    expect(new Set(hlcs).size).toBe(hlcs.length);
+    expect(new Set(ops.map((op) => op.seq)).size).toBe(ops.length);
+    expect([...hlcs].sort()).toEqual(rows.map((op) => op.hlc).sort());
+    expect(ops.map((op) => op.payload)).toEqual(rows.map((op) => op.payload));
+  });
+
+  it('an old-style reader (ignores `more`, stops on fewer than 500 rows) converges over a bounded number of polls', async () => {
+    const session = await setupAdmin(app);
+    const rows = buildRows();
+    const firstWave = rows.slice(0, 12);
+    const secondWave = rows.slice(12);
+    await pushEach(session, firstWave);
+
+    // Each poll is one pull run: the old rule ends it after one page, since fewer than 500 rows come back.
+    const seen: PulledOp[] = [];
+    const sizes: number[] = [];
+    let polls = 0;
+    async function poll(): Promise<number> {
+      polls += 1;
+      const { page, bytes } = await pullPage(session, seen[seen.length - 1]?.seq ?? 0);
+      sizes.push(bytes);
+      seen.push(...page.ops);
+      return page.ops.length;
+    }
+
+    // A few polls, then a second wave arrives while the reader is still catching up.
+    await poll();
+    await poll();
+    await pushEach(session, secondWave);
+
+    while ((await poll()) > 0) {
+      expect(polls).toBeLessThanOrEqual(rows.length + 3);
+    }
+
+    const followed = await readFollowingMore(session);
+    // Every page holds at least one row and the rows are never split, so the old reader needs at most one productive
+    // poll per row, plus the final empty one that tells it nothing is left; and it needs exactly one per page the
+    // `more`-following reader read.
+    expect(polls).toBeLessThanOrEqual(rows.length + 1);
+    expect(polls - 1).toBeGreaterThanOrEqual(followed.sizes.length);
+    expect(polls - 1).toBeLessThanOrEqual(rows.length);
+    for (const size of sizes) expect(size).toBeLessThanOrEqual(PAGE_BYTES);
+    expect(seen.map((op) => op.hlc)).toEqual(followed.ops.map((op) => op.hlc));
+    expect([...seen.map((op) => op.hlc)].sort()).toEqual(rows.map((op) => op.hlc).sort());
+    expect(new Set(seen.map((op) => op.hlc)).size).toBe(rows.length);
+  });
+
+  it('no pull response over the whole run exceeds 256 KiB, at any cursor', async () => {
+    const session = await setupAdmin(app);
+    const rows = buildRows();
+    await pushEach(session, rows);
+    const all = await readFollowingMore(session);
+
+    // Every row's seq as a cursor, including the start and the very end: no starting point yields an oversized body.
+    const cursors = [0, ...all.ops.map((op) => op.seq)];
+    let largest = 0;
+    for (const since of cursors) {
+      const { bytes } = await pullPage(session, since);
+      largest = Math.max(largest, bytes);
+      expect(bytes).toBeLessThanOrEqual(PAGE_BYTES);
+    }
+    expect(largest).toBeGreaterThan(PAGE_BYTES / 2);
+  });
 });
