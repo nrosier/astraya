@@ -127,7 +127,7 @@ describe('name and place limit (#1288)', () => {
     const read = readPersonFile(aafWith('N'.repeat(201)));
     expect(read.ok).toBe(false);
     if (read.ok || read.error.kind !== 'no-people') throw new Error('expected no-people');
-    expect(read.error.aafErrors[0]?.message).toContain('200-character limit');
+    expect(read.error.aafErrors[0]?.problem).toMatchObject({ kind: 'text-too-long', field: 'name', limit: 200 });
   });
 
   it('accepts an AAF file whose name and place are exactly 200 characters', () => {

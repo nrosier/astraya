@@ -134,7 +134,7 @@ export function PersonFileActions({
                   ? preferencesT.restoreInvalid(error.error)
                   : firstAaf === undefined
                     ? t.noPeople
-                    : `${t.noPeople} ${preferencesT.restoreAafErrors(error.aafErrors.length, `line ${String(firstAaf.line)}: ${firstAaf.message}`)}`,
+                    : `${t.noPeople} ${preferencesT.restoreAafErrors(error.aafErrors.length, preferencesT.restoreAafLine(firstAaf.line, preferencesT.restoreAafProblem(firstAaf.problem)))}`,
           });
           return;
         }

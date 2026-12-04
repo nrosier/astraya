@@ -129,21 +129,26 @@ export function aafToExportedPeople(text: string): {
     const coordinates = readCoordinates(exactCoordinates(record.birth.coordinates, extension));
     if (civil === undefined || coordinates === undefined) return;
     const notes = [extension.notes, record.comment].filter((part): part is string => part !== undefined && part !== '');
+    const displayName = [record.firstName, record.name].filter((part) => part !== '').join(' ');
     // Over the note limit (#919): refused and reported, never truncated, like any other unreadable record.
     if (isNoteTooLong(notes.join('\n'))) {
       errors.push({
         line: record.line ?? 0,
-        message: `the note for ${record.firstName} ${record.name} is longer than the ${String(NOTE_MAX_CHARACTERS)}-character note limit`,
+        problem: { kind: 'note-too-long', subject: displayName, limit: NOTE_MAX_CHARACTERS },
       });
       return;
     }
-    const displayName = [record.firstName, record.name].filter((part) => part !== '').join(' ');
     // Over the name or place limit (#1288): refused and reported, never truncated, before anything is staged.
     const overlong = overlongPersonText({ displayName, placeLabel: record.place });
     if (overlong !== undefined) {
       errors.push({
         line: record.line ?? 0,
-        message: `the ${overlong === 'displayName' ? 'name' : 'place'} of ${Array.from(displayName).slice(0, 40).join('')} is longer than the ${String(PERSON_TEXT_MAX_CHARACTERS)}-character limit`,
+        problem: {
+          kind: 'text-too-long',
+          field: overlong === 'displayName' ? 'name' : 'place',
+          subject: Array.from(displayName).slice(0, 40).join(''),
+          limit: PERSON_TEXT_MAX_CHARACTERS,
+        },
       });
       return;
     }

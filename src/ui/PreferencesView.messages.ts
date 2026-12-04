@@ -4,9 +4,10 @@
 /**
  * @module ui/PreferencesView.messages
  * @purpose English/Dutch i18n strings for the Preferences workspace.
- * @conventions Co-located i18n file exporting `{ en, nl }`, consumed via `useMessages()`. `restoreInvalid` formats an `ImportError` from `domain/full-export-importer.js` per locale, rather than exposing its internal `kind`/`path` strings directly to a reader. `checkResult` does the same for a `CalculationCheckOutcome` from `domain/full-export-check.js` (#582), via a per-locale word lookup declared once and reused rather than duplicated inline.
+ * @conventions Co-located i18n file exporting `{ en, nl }`, consumed via `useMessages()`. `restoreAafProblem` words an `AafProblem` from `domain/aaf.js` per locale (#2114). `restoreInvalid` formats an `ImportError` from `domain/full-export-importer.js` per locale, rather than exposing its internal `kind`/`path` strings directly to a reader. `checkResult` does the same for a `CalculationCheckOutcome` from `domain/full-export-check.js` (#582), via a per-locale word lookup declared once and reused rather than duplicated inline.
  * @exports preferencesViewMessages
  */
+import type { AafProblem } from '../domain/aaf.js';
 import type { ImportError } from '../domain/full-export-importer.js';
 import type { ResearchPreview } from '../domain/research-export.js';
 import type {
@@ -255,6 +256,33 @@ const en = {
     `${String(count)} ${count === 1 ? 'person has' : 'people have'} no complete birth record and ${count === 1 ? 'was' : 'were'} left out: AAF needs a date and a place.`,
   restoreAafErrors: (count: number, first: string) =>
     `${String(count)} ${count === 1 ? 'record' : 'records'} in the AAF file could not be read and ${count === 1 ? 'was' : 'were'} skipped. First: ${first}`,
+  restoreAafLine: (line: number, text: string) => `Line ${String(line)}: ${text}`,
+  restoreAafProblem: (problem: AafProblem): string => {
+    switch (problem.kind) {
+      case 'field-count':
+        return `#A93 has ${String(problem.found)} fields; the specification requires 7.`;
+      case 'sex':
+        return `#A93 sex field "${problem.value}" is not one of m, f, w, e, l or o.`;
+      case 'date':
+        return `#A93 date "${problem.value}" is not day.month.year.`;
+      case 'time':
+        return `#A93 civil time "${problem.value}" is not a clock time.`;
+      case 'latitude':
+        return `#B93 latitude "${problem.value}" is not readable.`;
+      case 'longitude':
+        return `#B93 longitude "${problem.value}" is not readable.`;
+      case 'offset':
+        return `#B93 Greenwich offset "${problem.value}" is not readable.`;
+      case 'time-type':
+        return `#B93 time type "${problem.value}" is not one the specification defines.`;
+      case 'no-coordinates':
+        return 'The record has no usable #B93 coordinates, so no chart can be cast from it.';
+      case 'note-too-long':
+        return `The note for ${problem.subject} is longer than the ${String(problem.limit)}-character note limit.`;
+      case 'text-too-long':
+        return `The ${problem.field} of ${problem.subject} is longer than the ${String(problem.limit)}-character limit.`;
+    }
+  },
   exportPreparing: (what: string) => `Preparing ${what}…`,
   exportDone: (what: string) => `${what} exported.`,
   exportFailed: (message: string) => `The export failed: ${message}`,
@@ -427,6 +455,33 @@ const nl: typeof en = {
     `${String(count)} ${count === 1 ? 'persoon heeft' : 'personen hebben'} geen volledige geboortegegevens en ${count === 1 ? 'is' : 'zijn'} weggelaten: AAF heeft een datum en een plaats nodig.`,
   restoreAafErrors: (count: number, first: string) =>
     `${String(count)} ${count === 1 ? 'record' : 'records'} in het AAF-bestand ${count === 1 ? 'kon' : 'konden'} niet worden gelezen en ${count === 1 ? 'is' : 'zijn'} overgeslagen. Eerste: ${first}`,
+  restoreAafLine: (line: number, text: string) => `Regel ${String(line)}: ${text}`,
+  restoreAafProblem: (problem: AafProblem): string => {
+    switch (problem.kind) {
+      case 'field-count':
+        return `#A93 heeft ${String(problem.found)} velden; de specificatie vereist er 7.`;
+      case 'sex':
+        return `Het geslachtsveld "${problem.value}" in #A93 is niet een van m, f, w, e, l of o.`;
+      case 'date':
+        return `De datum "${problem.value}" in #A93 is niet dag.maand.jaar.`;
+      case 'time':
+        return `De burgerlijke tijd "${problem.value}" in #A93 is geen kloktijd.`;
+      case 'latitude':
+        return `De breedtegraad "${problem.value}" in #B93 is niet leesbaar.`;
+      case 'longitude':
+        return `De lengtegraad "${problem.value}" in #B93 is niet leesbaar.`;
+      case 'offset':
+        return `Het verschil met Greenwich "${problem.value}" in #B93 is niet leesbaar.`;
+      case 'time-type':
+        return `Het tijdtype "${problem.value}" in #B93 komt niet voor in de specificatie.`;
+      case 'no-coordinates':
+        return 'Het record heeft geen bruikbare #B93-coördinaten, dus er kan geen horoscoop van worden getrokken.';
+      case 'note-too-long':
+        return `De notitie bij ${problem.subject} is langer dan de notitielimiet van ${String(problem.limit)} tekens.`;
+      case 'text-too-long':
+        return `De ${problem.field === 'name' ? 'naam' : 'plaats'} van ${problem.subject} is langer dan de limiet van ${String(problem.limit)} tekens.`;
+    }
+  },
   exportPreparing: (what: string) => `${what} voorbereiden…`,
   exportDone: (what: string) => `${what} geëxporteerd.`,
   exportFailed: (message: string) => `De export is mislukt: ${message}`,

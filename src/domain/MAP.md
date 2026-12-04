@@ -3,7 +3,7 @@
 One level above `src/astrology/`: composes pure astrological calculations into shapes screens render. Still pure/async, no DOM/React.
 
 - `angle-transits.ts` — Slow transits to the natal Ascendant and MC with orb, motion and exact dates, unscored (#678). Deps: `astrology/transit-events`, `astrology/transit-importance`.
-- `aaf.ts` — AAF'97 birth-record format: encodes and decodes #A93/#B93 plus #SRC/#VIA/#COM and an extension in a #: chunk (#591). Deps: `time/types`.
+- `aaf.ts` — AAF'97 birth-record format: encodes and decodes #A93/#B93 plus #SRC/#VIA/#COM and an extension in a #: chunk (#591), returns typed record problems for the views to word (#2114). Deps: `time/types`.
 - `aaf-people.ts` — Maps people to and from AAF records and stages an AAF import as a reviewed restore (#591), refusing notes over the 50,000-character limit (#919) and names or places over 200 characters (#1288). Deps: `./aaf`, `./person`, `./full-export`, `store/notes`.
 - `astrocartography.ts` — Astrocartography lines (MC/IC/AC/DC) + Local Space + relocated houses + opt-in fixed-star lines (#2018, separate field). Deps: `astrology/astrocartography`, `ephemeris/types`.
 - `account-preferences.ts` — Account preferences (#1066, ADR 0004): typed reads (unset/reset/value/unreadable, never repaired) the orb library folded from one register per profile (#1250), and the pure sign-in reconciliation plan (write, skip, or ask) plus answer-to-writes. Deps: `store/account`, `store/hlc`, `./person`, `astrology/rulership`, `interpretation/locales`.

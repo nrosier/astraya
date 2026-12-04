@@ -9,6 +9,7 @@ import { DEFAULT_EXTENDED_SETTINGS } from '../src/chart/extended-settings.js';
 import { aafToExportedPeople, isAafText, peopleToAaf } from '../src/domain/aaf-people.js';
 import { stageFullExportRestore } from '../src/domain/full-export-importer.js';
 import { peopleAafFilename, type FullExport } from '../src/domain/full-export.js';
+import { NOTE_MAX_CHARACTERS } from '../src/store/notes.js';
 import { buildPerson, serializeCalculationSettings, type Person } from '../src/domain/person.js';
 
 const ADA: Person = buildPerson(
@@ -181,7 +182,7 @@ describe('name and place limit (#1288)', () => {
   it('refuses a name over 200 characters, reports it, and stages nothing to write', () => {
     const { people, errors } = aafToExportedPeople(aafWith('N'.repeat(201)));
     expect(people).toEqual([]);
-    expect(errors[0]?.message).toContain('200-character limit');
+    expect(errors[0]?.problem).toMatchObject({ kind: 'text-too-long', field: 'name', limit: 200 });
     expect(stageFullExportRestore(archiveOf(people), new Map()).items).toEqual([]);
   });
 
@@ -197,5 +198,20 @@ describe('name and place limit (#1288)', () => {
     expect(errors).toEqual([]);
     expect(people[0]?.displayName).toBe(name);
     expect(people[0]?.placeLabel).toHaveLength(200);
+  });
+});
+
+describe('note limit (#919, #2114)', () => {
+  it('refuses an overlong note with a typed problem', () => {
+    const text = `#A93:Ferber,Tobias,m,27.9.1970,11:04,Kandel/Pfalz,D\n#B93:*,49n05,8e11,1he,0\n#COM:${'x'.repeat(NOTE_MAX_CHARACTERS + 1)}\n`;
+    const { people, errors } = aafToExportedPeople(text);
+    expect(people).toEqual([]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.line).toBe(1);
+    expect(errors[0]?.problem).toEqual({
+      kind: 'note-too-long',
+      subject: 'Tobias Ferber',
+      limit: NOTE_MAX_CHARACTERS,
+    });
   });
 });

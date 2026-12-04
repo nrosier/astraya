@@ -15,7 +15,7 @@
  * @module Aaf
  * @purpose Encodes and decodes AAF'97 birth records (#A93 and #B93 chunks plus #SRC, #VIA, #COM, and an Astraya extension in a #: chunk) for interchange (#591).
  * @conventions Pure. Each record is one person; the field grammar follows the AAF specification: commas separate fields and cannot appear inside one, * means unknown, and the date/time/place forms are exactly those sections 2.1-2.2 define. Parse errors are returned, never thrown, and a field is never guessed.
- * @exports AafRecord, AafParseError, encodeAafRecord, parseAaf, AAF_EXTENSION_CHUNK
+ * @exports AafRecord, AafProblem, AafParseError, encodeAafRecord, parseAaf, AAF_EXTENSION_CHUNK
  */
 import type { BirthMomentInput } from '../time/types.js';
 
@@ -43,9 +43,23 @@ export interface AafRecord {
   readonly extension?: Readonly<Record<string, string>>;
 }
 
+/** What made one AAF record unreadable (#2114); worded per locale by the views, never here. */
+export type AafProblem =
+  | { readonly kind: 'field-count'; readonly found: number }
+  | { readonly kind: 'sex' | 'date' | 'time'; readonly value: string }
+  | { readonly kind: 'latitude' | 'longitude' | 'offset' | 'time-type'; readonly value: string }
+  | { readonly kind: 'no-coordinates' }
+  | { readonly kind: 'note-too-long'; readonly subject: string; readonly limit: number }
+  | {
+      readonly kind: 'text-too-long';
+      readonly field: 'name' | 'place';
+      readonly subject: string;
+      readonly limit: number;
+    };
+
 export interface AafParseError {
   readonly line: number;
-  readonly message: string;
+  readonly problem: AafProblem;
 }
 
 const FIELD_SEPARATOR = ',';
@@ -234,17 +248,17 @@ function parseRecord(
   head: { data: string; line: number },
   group: readonly { id: string; data: string; line: number }[],
 ): { record: AafRecord } | { error: AafParseError } {
-  const fail = (line: number, message: string): { error: AafParseError } => ({ error: { line, message } });
+  const fail = (line: number, problem: AafProblem): { error: AafParseError } => ({ error: { line, problem } });
   const a93 = head.data.split(FIELD_SEPARATOR).map((value) => value.trim());
-  if (a93.length !== 7) return fail(head.line, `#A93 has ${String(a93.length)} fields, the specification requires 7`);
+  if (a93.length !== 7) return fail(head.line, { kind: 'field-count', found: a93.length });
   const [name = '', firstName = '', sex = '', dateText = '', timeText = '', place = ''] = a93;
   if (sex !== '*' && !['m', 'f', 'w', 'e', 'l', 'o'].includes(sex.toLowerCase())) {
-    return fail(head.line, `#A93 sex field "${sex}" is not one of m f w e l o`);
+    return fail(head.line, { kind: 'sex', value: sex });
   }
   const date = parseDate(dateText);
-  if (date === undefined) return fail(head.line, `#A93 date "${dateText}" is not day.month.year`);
+  if (date === undefined) return fail(head.line, { kind: 'date', value: dateText });
   const time = parseTime(timeText);
-  if (time === undefined) return fail(head.line, `#A93 civil time "${timeText}" is not a clock time`);
+  if (time === undefined) return fail(head.line, { kind: 'time', value: timeText });
 
   const b93 = group.find((chunk) => chunk.id === 'B93');
   let coordinates: { latitude: number; longitude: number } | undefined;
@@ -256,25 +270,23 @@ function parseRecord(
     const longitude = longitudeText === '*' ? undefined : parseAngle(longitudeText, 'e', 'w');
     if (latitude !== undefined && longitude !== undefined) coordinates = { latitude, longitude };
     if (latitude === undefined && latitudeText !== '*')
-      return fail(b93.line, `#B93 latitude "${latitudeText}" is not readable`);
+      return fail(b93.line, { kind: 'latitude', value: latitudeText });
     if (longitude === undefined && longitudeText !== '*')
-      return fail(b93.line, `#B93 longitude "${longitudeText}" is not readable`);
+      return fail(b93.line, { kind: 'longitude', value: longitudeText });
     const standardOffset = parseOffset(offsetText);
     if (standardOffset === undefined && offsetText !== '*') {
-      return fail(b93.line, `#B93 Greenwich offset "${offsetText}" is not readable`);
+      return fail(b93.line, { kind: 'offset', value: offsetText });
     }
     if (timeType === 'L') {
       // Local mean time: no offset is stated, and Astraya derives it from the longitude for a date that early.
       offsetOverrideMinutes = undefined;
     } else if (standardOffset !== undefined) {
       const extra = TIME_TYPE_EXTRA_MINUTES[timeType];
-      if (extra === undefined)
-        return fail(b93.line, `#B93 time type "${timeType}" is not one the specification defines`);
+      if (extra === undefined) return fail(b93.line, { kind: 'time-type', value: timeType });
       offsetOverrideMinutes = standardOffset + extra;
     }
   }
-  if (coordinates === undefined)
-    return fail(head.line, 'the record has no usable #B93 coordinates, so it cannot be cast');
+  if (coordinates === undefined) return fail(head.line, { kind: 'no-coordinates' });
 
   const civil = { ...date.civil, ...time };
   const birth: BirthMomentInput = {
