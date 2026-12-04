@@ -616,3 +616,12 @@ unchanged.
 - **Old clients.** A reader that stops when fewer than 500 rows come back still converges, one page per poll.
 - **Account figure.** The per-account byte quota of 1 MiB, and the grandfathering of accounts already over it, are left
   to a later step of #2091.
+
+## 13. Amendment: a row over the push limit is refused (#2091, 2026-12-04)
+
+This amendment adds to the relay contract and changes no existing sentence above.
+
+- **Per-row limit.** A pushed op whose encoded JSON is over 256 KiB (`MAX_ROW_BYTES`, `server/ops/routes.ts`) is refused. It is the same figure as the client's push budget `PUSH_BATCH_MAX_BYTES`, and a test keeps the two equal.
+- **New error code.** The refusal is HTTP 400 with code `row-too-large` and a `hlcs` list naming the oversized rows. It is not HTTP 413, which stays the whole-batch body limit.
+- **Batch rule.** The batch is transactional: if any row is oversized, the whole request is refused and nothing in it is stored. The client sets the named rows aside on its cursor, as it does skipped rows, and resends the rest. A client that does not know the code treats it as a plain rejection and backs off.
+- **Not yet covered.** A note at the 50,000-character cap can encode to more than 256 KiB when its characters are four bytes each (emoji). Such a note is refused and stays on the device. A save-time size check is a follow-up.

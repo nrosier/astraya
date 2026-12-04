@@ -15,6 +15,9 @@ import type { FastifyInstance } from 'fastify';
 import { build } from '../server/index.ts';
 import { hashPassword } from '../server/auth/passwords.ts';
 import { createClock, encodeHlc, randomNodeId, tick } from '../src/store/hlc.ts';
+import { CURRENT_KEY_VERSION, encryptPayload } from '../server/ops/crypto.ts';
+import { PUSH_BATCH_MAX_BYTES } from '../src/sync/engine.ts';
+import { MAX_ROW_BYTES } from '../server/ops/routes.ts';
 
 const BOOTSTRAP_TOKEN = 'test-bootstrap-token';
 const SESSION_COOKIE = 'astraya_session';
@@ -550,6 +553,23 @@ describe('GET /api/ops byte-limited pages (#2091)', () => {
     }
   }
 
+  /**
+   * Writes an op straight into the ops table, encrypted the way the relay does, so a row over the per-row push limit
+   * (#2091) can exist on the server without going through POST /api/ops, which now refuses it.
+   */
+  function seedOversizedOp(op: ReturnType<typeof makeLargeOp>) {
+    const raw = new DatabaseSync(dbPath);
+    const me = raw.prepare('SELECT id FROM users WHERE username = ?').get('alice') as { id: string };
+    const plaintext = Buffer.from(op.payload, 'base64');
+    const { ciphertext, iv } = encryptPayload(plaintext, Buffer.from(ENCRYPTION_KEY, 'base64'));
+    raw
+      .prepare(
+        'INSERT INTO ops (user_id, hlc, device_id, op_version, payload, key_version, iv, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(me.id, op.hlc, op.deviceId, op.opVersion, ciphertext, CURRENT_KEY_VERSION, iv, new Date().toISOString());
+    raw.close();
+  }
+
   async function pullPage(session: string, since: number): Promise<{ page: Page; bytes: number }> {
     const response = await pullOps(app, session, since);
     expect(response.statusCode).toBe(200);
@@ -612,7 +632,8 @@ describe('GET /api/ops byte-limited pages (#2091)', () => {
     const session = await setupAdmin(app);
     const huge = makeLargeOp('huge', 120_000);
     const small = makeFieldOp('person', 'small', 'note', 'tiny');
-    await pushAll(session, [huge]);
+    // Over the per-row push limit (#2091), so seeded directly: POST /api/ops now refuses it.
+    seedOversizedOp(huge);
     await pushAll(session, [small]);
 
     const first = await pullPage(session, 0);
@@ -627,7 +648,7 @@ describe('GET /api/ops byte-limited pages (#2091)', () => {
 
   it('a lone oversized row with nothing after it has no `more`', async () => {
     const session = await setupAdmin(app);
-    await pushAll(session, [makeLargeOp('huge', 120_000)]);
+    seedOversizedOp(makeLargeOp('huge', 120_000));
 
     const { page } = await pullPage(session, 0);
     expect(page.ops).toHaveLength(1);
@@ -696,5 +717,122 @@ describe('GET /api/ops byte-limited pages (#2091)', () => {
 
     const withMore = await pullWithMore(session);
     expect(withMore.ops.map((op) => op.payload)).toEqual(seen.map((op) => op.payload));
+  });
+});
+
+describe('POST /api/ops per-row limit (#2091)', () => {
+  const ROW_LIMIT = 256 * 1024;
+
+  /** Encoded size of an op exactly as the client sends it, which is what the server measures. */
+  function wireBytes(op: ReturnType<typeof makeOp>): number {
+    return Buffer.byteLength(JSON.stringify(op));
+  }
+
+  /** A field-write op whose encoded size is the largest that is still `<= limit` (binary search over the value length). */
+  function opAtMost(limit: number, label: string) {
+    let low = 0;
+    let high = limit;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (wireBytes(makeFieldOp('person', label, 'note', 'a'.repeat(mid))) <= limit) low = mid;
+      else high = mid - 1;
+    }
+    return makeFieldOp('person', label, 'note', 'a'.repeat(low));
+  }
+
+  /** Every stored seq, following `more` because a page is byte-limited (#2091). */
+  async function storedSeqs(session: string): Promise<number[]> {
+    const seqs: number[] = [];
+    let since = 0;
+    for (let guard = 0; guard < 20; guard += 1) {
+      const page = (await pullOps(app, session, since)).json<{ ops: { seq: number }[]; more?: boolean }>();
+      seqs.push(...page.ops.map((op) => op.seq));
+      const last = page.ops[page.ops.length - 1];
+      if (page.more !== true || last === undefined) break;
+      since = last.seq;
+    }
+    return seqs;
+  }
+
+  it('uses the same figure as the client push budget', () => {
+    expect(MAX_ROW_BYTES).toBe(ROW_LIMIT);
+    expect(MAX_ROW_BYTES).toBe(PUSH_BATCH_MAX_BYTES);
+  });
+
+  it('stores a row at the limit and a row just under it', async () => {
+    const session = await setupAdmin(app);
+    const atLimit = opAtMost(ROW_LIMIT, 'at');
+    expect(wireBytes(atLimit)).toBeLessThanOrEqual(ROW_LIMIT);
+    expect(wireBytes(atLimit)).toBeGreaterThan(ROW_LIMIT - 4);
+    const under = makeFieldOp('person', 'under', 'note', 'a'.repeat(ROW_LIMIT / 2));
+    expect(wireBytes(under)).toBeLessThan(ROW_LIMIT);
+
+    const response = await appendOps(app, session, [atLimit, under]);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json<{ seqs: number[] }>().seqs).toHaveLength(2);
+    expect(await storedSeqs(session)).toHaveLength(2);
+  });
+
+  it('refuses the smallest row over the limit with row-too-large and stores nothing', async () => {
+    const session = await setupAdmin(app);
+    const atLimit = opAtMost(ROW_LIMIT, 'edge');
+    const body = JSON.parse(Buffer.from(atLimit.payload, 'base64').toString()) as { value: string };
+    // One character more than the largest accepted value: base64 grows by at most 4 bytes, so this is just over.
+    const over = makeFieldOp('person', 'edge', 'note', `${body.value}a`);
+    expect(wireBytes(over)).toBeGreaterThan(ROW_LIMIT);
+    expect(wireBytes(over)).toBeLessThanOrEqual(ROW_LIMIT + 4);
+
+    const response = await appendOps(app, session, [over]);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ code: 'row-too-large', hlcs: [over.hlc] });
+    expect(await storedSeqs(session)).toEqual([]);
+  });
+
+  it('refuses the whole batch when one row is oversized: no partial write, the oversized row is named', async () => {
+    const session = await setupAdmin(app);
+    const good = makeFieldOp('person', 'good', 'displayName', 'Ada');
+    const huge = makeFieldOp('person', 'huge', 'note', 'a'.repeat(ROW_LIMIT));
+    const alsoGood = makeFieldOp('person', 'good2', 'displayName', 'Grace');
+
+    const response = await appendOps(app, session, [good, huge, alsoGood]);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ code: 'row-too-large', hlcs: [huge.hlc] });
+    expect(await storedSeqs(session)).toEqual([]);
+
+    // The client resends the rest without the named row, and that batch is stored.
+    const retry = await appendOps(app, session, [good, alsoGood]);
+    expect(retry.statusCode).toBe(200);
+    expect(await storedSeqs(session)).toHaveLength(2);
+  });
+
+  it('accepts a 50,000-character CJK note revision, the owner Q1 case of about 200 KB', async () => {
+    const session = await setupAdmin(app);
+    const note = makeOp(0, {
+      payload: Buffer.from(
+        JSON.stringify({
+          entity: 'birthNote',
+          entityId: 'p'.repeat(36),
+          field: `rev/${'r'.repeat(40)}`,
+          value: { text: '漢'.repeat(50_000), parents: ['x'.repeat(40)] },
+        }),
+      ).toString('base64'),
+    });
+    expect(wireBytes(note)).toBeGreaterThan(190_000);
+    expect(wireBytes(note)).toBeLessThan(ROW_LIMIT);
+
+    const response = await appendOps(app, session, [note]);
+
+    expect(response.statusCode).toBe(200);
+    expect(await storedSeqs(session)).toHaveLength(1);
+  });
+
+  it('keeps the other validation errors as they were', async () => {
+    const session = await setupAdmin(app);
+    const response = await appendOps(app, session, [{ hlc: 'nope' }]);
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ code: 'invalid-request' });
   });
 });
