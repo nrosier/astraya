@@ -123,7 +123,7 @@ describe.each(screens)('the %s basis Edit link (#2191)', (_name, render) => {
     expect(link.getAttribute('aria-label')).toBe(pageHeaderMessages.en.editBasisPersonLabel);
   });
 
-  it('links to the person settings when only the rulers are the person\'s', async () => {
+  it("links to the person settings when only the rulers are the person's", async () => {
     sources.source = 'device-default';
     sources.rulershipSource = 'person';
     const link = await editLink(render());
