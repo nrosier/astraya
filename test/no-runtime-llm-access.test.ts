@@ -33,6 +33,23 @@ function sourceFiles(dir: string): string[] {
 
 const FILES = sourceFiles(SRC_ROOT);
 
+/**
+ * Matches every import form that names a module path (#2096): static `from '…'` (covers
+ * type-only and `export … from`), dynamic `import('…')`, side-effect `import '…'`, and
+ * `require('…')`. Takes one boundary pattern so each boundary is enforced
+ * separately.
+ */
+function importsFrom(source: string, boundary: RegExp): boolean {
+  const specifier = `['"\`][^'"\`]*${boundary.source}`;
+  const forms = [
+    `\\bfrom\\s*${specifier}`,
+    `\\bimport\\s*\\(\\s*${specifier}`,
+    `\\bimport\\s*${specifier}`,
+    `\\brequire\\s*\\(\\s*${specifier}`,
+  ];
+  return new RegExp(forms.join('|')).test(source);
+}
+
 function relative(file: string): string {
   return file.slice(SRC_ROOT.length + 1);
 }
@@ -70,8 +87,7 @@ describe('no runtime LLM access in src/ (#64)', () => {
     // The generator (#56) is invoked at build time, from tools/, and must stay
     // there — src/ importing it would pull an offline-only script (and whatever
     // SDK it depends on) into the shipped bundle.
-    const pattern = /(?:from\s+|require\()\s*['"][^'"]*\btools\//;
-    const offenders = FILES.filter((file) => pattern.test(readFileSync(file, 'utf8'))).map(relative);
+    const offenders = FILES.filter((file) => importsFrom(readFileSync(file, 'utf8'), /\btools\//)).map(relative);
     expect(offenders).toEqual([]);
   });
 
@@ -81,8 +97,42 @@ describe('no runtime LLM access in src/ (#64)', () => {
     // `src/interpretation/tier2-client.ts` only ever calls Astraya's own
     // same-origin `/api/interpretation/generate` route — an import of the
     // server module itself would mean the credential path leaked into src/.
-    const pattern = /(?:from\s+|require\()\s*['"][^'"]*\bserver\/interpretation\//;
-    const offenders = FILES.filter((file) => pattern.test(readFileSync(file, 'utf8'))).map(relative);
+    const offenders = FILES.filter((file) => importsFrom(readFileSync(file, 'utf8'), /\bserver\/interpretation\//)).map(
+      relative,
+    );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('importsFrom fixtures (#2096)', () => {
+  const TOOLS = /\btools\//;
+  const LLM = /\bserver\/interpretation\//;
+  const FORMS: Record<string, (specifier: string) => string> = {
+    static: (s) => `import { x } from '${s}';`,
+    'type-only': (s) => `import type { X } from '${s}';`,
+    dynamic: (s) => `const m = await import('${s}');`,
+    'dynamic (multi-line)': (s) => `const m = await import(\n  '${s}',\n);`,
+    'side-effect': (s) => `import '${s}';`,
+    're-export named': (s) => `export { x } from '${s}';`,
+    're-export all': (s) => `export * from '${s}';`,
+    require: (s) => `const m = require('${s}');`,
+  };
+
+  for (const [name, build] of Object.entries(FORMS)) {
+    it(`flags a ${name} import of tools/ and server/interpretation/ separately`, () => {
+      expect(importsFrom(build('../../tools/corpus-gen/x'), TOOLS)).toBe(true);
+      expect(importsFrom(build('../../tools/corpus-gen/x'), LLM)).toBe(false);
+      expect(importsFrom(build('../../server/interpretation/llm-client'), LLM)).toBe(true);
+      expect(importsFrom(build('../../server/interpretation/llm-client'), TOOLS)).toBe(false);
+    });
+
+    it(`passes a ${name} import of an allowed module`, () => {
+      expect(importsFrom(build('./tier2-client'), TOOLS)).toBe(false);
+      expect(importsFrom(build('./tier2-client'), LLM)).toBe(false);
+    });
+  }
+
+  it('does not flag a module path that merely appears in a string or comment', () => {
+    expect(importsFrom(`const label = 'see tools/ for the generator';`, TOOLS)).toBe(false);
   });
 });
