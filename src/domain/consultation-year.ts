@@ -18,7 +18,7 @@ import { firdariaPeriodAt, firdariaSubPeriodAt } from '../astrology/firdaria.js'
 import { lunarPhaseOf, type LunarPhaseKey } from '../astrology/lunar-phase.js';
 import type { RulershipChoice } from '../astrology/rulership.js';
 import { signIndex } from '../astrology/signs.js';
-import type { EphemerisProvider, JulianDayUT } from '../ephemeris/types.js';
+import type { EphemerisProvider, JulianDayUT, PolarMc } from '../ephemeris/types.js';
 import { civilFromJulianDay } from '../time/julian.js';
 import type { BirthMomentInput } from '../time/types.js';
 import { housesAreDefined, type ChartData } from './chart-compute.js';
@@ -52,19 +52,22 @@ export async function consultationYear(
   nowJd: JulianDayUT,
   provider: EphemerisProvider,
   rulership: RulershipChoice,
+  /** The person's MC convention in polar regions (#2161); `towardsEquator` when omitted. */
+  polarMc?: PolarMc,
 ): Promise<ConsultationYear> {
   const timed = housesAreDefined(natal.houses);
   const year = civilFromJulianDay(nowJd).year;
+  const polarOption = polarMc === undefined ? {} : { polarMc };
   const [profections, progressed, returnThisYear] = await Promise.all([
-    timed ? computeProfections(moment, nowJd, provider, { rulership }) : Promise.resolve(undefined),
+    timed ? computeProfections(moment, nowJd, provider, { rulership, ...polarOption }) : Promise.resolve(undefined),
     computeSecondaryProgression(moment, nowJd, provider),
-    computeSolarReturn(moment, year, provider),
+    computeSolarReturn(moment, year, provider, polarOption),
   ]);
   // The latest return at or before now, and the one after it.
   const [current, next] =
     returnThisYear.returnJd <= nowJd
-      ? [returnThisYear.returnJd, (await computeSolarReturn(moment, year + 1, provider)).returnJd]
-      : [(await computeSolarReturn(moment, year - 1, provider)).returnJd, returnThisYear.returnJd];
+      ? [returnThisYear.returnJd, (await computeSolarReturn(moment, year + 1, provider, polarOption)).returnJd]
+      : [(await computeSolarReturn(moment, year - 1, provider, polarOption)).returnJd, returnThisYear.returnJd];
 
   const sun = bodyByKey('sun')?.id;
   const moon = bodyByKey('moon')?.id;

@@ -2421,6 +2421,10 @@ label.stacked {
   color: var(--solar);
 }
 
+.people > li > a.people-search-basis {
+  margin-right: var(--space-4);
+}
+
 .people > li > button {
   margin-right: var(--space-4);
 }

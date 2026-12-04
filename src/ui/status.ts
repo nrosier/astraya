@@ -176,6 +176,17 @@ function describeSyncStatus(input: StatusInput, t: typeof statusMessages.en): St
     };
   }
 
+  if ((sync.kind === 'syncing' || sync.kind === 'synced') && sync.dropped !== undefined && sync.dropped.count > 0) {
+    // Degraded (#2092): the pull skipped rows it could not use, so this device may be missing data other devices
+    // hold. A healthy tick would be the reassuring lie this file exists to prevent; the count is in the label.
+    return {
+      tone: 'warn',
+      label: t.skippedLabel(String(sync.dropped.count)),
+      detail: t.skippedDetail(String(sync.dropped.count)),
+      action: { href: '#/about', text: t.exportACopy },
+    };
+  }
+
   if (sync.kind === 'syncing') {
     return { tone: 'ok', label: t.syncingLabel, detail: t.sendingDetail(changes(pending, t)) };
   }

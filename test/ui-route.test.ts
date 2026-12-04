@@ -12,10 +12,13 @@ import {
   canonicalPeopleHash,
   chartHref,
   DRAWER_KEYS,
+  hashBasis,
+  hashDate,
   PREFERENCES_SECTIONS,
   parseRoute,
   personHref,
   routeHref,
+  searchBasisProgressionsHref,
   setPasswordToken,
   setupToken,
   type Route,
@@ -473,5 +476,20 @@ describe('Preferences sections (#650)', () => {
     for (const section of PREFERENCES_SECTIONS) {
       expect(parseRoute(routeHref({ kind: 'preferences', section }))).toEqual({ kind: 'preferences', section });
     }
+  });
+});
+
+describe('the search-basis handoff (#2104)', () => {
+  it('reads basis=search and nothing else', () => {
+    expect(hashBasis('#/people/p1/timing/progressions?date=2026-11-10&basis=search')).toBe('search');
+    expect(hashBasis('#/people/p1/timing/progressions?basis=other')).toBeUndefined();
+    expect(hashBasis('#/people/p1/timing/progressions')).toBeUndefined();
+  });
+
+  it('builds a Progressions hash with the as-of date and the search basis', () => {
+    const hash = searchBasisProgressionsHref(ID, '2026-11-10');
+    expect(parseRoute(hash)).toEqual({ kind: 'progressions', personId: ID });
+    expect(hashDate(hash)).toBe('2026-11-10');
+    expect(hashBasis(hash)).toBe('search');
   });
 });

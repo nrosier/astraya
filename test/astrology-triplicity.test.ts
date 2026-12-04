@@ -9,7 +9,7 @@ function id(key: string): number {
 }
 
 describe('triplicityRulersOf (#26)', () => {
-  it('matches the Dorothean/Lilly table for all four elements', () => {
+  it('matches the Dorothean table for all four elements', () => {
     expect(triplicityRulersOf('fire')).toEqual({ day: id('sun'), night: id('jupiter'), participating: id('saturn') });
     expect(triplicityRulersOf('earth')).toEqual({
       day: id('venus'),
@@ -26,6 +26,12 @@ describe('triplicityRulersOf (#26)', () => {
       night: id('mars'),
       participating: id('moon'),
     });
+  });
+
+  it('keeps the Dorothean water day ruler (Venus), not Lilly’s Mars (#2101)', () => {
+    expect(triplicityRulersAt(102).day).toBe(id('venus'));
+    expect(triplicityRoleOf(id('mars'), 102)).toBe('night');
+    expect(triplicityRoleOf(id('venus'), 102)).toBe('day');
   });
 });
 

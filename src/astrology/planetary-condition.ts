@@ -7,7 +7,8 @@
  *
  * Hayz is cited to Lilly, *Christian Astrology* (1647), Houlding transcription, PDF p. 72: a
  * diurnal planet above the earth by day and a nocturnal planet under the earth by night, each in a
- * sign of its own gender. The other reading, recorded and not adopted: Alchabitius via Bonatti (Tr. 3, ch. 7, p. 70) and
+ * sign of its own gender. Above or below the earth is judged by ecliptic longitude only, not true
+ * altitude (Astraya's convention, #2103). The other reading, recorded and not adopted: Alchabitius via Bonatti (Tr. 3, ch. 7, p. 70) and
  * Avelar (*On the Heavenly Spheres*, 2010, p. 161) put a nocturnal planet above the earth by
  * night, and also allow planets contrary to the chart's sect. Decision: owner, #1806, 2026-11-20
  * (keep Lilly, no output change).
@@ -267,7 +268,9 @@ export function motionScoreOf(
  * of the horizon for that sect (above by day for a diurnal planet, below by night for a
  * nocturnal one), and sits in a sign whose gender matches its own nature (masculine — fire/air —
  * for a diurnal planet, feminine — earth/water — for a nocturnal one). Always `false` for
- * Mercury (sect-neutral) or any planet contrary to the chart's sect. Source: Lilly (1647), PDF
+ * Mercury (sect-neutral) or any planet contrary to the chart's sect. Above or below the earth is
+ * `sect.ts`'s `isAboveHorizon`: by ecliptic longitude only, not true altitude (Astraya's
+ * convention, #2103). Source: Lilly (1647), PDF
  * p. 72; the other reading is recorded in the module header.
  */
 export function isInHayz(body: BodyId, longitude: Degrees, ascendant: Degrees, chartSect: Sect): boolean {

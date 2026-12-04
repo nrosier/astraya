@@ -32,9 +32,55 @@
     "note": { "type": "string" },
     "people": { "type": "array", "items": { "$ref": "#/$defs/exportedPerson" } },
     "research": { "$ref": "#/$defs/exportedResearch" },
-    "horary": { "$ref": "#/$defs/exportedHorary" }
+    "horary": { "$ref": "#/$defs/exportedHorary" },
+    "techniques": { "$ref": "#/$defs/exportedTechniques" }
   },
   "$defs": {
+    "exportedTechniques": {
+      "type": "object",
+      "description": "Replayable calculation artifacts for returns, secondary progression, solar arc and saved horary judgments (#2132, additive: the version stays 5). Absent unless at least one could be built. An older reader ignores it",
+      "additionalProperties": false,
+      "required": ["asOf", "people", "horary"],
+      "properties": {
+        "asOf": {
+          "type": "string",
+          "description": "UTC date YYYY-MM-DD the return, progression and solar arc targets were taken at, 12:00 UT"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "calculations"],
+            "properties": {
+              "id": { "type": "string", "description": "The person's id, as in people[]" },
+              "calculations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "description": "CalculationArtifact (#582) with a technique of kind solar-return, lunar-return, secondary-progression or solar-arc, each recording its effectiveSnapshot — see src/domain/calculation-artifact.ts"
+                }
+              }
+            }
+          }
+        },
+        "horary": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "calculation"],
+            "properties": {
+              "id": { "type": "string", "description": "The saved judgment's id, as in horary.judgments[]" },
+              "calculation": {
+                "type": "object",
+                "description": "CalculationArtifact (#582) with a technique of kind horary — see src/domain/calculation-artifact.ts"
+              }
+            }
+          }
+        }
+      }
+    },
     "exportedHorary": {
       "type": "object",
       "description": "Saved horary judgments (#2090, additive: the version stays 5). Live, readable, current-version judgments only, ordered by id; absent when there are none. An older reader ignores it",

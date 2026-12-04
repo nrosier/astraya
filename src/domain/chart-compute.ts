@@ -699,17 +699,26 @@ export async function computeChartDataAtJd(
   const customPoints = materializeCustomPoints(baseData, options.customPoints);
   if (customPoints.length === 0) return baseData;
 
-  const customSubjects: AspectSubject[] = customPoints.map((point) => ({
-    body: point.body,
-    position: point.position,
-    // A constructed point is neither a luminary nor an ephemeris body with a bespoke orb tier.
-    // It therefore receives the standard non-luminary orb rules already used for ordinary points.
-    category: 'asteroid',
-  }));
-  const customBodyIds = new Set(customPoints.map((point) => point.body));
-  const customAspects = findAspects([...subjects, ...customSubjects], orbConfig).filter(
-    (aspect) => customBodyIds.has(aspect.bodyA) || customBodyIds.has(aspect.bodyB),
-  );
+  // A formula point is a calculated point, not a body (#2102): it takes the passive point-orb rule, so
+  // the aspecting body's moiety decides, and it is aspected to bodies only, never to another formula
+  // point (the built-in policy that points are not aspected to each other; owner decision).
+  const customAspects: Aspect[] = [];
+  for (const subject of subjects) {
+    for (const point of customPoints) {
+      const match = matchPointAspect(point.position, subject.position, subject.category, orbConfig);
+      if (match === undefined) continue;
+      customAspects.push({
+        aspect: match.aspect,
+        separation: match.separation,
+        orb: match.orb,
+        allowedOrb: match.allowedOrb,
+        applying: match.applying,
+        ...(match.motion === undefined ? {} : { motion: match.motion }),
+        bodyA: subject.body,
+        bodyB: point.body,
+      });
+    }
+  }
   return {
     ...baseData,
     positions: [...positions, ...customPoints.map((point) => point.position)],

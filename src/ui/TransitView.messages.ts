@@ -17,6 +17,8 @@ const en = {
   needsKnownTime: (name: string) =>
     `A transit wheel needs houses on both rings, so it needs a known birth time. ${name}’s birth time is unknown — the same reason their chart has no houses.`,
 
+  basisDifferenceNotice: (name: string) =>
+    `Transits use the default zodiac and houses with the transit orbs. A Chart query uses ${name}’s own settings, so its contacts can differ.`,
   heading: (name: string) => `${name}’s Transits`,
   hint: (name: string) =>
     `A bi-wheel: ${name}’s natal chart on the inner ring, transiting positions for the chosen date on the outer ring, cast for their natal place.`,
@@ -59,6 +61,8 @@ const nl: typeof en = {
   needsKnownTime: (name: string) =>
     `Een transitwiel heeft huizen op beide ringen nodig, dus is een bekende geboortetijd vereist. De geboortetijd van ${name} is onbekend — dezelfde reden waarom hun horoscoop geen huizen heeft.`,
 
+  basisDifferenceNotice: (name: string) =>
+    `Transits gebruiken de standaarddierenriem en -huizen met de transitorbs. Een horoscoopzoekopdracht gebruikt de eigen instellingen van ${name}, dus de contacten kunnen verschillen.`,
   heading: (name: string) => `Transits van ${name}`,
   hint: (name: string) =>
     `Een biwiel: de natale horoscoop van ${name} op de binnenring, transiterende posities voor de gekozen datum op de buitenring, berekend voor hun geboorteplaats.`,
