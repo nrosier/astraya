@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStore, type Store } from '../src/store/store.js';
+import { actWaitFor } from './act-wait-for.js';
 import { personFileActionsMessages } from '../src/ui/PersonFileActions.messages.js';
 
 vi.mock('../src/ui/EphemerisProviderContext.js', () => ({
@@ -95,13 +96,13 @@ async function chooseAafFile(text: string): Promise<void> {
   if (input === null) throw new Error('test fixture bug: no file input');
   const file = new File([text], 'other-program.aaf', { type: 'text/plain' });
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
-  await act(async () => {
+  act(() => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
-    });
   });
-  expect(card.textContent).toContain(tFiles.confirm);
+  // The file is read asynchronously; wait for the preview to stage rather than a fixed timer (#2126).
+  await actWaitFor(() => {
+    expect(card.textContent).toContain(tFiles.confirm);
+  });
 }
 
 /**
