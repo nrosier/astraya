@@ -1395,3 +1395,121 @@ describe('pull continuation: the optional `more` flag (#2091)', () => {
     expect(sinces).toEqual([0]);
   });
 });
+
+describe('a row the server refuses as too large (#2091)', () => {
+  /** 50,000 four-byte characters: a note at the character cap whose encoded row is over 256 KiB. */
+  const OVER_LIMIT_TEXT = '\u{1F600}'.repeat(50_000);
+
+  it('is quarantined and skipped, and the rows around it still sync', async () => {
+    globalThis.fetch = await loginAs('alice', 'correct-horse-battery');
+    const store = await openStore({ name: freshDbName() });
+    await store.mutate([{ entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' }]);
+    await store.mutate([birthNoteRevision('p1', 'r-big', OVER_LIMIT_TEXT, [])]);
+    await store.mutate([{ entity: 'person', entityId: 'p2', field: 'displayName', value: 'Grace' }]);
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+      expect(engine.pending()).toBe(0);
+      expect(engine.quarantined()).toBe(1);
+      // The two ordinary rows are on the server; the oversized one is not.
+      expect(serverOpCount(aliceId)).toBe(2);
+    } finally {
+      engine.close();
+      store.close();
+    }
+  });
+
+  it('is not sent again on later runs', async () => {
+    const loggedIn = await loginAs('alice', 'correct-horse-battery');
+    let posts = 0;
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'POST') posts += 1;
+      return loggedIn(input, init);
+    };
+    const store = await openStore({ name: freshDbName() });
+    await store.mutate([birthNoteRevision('p1', 'r-big', OVER_LIMIT_TEXT, [])]);
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+      const afterFirstRun = posts;
+      engine.syncNow();
+      await settle();
+      expect(posts).toBe(afterFirstRun);
+    } finally {
+      engine.close();
+      store.close();
+    }
+  });
+
+  it('a refusal that names no row of the batch is a failure with backoff, not a tight loop', async () => {
+    const attempts: number[] = [];
+    globalThis.fetch = async (_input, init) => {
+      if (init?.method === 'POST') {
+        attempts.push(Date.now());
+        return new Response(JSON.stringify({ code: 'row-too-large', error: 'too large' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ ops: [] }), { status: 200 });
+    };
+    const store = await openStore({ name: freshDbName() });
+    await store.mutate([{ entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' }]);
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('failing');
+      }, WAIT);
+      expect(engine.status).toMatchObject({ errorKind: 'row-too-large' });
+      expect(engine.pending()).toBe(1);
+      await vi.waitFor(
+        () => {
+          expect(attempts.length).toBeGreaterThanOrEqual(2);
+        },
+        { timeout: 10_000 },
+      );
+      const [first, second] = attempts;
+      if (first === undefined || second === undefined) throw new Error('expected two attempts');
+      // The first retry waits the backoff (1 s, jittered to 50-100%), never an immediate resend.
+      expect(second - first).toBeGreaterThan(300);
+    } finally {
+      engine.close();
+      store.close();
+    }
+  }, 15_000);
+
+  it('a client that does not know the code reads it as a plain rejection, which backs off', async () => {
+    // What a pre-#2091 client sees: a 400 with an unfamiliar code is the generic `rejected` failure, and the same
+    // backoff applies. It is retried slowly, and never in a tight loop, though it cannot skip the row.
+    const attempts: number[] = [];
+    globalThis.fetch = async (_input, init) => {
+      if (init?.method === 'POST') {
+        attempts.push(Date.now());
+        return new Response(JSON.stringify({ code: 'some-future-code', error: 'nope' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ ops: [] }), { status: 200 });
+    };
+    const store = await openStore({ name: freshDbName() });
+    await store.mutate([{ entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' }]);
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('failing');
+      }, WAIT);
+      expect(engine.status).toMatchObject({ errorKind: 'rejected' });
+      await vi.waitFor(
+        () => {
+          expect(attempts.length).toBeGreaterThanOrEqual(2);
+        },
+        { timeout: 10_000 },
+      );
+      const [first, second] = attempts;
+      if (first === undefined || second === undefined) throw new Error('expected two attempts');
+      expect(second - first).toBeGreaterThan(300);
+    } finally {
+      engine.close();
+      store.close();
+    }
+  }, 15_000);
+});

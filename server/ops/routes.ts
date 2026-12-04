@@ -8,7 +8,7 @@
 /**
  * @module routes
  * @purpose The op-log sync relay's HTTP surface (#102): append (`POST /api/ops`) and pull (`GET /api/ops`) against the opaque, per-user `ops` log.
- * @conventions A pull page ends at 500 rows or 256 KiB of encoded body, whichever hits first, always holds at least one row, and sets `more: true` when rows remain (#2091). Every op is scoped to `requireUser`'s authenticated user; both routes require an `X-Astraya-Account` header naming the account the client means to sync and refuse a request without it (400, code `account-required`) or naming anyone else (403, code `account-mismatch`) before reading or writing a row, so a request that outlives an account switch in the same browser cannot reach the new account's log (#1378); the relay never interprets payload contents except for the narrow, documented purge-marker check (`purge.ts`) performed on plaintext it already holds transiently before encrypting; an op whose HLC is too far ahead of server time is quarantined rather than stored, and a batch push is transactional so a mid-batch failure leaves no partial write; the relay is disabled outright (503) rather than storing unencrypted rows when `ASTRAYA_ENCRYPTION_KEY` is unset.
+ * @conventions A pull page ends at 500 rows or 256 KiB of encoded body, whichever hits first, always holds at least one row, and sets `more: true` when rows remain (#2091); a push batch with any row over 256 KiB of encoded JSON is refused whole with code `row-too-large` and writes nothing (#2091). Every op is scoped to `requireUser`'s authenticated user; both routes require an `X-Astraya-Account` header naming the account the client means to sync and refuse a request without it (400, code `account-required`) or naming anyone else (403, code `account-mismatch`) before reading or writing a row, so a request that outlives an account switch in the same browser cannot reach the new account's log (#1378); the relay never interprets payload contents except for the narrow, documented purge-marker check (`purge.ts`) performed on plaintext it already holds transiently before encrypting; an op whose HLC is too far ahead of server time is quarantined rather than stored, and a batch push is transactional so a mid-batch failure leaves no partial write; the relay is disabled outright (503) rather than storing unencrypted rows when `ASTRAYA_ENCRYPTION_KEY` is unset.
  * @exports registerOpsRoutes
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -42,6 +42,14 @@ const MAX_PAGE_SIZE = 500;
 const MAX_PAGE_BYTES = 256 * 1024;
 /** The body's fixed framing around the rows, counted at its widest: `{"ops":[` + `],"more":true}`. */
 const PAGE_FRAMING_BYTES = Buffer.byteLength('{"ops":[],"more":true}');
+
+/**
+ * Byte budget for one pushed row's encoded JSON (#2091, owner decision Q1). The same figure as the client's
+ * `PUSH_BATCH_MAX_BYTES` (`src/sync/engine.ts`), which a test pins equal. The measure is the op as it is sent,
+ * `JSON.stringify` of the row, so the client and the server count the same bytes. A batch with any row over this
+ * limit is refused whole with code `row-too-large` and nothing in it is stored.
+ */
+export const MAX_ROW_BYTES = 256 * 1024;
 
 /**
  * Row-count cap on one account's whole op log (#322). Generous for this app's
@@ -164,6 +172,17 @@ export function registerOpsRoutes(app: FastifyInstance, db: Database): void {
         return reply
           .code(400)
           .send({ code: 'invalid-request', error: 'Each op needs hlc, deviceId, opVersion and payload' });
+      }
+      // Refused before any write, like the checks above: a row over the per-row budget (#2091) fails the whole batch,
+      // so the batch stays transactional and the client resends the other rows without it.
+      // `hlcs` names the refused rows (additive), so a client can set exactly those aside and resend the rest.
+      const oversized = ops.filter((op) => Buffer.byteLength(JSON.stringify(op)) > MAX_ROW_BYTES).map((op) => op.hlc);
+      if (oversized.length > 0) {
+        return reply.code(400).send({
+          code: 'row-too-large',
+          error: `An op is larger than the ${String(MAX_ROW_BYTES)}-byte row limit.`,
+          hlcs: oversized,
+        });
       }
 
       // An op this far ahead of the server's own clock is never stored — the client's clock

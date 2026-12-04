@@ -12,7 +12,7 @@
 /**
  * @module sync/engine
  * @purpose Implements the client-side sync engine: a debounced/polled push-pull loop that exchanges this device's op-log against the opaque relay in `server/ops/routes.ts`, running only while signed in.
- * @conventions Every step is safe to interrupt at any point (#103) — the sync cursor only advances after the network call that made progress has already succeeded; every request names the account the engine was opened for in the `X-Astraya-Account` header (`ACCOUNT_HEADER`), so the server refuses it when the session cookie has since moved to another account (#1378); `close()` aborts the in-flight request and every awaited step re-checks that the engine is still open before it writes or starts another request, so a late response after close writes nothing (#1378); errors are classified into a `SyncErrorKind` (`offline`/`unauthorized`/`server`/`malformed`/`rejected`/`quota`) so the UI status can distinguish a blip from a bug; a full server quota (409, #919) stops automatic retries until the user acts, and push batches are capped by encoded bytes (halving on a 413) so a large note cannot wedge sync against the server's body limit (#919); failed runs retry with exponential backoff plus jitter (#106); only this device's own outgoing records are ever pushed, filtering out peer records just pulled and folded in (#324); a row that fails to decode during pull is skipped rather than failing the whole page, so one corrupt record can't wedge every record behind it (#320).
+ * @conventions Every step is safe to interrupt at any point (#103) — the sync cursor only advances after the network call that made progress has already succeeded; every request names the account the engine was opened for in the `X-Astraya-Account` header (`ACCOUNT_HEADER`), so the server refuses it when the session cookie has since moved to another account (#1378); `close()` aborts the in-flight request and every awaited step re-checks that the engine is still open before it writes or starts another request, so a late response after close writes nothing (#1378); errors are classified into a `SyncErrorKind` (`offline`/`unauthorized`/`server`/`malformed`/`rejected`/`quota`/`account-mismatch`/`row-too-large`) so the UI status can distinguish a blip from a bug; a full server quota (409, #919) stops automatic retries until the user acts, and push batches are capped by encoded bytes (halving on a 413) so a large note cannot wedge sync against the server's body limit (#919); a row the server refuses as over its per-row limit (`row-too-large`, #2091) is quarantined like a skipped one and never retried; failed runs retry with exponential backoff plus jitter (#106); only this device's own outgoing records are ever pushed, filtering out peer records just pulled and folded in (#324); a row that fails to decode during pull is skipped rather than failing the whole page, so one corrupt record can't wedge every record behind it (#320).
  * @exports SyncEngine, SyncEngineOptions, SyncErrorKind, SyncError, ACCOUNT_HEADER, PUSH_BATCH_MAX_BYTES, pushRecords, PushOutcome, createSyncEngine
  */
 import { isHlc, isNodeId, type Hlc, type NodeId } from '../store/hlc.js';
@@ -35,6 +35,8 @@ const MAX_SKIPPED_SEQS = 200;
  * about 200 KB for CJK text, so a batch of them is split across requests.
  */
 export const PUSH_BATCH_MAX_BYTES = 256 * 1024;
+// The server refuses a single row over the same figure (`MAX_ROW_BYTES`, `server/ops/routes.ts`, #2091), measured the
+// same way: the UTF-8 length of the op's JSON, which is `encodedBytes` below.
 
 /**
  * Names the account a sync request is meant for (#1378). The relay (`server/ops/routes.ts`) refuses a request whose
@@ -105,19 +107,27 @@ export type SyncErrorKind =
    * The session cookie now belongs to a different account from the one this engine syncs (403, #1378). The server
    * wrote nothing; retrying cannot help until this account signs in again.
    */
-  | 'account-mismatch';
+  | 'account-mismatch'
+  /**
+   * The server refused a pushed row as over its per-row size limit (400, code `row-too-large`, #2091). Push sets the
+   * named rows aside as quarantined and carries on; only a refusal that names none of the batch's rows surfaces.
+   */
+  | 'row-too-large';
 
 /** Thrown by `request()` below; carries which of #106's distinct failure kinds this was. */
 export class SyncError extends Error {
   readonly kind: SyncErrorKind;
   /** The HTTP status when the error came from a response; `undefined` otherwise. */
   readonly status: number | undefined;
+  /** For `row-too-large`: the HLCs of the rows the server refused as oversized; empty otherwise (#2091). */
+  readonly hlcs: readonly Hlc[];
 
-  constructor(kind: SyncErrorKind, message: string, status?: number) {
+  constructor(kind: SyncErrorKind, message: string, status?: number, hlcs: readonly Hlc[] = []) {
     super(message);
     this.name = 'SyncError';
     this.kind = kind;
     this.status = status;
+    this.hlcs = hlcs;
   }
 }
 
@@ -204,6 +214,10 @@ async function classifyErrorResponse(response: Response): Promise<SyncError> {
   const fields = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   if (response.status === 403 && fields.code === 'account-mismatch') {
     return new SyncError('account-mismatch', 'This device is now signed in to a different account.', 403);
+  }
+  if (response.status === 400 && fields.code === 'row-too-large') {
+    const hlcs = Array.isArray(fields.hlcs) ? fields.hlcs.filter(isHlc) : [];
+    return new SyncError('row-too-large', 'The server refused a row as too large to sync.', 400, hlcs);
   }
   const error = fields.error;
   return new SyncError(
@@ -327,8 +341,21 @@ async function pushWires(wires: readonly OpWire[], accountId: string): Promise<R
   const refused = new Set<Hlc>();
   for (let start = 0; start < wires.length;) {
     const { ops } = takeBatch(wires, start, PUSH_BATCH_MAX_BYTES);
-    const result = await postOps(ops, { accountId });
-    for (const hlc of result.skipped) refused.add(hlc);
+    try {
+      const result = await postOps(ops, { accountId });
+      for (const hlc of result.skipped) refused.add(hlc);
+    } catch (error) {
+      // An oversized row refuses its whole batch (#2091). Name it refused, then resend the others.
+      const oversized = error instanceof SyncError && error.kind === 'row-too-large' ? error.hlcs : [];
+      const named = ops.filter((op) => oversized.includes(op.hlc));
+      if (named.length === 0) throw error;
+      for (const op of named) refused.add(op.hlc);
+      const rest = ops.filter((op) => !oversized.includes(op.hlc));
+      if (rest.length > 0) {
+        const result = await postOps(rest, { accountId });
+        for (const hlc of result.skipped) refused.add(hlc);
+      }
+    }
     start += ops.length;
   }
   return refused;
@@ -465,10 +492,12 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
    * account age and peer count, so it's filtered out before ever reaching the network.
    */
   function ownOutgoing(): readonly OpRecord[] {
+    const setAside = new Set(cursor.quarantined ?? []);
     return store
       .outgoing(cursor.pushed)
       .filter((op) => op.deviceId === store.deviceId)
-      .filter((op) => !isOversizedLegacyNoteRecord(op));
+      .filter((op) => !isOversizedLegacyNoteRecord(op))
+      .filter((op) => typeof op.hlc !== 'string' || !setAside.has(op.hlc));
   }
 
   /**
@@ -562,6 +591,18 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
         if (error instanceof SyncError && error.status === 413 && chunk.ops.length > 1) {
           pushBudgetBytes = Math.floor(chunk.bytes / 2);
           continue;
+        }
+        // The server refused named rows as over the per-row limit and stored nothing from this batch (#2091). Those
+        // rows are quarantined, like a skipped one, and never retried; the cursor stays put and the rest is resent.
+        if (error instanceof SyncError && error.kind === 'row-too-large') {
+          const oversized = chunk.ops.map((op) => op.hlc).filter((hlc) => error.hlcs.includes(hlc));
+          if (oversized.length > 0) {
+            for (const hlc of oversized) quarantined.add(hlc);
+            cursor = { ...cursor, quarantined: [...quarantined] };
+            await store.setSyncCursor(cursor);
+            assertOpen();
+            continue;
+          }
         }
         throw error;
       }
