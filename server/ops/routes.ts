@@ -8,7 +8,7 @@
 /**
  * @module routes
  * @purpose The op-log sync relay's HTTP surface (#102): append (`POST /api/ops`) and pull (`GET /api/ops`) against the opaque, per-user `ops` log.
- * @conventions A pull page ends at 500 rows or 256 KiB of encoded body, whichever hits first, always holds at least one row, and sets `more: true` when rows remain (#2091); a push batch with any row over 256 KiB of encoded JSON is refused whole with code `row-too-large` and writes nothing (#2091). Every op is scoped to `requireUser`'s authenticated user; both routes require an `X-Astraya-Account` header naming the account the client means to sync and refuse a request without it (400, code `account-required`) or naming anyone else (403, code `account-mismatch`) before reading or writing a row, so a request that outlives an account switch in the same browser cannot reach the new account's log (#1378); the relay never interprets payload contents except for the narrow, documented purge-marker check (`purge.ts`) performed on plaintext it already holds transiently before encrypting; an op whose HLC is too far ahead of server time is quarantined rather than stored, and a batch push is transactional so a mid-batch failure leaves no partial write; the relay is disabled outright (503) rather than storing unencrypted rows when `ASTRAYA_ENCRYPTION_KEY` is unset.
+ * @conventions A pull page ends at 500 rows or 256 KiB of encoded body, whichever hits first, always holds at least one row, and sets `more: true` when rows remain (#2091); a push batch with any row over 256 KiB of encoded JSON is refused whole with code `row-too-large` and writes nothing (#2091); a push that leaves the account's stored bytes over 16 MiB and grew them is refused whole (409, code `account-too-large`) and writes nothing, so an account already over the cap can still pull and can push only batches that do not grow it (#2091). Every op is scoped to `requireUser`'s authenticated user; both routes require an `X-Astraya-Account` header naming the account the client means to sync and refuse a request without it (400, code `account-required`) or naming anyone else (403, code `account-mismatch`) before reading or writing a row, so a request that outlives an account switch in the same browser cannot reach the new account's log (#1378); the relay never interprets payload contents except for the narrow, documented purge-marker check (`purge.ts`) performed on plaintext it already holds transiently before encrypting; an op whose HLC is too far ahead of server time is quarantined rather than stored, and a batch push is transactional so a mid-batch failure leaves no partial write; the relay is disabled outright (503) rather than storing unencrypted rows when `ASTRAYA_ENCRYPTION_KEY` is unset.
  * @exports registerOpsRoutes
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -58,6 +58,23 @@ export const MAX_ROW_BYTES = 256 * 1024;
  * local-first sync.
  */
 const MAX_OPS_PER_USER = 200_000;
+
+/**
+ * Byte cap on one account's stored op log (#2091, owner decision: 16 MiB). The measure is the stored row, the
+ * encrypted payload (with its GCM tag) plus its IV, summed live over the account's rows (`accountBytes`), so there is
+ * no counter to drift and no migration. Grandfathering (owner decision Q4): an account already over the cap is not
+ * blocked; it can always pull, and it can push any batch that does not grow its stored total. Every other push that
+ * would leave the account over the cap is refused whole (409, code `account-too-large`) and stores nothing.
+ */
+export const MAX_ACCOUNT_BYTES = 16 * 1024 * 1024;
+
+/** The account's stored op-log size in bytes: ciphertext (tag included) plus IV, the figure `MAX_ACCOUNT_BYTES` caps. */
+function accountBytes(db: Database, userId: string): number {
+  const { total } = db
+    .prepare('SELECT COALESCE(SUM(length(payload) + COALESCE(length(iv), 0)), 0) AS total FROM ops WHERE user_id = ?')
+    .get(userId) as { total: number };
+  return total;
+}
 
 /** Base64's own alphabet/padding, not a decode-and-hope: a malformed payload is rejected here as the 400 it is, rather than aborting the whole insert batch later (#320). */
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})?$/;
@@ -234,7 +251,11 @@ export function registerOpsRoutes(app: FastifyInstance, db: Database): void {
       db.exec('BEGIN');
       const seqs: number[] = [];
       const purgeTargets: PurgeTarget[] = [];
+      let overByteQuota = false;
       try {
+        // Measured inside the transaction, before and after the batch, so the check counts exactly the bytes this
+        // batch stores, net of retried duplicates (stored nothing) and of rows its purge markers erased (#2091).
+        const bytesBefore = accountBytes(db, user.id);
         for (const op of accepted) {
           const aheadByMs = decodeHlc(op.hlc).millis - now;
           if (aheadByMs > SKEW_WARN_THRESHOLD_MS) {
@@ -293,10 +314,21 @@ export function registerOpsRoutes(app: FastifyInstance, db: Database): void {
         // the transaction: an earlier op in this batch for a purged entity is gone by the
         // time this request returns, and a failure rolls the markers back with it.
         erasePurgedTargets(db, user.id, purgeTargets, key);
-        db.exec('COMMIT');
+        // Refused when the batch leaves the account over the cap and grew it. Within the cap before, that is any
+        // batch that crosses it; already over the cap (grandfathered, owner Q4), only a batch that adds bytes.
+        const bytesAfter = accountBytes(db, user.id);
+        overByteQuota = bytesAfter > MAX_ACCOUNT_BYTES && bytesAfter > bytesBefore;
+        db.exec(overByteQuota ? 'ROLLBACK' : 'COMMIT');
       } catch (error) {
         db.exec('ROLLBACK');
         throw error;
+      }
+      if (overByteQuota) {
+        // 409, like the row quota above: the client already treats a 409 as a full account (`src/sync/engine.ts`).
+        return reply.code(409).send({
+          code: 'account-too-large',
+          error: `Storage quota exceeded (${String(MAX_ACCOUNT_BYTES)} bytes).`,
+        });
       }
 
       return reply.send({ seqs, skipped });

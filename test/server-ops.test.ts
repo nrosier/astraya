@@ -836,3 +836,160 @@ describe('POST /api/ops per-row limit (#2091)', () => {
     expect(response.json()).toMatchObject({ code: 'invalid-request' });
   });
 });
+
+describe('per-account byte quota (#2091)', () => {
+  const CAP = 16 * 1024 * 1024;
+
+  /** Stored bytes the quota counts for one row: the encrypted payload (tag included) plus the IV. */
+  function storedBytesOf(payloadBase64: string): number {
+    const plaintext = Buffer.from(payloadBase64, 'base64');
+    const { ciphertext, iv } = encryptPayload(plaintext, Buffer.from(ENCRYPTION_KEY, 'base64'));
+    return ciphertext.length + iv.length;
+  }
+
+  /** Seeds rows straight into the ops table for one account, encrypted as the relay does, to reach the cap cheaply. */
+  function seedRows(userId: string, count: number, payloadBase64: string) {
+    const raw = new DatabaseSync(dbPath);
+    const insert = raw.prepare(
+      'INSERT INTO ops (user_id, hlc, device_id, op_version, payload, key_version, iv, received_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)',
+    );
+    const now = new Date().toISOString();
+    const plaintext = Buffer.from(payloadBase64, 'base64');
+    raw.exec('BEGIN');
+    for (let i = 0; i < count; i++) {
+      const { ciphertext, iv } = encryptPayload(plaintext, Buffer.from(ENCRYPTION_KEY, 'base64'));
+      const hlc = encodeHlc(tick(createClock(randomNodeId()), Date.now() + i).clock);
+      insert.run(userId, hlc, 'seed-device', ciphertext, CURRENT_KEY_VERSION, iv, now);
+    }
+    raw.exec('COMMIT');
+    raw.close();
+  }
+
+  function storedRowCount(userId: string): number {
+    const raw = new DatabaseSync(dbPath);
+    const { count } = raw.prepare('SELECT COUNT(*) AS count FROM ops WHERE user_id = ?').get(userId) as {
+      count: number;
+    };
+    raw.close();
+    return count;
+  }
+
+  function userIdOf(username: string): string {
+    const raw = new DatabaseSync(dbPath);
+    const { id } = raw.prepare('SELECT id FROM users WHERE username = ?').get(username) as { id: string };
+    raw.close();
+    return id;
+  }
+
+  /** A row whose stored size is `storedBytes` exactly: the value is padded until the encrypted row is that big. */
+  function rowWithStoredBytes(label: string, storedBytes: number) {
+    // Stored bytes are payload bytes + 16 (tag) + 12 (IV) for a payload of plaintext length; plaintext is the op JSON.
+    const base = storedBytesOf(makeFieldOp('person', label, 'note', '').payload);
+    const padding = storedBytes - base;
+    if (padding < 0) throw new Error('row too small for the requested size');
+    return makeFieldOp('person', label, 'note', 'a'.repeat(padding));
+  }
+
+  it('lets an account under the cap push a batch', async () => {
+    const session = await setupAdmin(app);
+    const small = makeFieldOp('person', 'p1', 'displayName', 'Ada');
+
+    const response = await appendOps(app, session, [small]);
+
+    expect(response.statusCode).toBe(200);
+    expect(storedRowCount(userIdOf('alice'))).toBe(1);
+  });
+
+  it('refuses a push that crosses 16 MiB with account-too-large, and stores nothing from it', async () => {
+    const session = await setupAdmin(app);
+    const userId = userIdOf('alice');
+    // Fill to exactly 16 MiB less one row of 1 KiB, so the next batch crosses the cap.
+    const filler = makeFieldOp('person', 'filler', 'note', 'b'.repeat(200_000));
+    const fillerStored = storedBytesOf(filler.payload);
+    const count = Math.floor((CAP - 1024) / fillerStored);
+    seedRows(userId, count, filler.payload);
+    const before = storedRowCount(userId);
+    const nearFull = rowWithStoredBytes('near', CAP - count * fillerStored - 8 * 1024);
+    const crossing = rowWithStoredBytes('cross', 9 * 1024);
+
+    const response = await appendOps(app, session, [nearFull, crossing]);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'account-too-large' });
+    expect(storedRowCount(userId)).toBe(before);
+  });
+
+  it('pins that an account already over 16 MiB can still pull every row, and is not blocked from pulling', async () => {
+    const session = await setupAdmin(app);
+    const userId = userIdOf('alice');
+    // Seeded over the cap directly: the relay would refuse this growth, but it exists already (grandfathered).
+    const filler = makeFieldOp('person', 'over', 'note', 'c'.repeat(300_000));
+    const count = Math.ceil((CAP + 1024 * 1024) / storedBytesOf(filler.payload));
+    seedRows(userId, count, filler.payload);
+    const total = storedRowCount(userId);
+
+    const seen: number[] = [];
+    let since = 0;
+    for (let guard = 0; guard < 2_000; guard += 1) {
+      const page = (await pullOps(app, session, since)).json<{ ops: { seq: number }[]; more?: boolean }>();
+      expect(page.ops.length).toBeGreaterThan(0);
+      seen.push(...page.ops.map((op) => op.seq));
+      const last = page.ops[page.ops.length - 1];
+      if (page.more !== true || last === undefined) break;
+      since = last.seq;
+    }
+    expect(seen).toHaveLength(total);
+  }, 60_000);
+
+  it('pins the grandfathering rule: an over-cap account can push a batch that adds no bytes, and is refused one that adds bytes', async () => {
+    const session = await setupAdmin(app);
+    const userId = userIdOf('alice');
+    // Small enough to push back as a duplicate under the per-row push limit (#2091, step 3).
+    const filler = makeFieldOp('person', 'over', 'note', 'c'.repeat(150_000));
+    seedRows(userId, Math.ceil((CAP + 1024 * 1024) / storedBytesOf(filler.payload)), filler.payload);
+    const before = storedRowCount(userId);
+
+    // A retried duplicate of a row already stored adds no bytes, so it is not refused.
+    const { hlc } = (await pullOps(app, session, 0)).json<{
+      ops: { hlc: string; payload: string; deviceId: string; opVersion: number }[];
+    }>().ops[0] as { hlc: string; payload: string; deviceId: string; opVersion: number };
+    const duplicate = { hlc, deviceId: 'seed-device', opVersion: 1, payload: filler.payload };
+    const retried = await appendOps(app, session, [duplicate]);
+    expect(retried.statusCode).toBe(200);
+    expect(storedRowCount(userId)).toBe(before);
+
+    // A new row that adds bytes is refused.
+    const grows = makeFieldOp('person', 'grows', 'note', 'd'.repeat(1000));
+    const refused = await appendOps(app, session, [grows]);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'account-too-large' });
+    expect(storedRowCount(userId)).toBe(before);
+  }, 60_000);
+
+  it('leaves the row quota as it was: a batch over MAX_OPS_PER_USER is still refused quota-exceeded (409)', async () => {
+    const session = await setupAdmin(app);
+    const userId = userIdOf('alice');
+    const raw = new DatabaseSync(dbPath);
+    const insert = raw.prepare(
+      'INSERT INTO ops (user_id, hlc, device_id, op_version, payload, key_version, iv, received_at) VALUES (?, ?, ?, 1, ?, 1, ?, ?)',
+    );
+    raw.exec('BEGIN');
+    for (let i = 0; i < 200_000; i++) {
+      insert.run(
+        userId,
+        `rowq-${String(i)}`,
+        'seed-device',
+        Buffer.from('x'),
+        Buffer.from('y'),
+        new Date().toISOString(),
+      );
+    }
+    raw.exec('COMMIT');
+    raw.close();
+
+    const response = await appendOps(app, session, [makeOp()]);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'quota-exceeded' });
+  }, 60_000);
+});
