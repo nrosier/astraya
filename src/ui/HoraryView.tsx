@@ -388,9 +388,15 @@ export function HoraryView({ view }: { readonly view?: ChartViewKind | undefined
                   <StatusMessage kind="success">{saveMessage}</StatusMessage>
                 )}
                 {judgment.perfection.timeToPerfectDays !== undefined && (
-                  <p className="hint">{t.timing(formatFixed(judgment.perfection.timeToPerfectDays, 1))}</p>
+                  <p className="hint">
+                    {(judgment.perfection.fromEphemeris === true ? t.timingSolved : t.timing)(
+                      formatFixed(judgment.perfection.timeToPerfectDays, 1),
+                    )}
+                  </p>
                 )}
-                {orderIsEstimated(judgment.perfection.kind) && <p className="hint">{t.orderEstimated}</p>}
+                {orderIsEstimated(judgment.perfection.kind, judgment.perfection.fromEphemeris) && (
+                  <p className="hint">{t.orderEstimated}</p>
+                )}
                 <p>{t.reception[judgment.reception.kind]}</p>
                 {judgment.receptionAidsPerfection && <p className="hint">{t.receptionAidsPerfection}</p>}
               </section>

@@ -8,8 +8,11 @@ import { receptionsOf } from '../src/astrology/reception.js';
 import type { Aspect } from '../src/astrology/aspects.js';
 import type { BodyPosition } from '../src/ephemeris/types.js';
 import {
+  contactKey,
   judgeHorary,
+  judgeHoraryWithMotion,
   judgePerfection,
+  orderIsEstimated,
   receptionAidsPerfection,
   significatorOf,
 } from '../src/domain/horary-judgment.js';
@@ -638,3 +641,110 @@ function bodyKeyOf(id: number): string {
   }
   return String(id);
 }
+
+describe('solved contact order (#2177)', () => {
+  const sunAt = (longitude: number, speed: number): BodyPosition => ({ ...pos(SUN, longitude), longitudeSpeed: speed });
+  const moonAt = (longitude: number, speed: number): BodyPosition => ({
+    ...pos(MOON, longitude),
+    longitudeSpeed: speed,
+  });
+  const venusAt = (longitude: number, speed: number): BodyPosition => ({
+    ...pos(VENUS, longitude),
+    longitudeSpeed: speed,
+  });
+
+  it('a solved root overrides the constant-speed order: a slow-estimated third body that solves later no longer prohibits', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 1), venusAt(5, 1)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const third = aspect(VENUS, SUN, true, 1);
+    // Estimate: the direct aspect perfects in 2 / 0 = undefined, so the orb decides and the third body (orb 1) prohibits.
+    expect(judgePerfection([direct, third], SUN, MOON, positions).kind).toBe('prohibition');
+    const solved = judgePerfection([direct, third], SUN, MOON, positions, {
+      contactDays: new Map([
+        [contactKey(SUN, MOON), 3],
+        [contactKey(VENUS, SUN), 8],
+      ]),
+    });
+    expect(solved.kind).toBe('directAspect');
+    expect(solved.timeToPerfectDays).toBe(3);
+    expect(solved.fromEphemeris).toBe(true);
+  });
+
+  it('a solved root that comes first prohibits and is not labelled estimated', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 1), venusAt(5, 1)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const third = aspect(VENUS, SUN, true, 3);
+    const solved = judgePerfection([direct, third], SUN, MOON, positions, {
+      contactDays: new Map([
+        [contactKey(SUN, MOON), 9],
+        [contactKey(VENUS, SUN), 4],
+      ]),
+    });
+    expect(solved.kind).toBe('prohibition');
+    expect(solved.timeToPerfectDays).toBe(4);
+    expect(solved.fromEphemeris).toBe(true);
+    expect(orderIsEstimated(solved.kind, solved.fromEphemeris)).toBe(false);
+  });
+
+  it('keeps the estimate, unflagged and labelled, when a contact has no solved root', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 1), venusAt(5, 1)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const third = aspect(VENUS, SUN, true, 1);
+    const partly = judgePerfection([direct, third], SUN, MOON, positions, {
+      contactDays: new Map([[contactKey(SUN, MOON), 3]]),
+    });
+    expect(partly.fromEphemeris).toBeUndefined();
+    expect(orderIsEstimated(partly.kind, partly.fromEphemeris)).toBe(orderIsEstimated(partly.kind));
+    expect(orderIsEstimated('prohibition')).toBe(true);
+  });
+
+  it('a solved station before the solved root is refranation; after it, direct aspect', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 1)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const contactDays = new Map([[contactKey(SUN, MOON), 6]]);
+    const before = judgePerfection([direct], SUN, MOON, positions, {
+      contactDays,
+      stationDays: new Map([[SUN, 2]]),
+      solved: true,
+    });
+    expect(before.kind).toBe('refranation');
+    expect(before.fromEphemeris).toBe(true);
+    const after = judgePerfection([direct], SUN, MOON, positions, {
+      contactDays,
+      stationDays: new Map([[SUN, 9]]),
+      solved: true,
+    });
+    expect(after.kind).toBe('directAspect');
+  });
+
+  it('against the real engine: the time to perfection is the solved root, where the separation is on the angle', async () => {
+    const engine = await getEngine();
+    let checked = 0;
+    for (let i = 0; i < 40 && checked < 2; i++) {
+      const chart = await computeHoraryChart(
+        {
+          civil: { year: 2024, month: 3, day: 1 + (i % 28), hour: (i * 5) % 24, minute: 0, second: 0 },
+          coordinates: { latitude: 51.5072, longitude: -0.1276 },
+          zoneOverride: 'Europe/London',
+        },
+        engine,
+      );
+      const judgment = await judgeHoraryWithMotion(chart.data, chart.jd, engine, 7, { isVoidOfCourse: false });
+      const { perfection } = judgment;
+      if (perfection.kind !== 'directAspect' || perfection.aspect === undefined) continue;
+      expect(perfection.fromEphemeris).toBe(true);
+      const days = perfection.timeToPerfectDays;
+      expect(days).toBeDefined();
+      if (days === undefined) continue;
+      const [a, b] = await engine.positions(chart.jd + days, [perfection.aspect.bodyA, perfection.aspect.bodyB]);
+      const separation = ((((b?.longitude ?? 0) - (a?.longitude ?? 0)) % 360) + 360) % 360;
+      const nearest = Math.min(
+        Math.abs(separation - perfection.aspect.aspect.angle),
+        Math.abs(360 - separation - perfection.aspect.aspect.angle),
+      );
+      expect(nearest).toBeLessThan(0.001);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  }, 300_000);
+});
