@@ -1012,3 +1012,51 @@ test('capture the #2100 estimated-order screen', async ({ browser }) => {
   await shoot(page, '91-horary-order-estimated', showHint);
   await app.close();
 });
+
+/**
+ * #2112: the route recovery surface. A lazy screen chunk that fails to load (the About chunk, aborted at the network with
+ * Playwright's route interception, so no product hook is involved) shows the recovery screen in the content area, with the
+ * header and rail still in view. Service workers are blocked so the abort reaches the page's own request. Each shot
+ * asserts the rail is present, so a capture of a broken page fails instead of being handed over.
+ */
+test('capture the #2112 route recovery surface', async ({ browser }) => {
+  test.setTimeout(300_000);
+  mkdirSync(OUT ?? '', { recursive: true });
+  process.env.LOG_LEVEL = 'silent';
+  const app = await build({ dbPath: join(mkdtempSync(join(tmpdir(), 'visual-review-')), 'astraya.db') });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const address = app.server.address();
+  if (address === null || typeof address === 'string') throw new Error('server did not bind to a port');
+  const baseUrl = `http://127.0.0.1:${String(address.port)}`;
+  const page = await (await newSeededContext(browser, baseUrl, { serviceWorkers: 'block' })).newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Open a route that does not load the About chunk, then abort that chunk and move to /about.
+  await gotoAndSettle(page, `${baseUrl}/#/people`);
+  await page.getByRole('heading', { level: 1 }).first().waitFor();
+  await page.route('**/assets/About-*.js', (route) => route.abort());
+  await page.evaluate("window.location.hash = '#/about'");
+
+  const recovery = page.getByRole('alert').filter({ hasText: 'Something on this page failed.' });
+  const showRecovery = async (): Promise<void> => {
+    await recovery.waitFor({ state: 'visible', timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'This page could not be shown', level: 1 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reload page', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Go to People', exact: true })).toBeVisible();
+    // The rail (a top bar below 64rem) stays: the header is there, holds route links and is not inside the recovery screen.
+    const header = page.getByRole('banner');
+    await expect(header).toBeVisible();
+    await expect(header.locator('a.app-header-brand')).toBeVisible();
+    expect(await header.locator('a[href^="#/"]').count()).toBeGreaterThan(0);
+    await expect(page.locator('main', { has: recovery }).locator('header.app-header')).toHaveCount(0);
+    await page.evaluate('window.scrollTo(0, 0)');
+    await page.waitForTimeout(300);
+  };
+  await showRecovery();
+  await shoot(page, '92-route-recovery-surface', showRecovery);
+
+  // The rail is usable: opening another route recovers.
+  await page.locator('header.app-header a.app-header-brand').click();
+  await recovery.waitFor({ state: 'hidden' });
+  await app.close();
+});
