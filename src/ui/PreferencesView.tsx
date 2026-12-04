@@ -310,7 +310,7 @@ export function PreferencesView({
             text:
               firstError === undefined
                 ? t.restoreReadyToReview
-                : `${t.restoreReadyToReview} ${t.restoreAafErrors(errors.length, `line ${String(firstError.line)}: ${firstError.message}`)}`,
+                : `${t.restoreReadyToReview} ${t.restoreAafErrors(errors.length, t.restoreAafLine(firstError.line, t.restoreAafProblem(firstError.problem)))}`,
           });
           return;
         }
