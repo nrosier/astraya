@@ -44,12 +44,20 @@ const MAX_PAGE_BYTES = 256 * 1024;
 const PAGE_FRAMING_BYTES = Buffer.byteLength('{"ops":[],"more":true}');
 
 /**
- * Byte budget for one pushed row's encoded JSON (#2091, owner decision Q1). The same figure as the client's
+ * What a pull row adds to the pushed row it came from: `seq` and `receivedAt` (the timestamp is a fixed 24 characters,
+ * the seq at most 16 digits), with the comma that separates it from its neighbour. Measured on a row as
+ * `GET /api/ops` returns it; 63 bytes is the widest case.
+ */
+const PULL_ROW_EXTRA_BYTES = 63;
+/**
+ * Byte budget for one pushed row's encoded JSON (#2091, owner decision: measure the push limit on the pull row shape).
+ * It is `MAX_PAGE_BYTES` less the page framing and the pull-row extras, so any row accepted on push fits a pull page
+ * under 256 KiB on its own, and a pull page is never over budget because of one row. The same figure as the client's
  * `PUSH_BATCH_MAX_BYTES` (`src/sync/engine.ts`), which a test pins equal. The measure is the op as it is sent,
  * `JSON.stringify` of the row, so the client and the server count the same bytes. A batch with any row over this
  * limit is refused whole with code `row-too-large` and nothing in it is stored.
  */
-export const MAX_ROW_BYTES = 256 * 1024;
+export const MAX_ROW_BYTES = MAX_PAGE_BYTES - PAGE_FRAMING_BYTES - PULL_ROW_EXTRA_BYTES;
 
 /**
  * Row-count cap on one account's whole op log (#322). Generous for this app's

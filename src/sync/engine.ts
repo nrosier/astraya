@@ -34,9 +34,10 @@ const MAX_SKIPPED_SEQS = 200;
  * near-maximum (50,000-character) note revision is about 67 KB base64'd for Latin text and
  * about 200 KB for CJK text, so a batch of them is split across requests.
  */
-export const PUSH_BATCH_MAX_BYTES = 256 * 1024;
+export const PUSH_BATCH_MAX_BYTES = 262_059;
 // The server refuses a single row over the same figure (`MAX_ROW_BYTES`, `server/ops/routes.ts`, #2091), measured the
-// same way: the UTF-8 length of the op's JSON, which is `encodedBytes` below.
+// same way: the UTF-8 length of the op's JSON, which is `encodedBytes` below. The figure is the 256 KiB page less the
+// page framing and the pull row's extra `seq` and `receivedAt`, so a row accepted on push fits a pull page on its own.
 
 /**
  * Names the account a sync request is meant for (#1378). The relay (`server/ops/routes.ts`) refuses a request whose
