@@ -1108,7 +1108,10 @@ async function buildForecastSectionPlan(
     provider.julianDayFromUtc(nextMonthYear, nextMonth, 1, 0, 0, 0),
   ]);
   const periods: PeriodicTransitPeriods = { dayJd, monthFromJd, monthToJd, year };
-  const data = await computePeriodicTransitForecast(person.moment, periods, provider, { rulership });
+  const data = await computePeriodicTransitForecast(person.moment, periods, provider, {
+    rulership,
+    ...(context.settings.polarMc === undefined ? {} : { polarMc: context.settings.polarMc }),
+  });
   const rules = transitRulesFor(data.natal, rulership, 'yearly');
   const filter = transitPreset(options.filterPreset, rules);
   const shownOf = (contacts: typeof data.daily.moonAspects): typeof data.daily.moonAspects =>
@@ -1307,6 +1310,7 @@ async function buildSolarArcSectionPlan(
   const targetJd = await targetJdOf(options.asOfDate, provider);
   const data = await computeSolarArcDirections(person.moment, targetJd, provider, {
     zodiac: context.settings.zodiac,
+    ...(context.settings.polarMc === undefined ? {} : { polarMc: context.settings.polarMc }),
   });
   const heading = `${pt.solarArcLabel}${person.displayName === '' ? '' : ` — ${person.displayName}`}`;
 
@@ -1425,7 +1429,10 @@ async function buildProfectionsSectionPlan(
   if (person.moment === undefined) throw new Error('this person has no complete birth record');
   const pft = profectionsViewMessages[locale];
   const targetJd = await targetJdOf(options.asOfDate, provider);
-  const data = await computeProfections(person.moment, targetJd, provider, { rulership });
+  const data = await computeProfections(person.moment, targetJd, provider, {
+    rulership,
+    ...(context.settings.polarMc === undefined ? {} : { polarMc: context.settings.polarMc }),
+  });
   const heading = `${pt.profectionsLabel}${person.displayName === '' ? '' : ` — ${person.displayName}`}`;
 
   const tables: PdfTablePlan[] = [];

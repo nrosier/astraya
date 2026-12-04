@@ -26,6 +26,7 @@ import type {
   GeoPosition,
   HouseSystem,
   JulianDayUT,
+  PolarMc,
   Zodiac,
 } from '../ephemeris/types.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -36,6 +37,8 @@ const DEFAULT_HOUSE_SYSTEM: HouseSystem = 'P';
 export interface ProfectionOptions {
   readonly houseSystem?: HouseSystem;
   readonly zodiac?: Zodiac;
+  /** The MC convention in polar regions (#2012), as the natal chart uses it; `towardsEquator` when omitted (#2161). */
+  readonly polarMc?: PolarMc;
   /**
    * Whose rulers name the lord (#426); modern by default like the rest of the app. The technique is
    * Hellenistic and predates the outer planets, so Traditional is the historically faithful choice;
@@ -113,7 +116,7 @@ export async function computeProfections(
     return coRuler === undefined ? { ruler } : { ruler, coRuler };
   };
 
-  const natalHouses = await provider.houses(natalJd, place, houseSystem, options.zodiac);
+  const natalHouses = await provider.houses(natalJd, place, houseSystem, options.zodiac, options.polarMc);
   const age = ageInYears(natalJd, targetJd);
   // A profected year runs from one birthday to the next (#677), not in steps of a tropical year from birth.
   const birthYear = natalMoment.civil.year;

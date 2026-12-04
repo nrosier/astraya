@@ -291,7 +291,7 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
   // A result from another person is never shown: it reads as loading, whatever the parent's `key` does (#2111).
   const load: Load = loadState.kind !== 'loading' && loadState.personId !== personId ? LOADING : loadState;
   const [refreshing, setRefreshing] = useState(false);
-  const { rulership } = usePersonCalculationSettings(personId);
+  const { rulership, settings: personSettings } = usePersonCalculationSettings(personId);
   // The forecast is calculated with the engine defaults; the person's rulers only pick the chart rulers it flags.
   const basisLine = useCalculationBasisLine(DEFAULT_EXTENDED_SETTINGS, rulership);
   const natal = load.kind === 'ready' ? load.data.natal : undefined;
@@ -332,7 +332,9 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
           provider.julianDayFromUtc(nextMonthYear, nextMonth, 1, 0, 0, 0),
         ]);
         const periods: PeriodicTransitPeriods = { dayJd, monthFromJd, monthToJd, year: targetDate.year };
-        const data = await computePeriodicTransitForecast(moment, periods, provider);
+        const data = await computePeriodicTransitForecast(moment, periods, provider, {
+          ...(personSettings.polarMc === undefined ? {} : { polarMc: personSettings.polarMc }),
+        });
         if (!effect.cancelled) {
           setLoad({ kind: 'ready', personId, data });
           setRefreshing(false);
@@ -348,7 +350,7 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
     return () => {
       effect.cancelled = true;
     };
-  }, [personId, personMoment, provider, targetDate]);
+  }, [personId, personMoment, provider, targetDate, personSettings.polarMc]);
 
   const [returnBodyKey, setReturnBodyKey] = useState<ReturnBodyKey>('jupiter');
   const [returnLoad, setReturnLoad] = useState<PlanetaryReturnLoad>({ kind: 'idle' });
@@ -377,7 +379,9 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
           0,
           0,
         );
-        const data = await computePlanetaryReturn(moment, body.id, searchFromJd, provider);
+        const data = await computePlanetaryReturn(moment, body.id, searchFromJd, provider, {
+          ...(personSettings.polarMc === undefined ? {} : { polarMc: personSettings.polarMc }),
+        });
         if (!effect.cancelled) setReturnLoad({ kind: 'ready', data });
       } catch (error) {
         if (!effect.cancelled)
@@ -388,7 +392,7 @@ export function PeriodicTransitView({ personId }: { personId: string }): React.J
     return () => {
       effect.cancelled = true;
     };
-  }, [personMoment, provider, targetDate, returnBodyKey]);
+  }, [personMoment, provider, targetDate, returnBodyKey, personSettings.polarMc]);
 
   const data = load.kind === 'ready' ? load.data : undefined;
   const returnAscendantSign = data !== undefined ? Math.floor((data.yearly.solarReturn.houses.cusps[1] ?? 0) / 30) : 0;

@@ -47,6 +47,7 @@ import type {
   GeoPosition,
   HouseSystem,
   JulianDayUT,
+  PolarMc,
 } from '../ephemeris/types.js';
 
 export const ELECTION_RULE_KEYS = [
@@ -172,6 +173,8 @@ export interface ElectionSearchOptions {
   /** Minutes between sampled moments. Defaults to 60. */
   readonly stepMinutes?: number;
   readonly houseSystem?: HouseSystem;
+  /** The MC convention in polar regions (#2012), as the natal chart uses it; `towardsEquator` when omitted (#2161). */
+  readonly polarMc?: PolarMc;
 }
 
 const DEFAULT_STEP_MINUTES = 60;
@@ -228,7 +231,13 @@ export async function electionSnapshots(
     if (!sunPosition || !moonPosition || !mercuryPosition || !venusPosition || !jupiterPosition) {
       throw new Error('unreachable: positions returns one per body');
     }
-    const houses = await provider.houses(jd, place, options.houseSystem ?? DEFAULT_HOUSE_SYSTEM);
+    const houses = await provider.houses(
+      jd,
+      place,
+      options.houseSystem ?? DEFAULT_HOUSE_SYSTEM,
+      undefined,
+      options.polarMc,
+    );
     const housesDefined = houses.cusps.slice(1).every((cusp) => Number.isFinite(cusp));
     snapshots.push({
       jd,

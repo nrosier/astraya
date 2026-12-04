@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_RULERSHIP_CHOICE, type RulershipChoice } from '../astrology/rulership.js';
 import { consultationYear, type ConsultationYear } from '../domain/consultation-year.js';
 import { type ChartData } from '../domain/chart-compute.js';
+import type { PolarMc } from '../ephemeris/types.js';
 import { julianDayFor } from '../time/julian.js';
 import { resolveMoment } from '../time/resolve.js';
 import type { BirthMomentInput } from '../time/types.js';
@@ -26,11 +27,14 @@ export function PresetTimeLords({
   natal,
   rulership,
   personId,
+  polarMc,
 }: {
   readonly moment: BirthMomentInput;
   readonly natal: ChartData;
   readonly rulership: RulershipChoice | undefined;
   readonly personId: string | undefined;
+  /** The person's MC convention in polar regions (#2161). */
+  readonly polarMc?: PolarMc | undefined;
 }): React.JSX.Element | null {
   const t = useMessages(chartViewMessages);
   const [locale] = useLocale();
@@ -60,6 +64,7 @@ export function PresetTimeLords({
           nowJd,
           provider,
           rulership ?? DEFAULT_RULERSHIP_CHOICE,
+          polarMc,
         );
         if (!effect.cancelled) setYear(computed);
       } catch {
@@ -69,7 +74,7 @@ export function PresetTimeLords({
     return () => {
       effect.cancelled = true;
     };
-  }, [moment, natal, provider, rulership]);
+  }, [moment, natal, provider, rulership, polarMc]);
 
   if (year === undefined || (year.profection === undefined && year.firdaria === undefined)) return null;
   const href = personId === undefined ? undefined : hrefFor('consultation', { personId });

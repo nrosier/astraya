@@ -180,6 +180,7 @@ export async function computePeriodicTransitForecast(
     ...(options.solarReturnPlace === undefined ? {} : { place: options.solarReturnPlace }),
     ...(options.houseSystem === undefined ? {} : { houseSystem: options.houseSystem }),
     ...zodiacOption,
+    ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
     ...orbOption,
   };
 
