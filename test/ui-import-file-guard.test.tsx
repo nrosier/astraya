@@ -12,6 +12,7 @@ import { IMPORT_FILE_MAX_BYTES, importFileTooLargeText } from '../src/ui/import-
 import { importFileLimitMessages } from '../src/ui/import-file-limit.messages.js';
 import { personFileActionsMessages } from '../src/ui/PersonFileActions.messages.js';
 import { preferencesViewMessages } from '../src/ui/PreferencesView.messages.js';
+import { actWaitFor } from './act-wait-for.js';
 
 vi.mock('../src/ui/EphemerisProviderContext.js', () => ({
   useEphemerisProvider: () => ({ provider: undefined, error: undefined }),
@@ -139,6 +140,9 @@ describe('birth record import (#2113)', () => {
     choose(input, controlledFile('second.aaf', second));
     second.resolve(AAF_FERBER);
     await settle();
+    await actWaitFor(() => {
+      expect(card().textContent).toContain(tFiles.fromFile('second.aaf'));
+    });
     first.resolve(AAF_NIEHENKE);
     await settle();
 
@@ -151,11 +155,16 @@ describe('birth record import (#2113)', () => {
       (b) => b.textContent === tFiles.confirm,
     );
     if (confirm === undefined) throw new Error('test fixture bug: no confirm button');
+    // The store notifies its listeners once the write is durable and the state is replaced (#2126).
+    const committed = new Promise<void>((resolve) => {
+      const unsubscribe = store.subscribe(() => {
+        unsubscribe();
+        resolve();
+      });
+    });
     await act(async () => {
       confirm.click();
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 20);
-      });
+      await committed;
     });
     expect(store.state.people.get('ada')?.moment?.civil.year).toBe(1970);
   });

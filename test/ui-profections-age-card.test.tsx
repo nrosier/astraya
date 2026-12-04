@@ -7,6 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../src/ui/locale.js';
+import { actWaitFor } from './act-wait-for.js';
 
 vi.mock('../src/ui/EphemerisProviderContext.js', () => {
   const provider = { julianDayFromUtc: () => Promise.resolve(2460000) };
@@ -82,9 +83,12 @@ async function renderCard(): Promise<HTMLElement> {
   document.body.append(container);
   const root = createRoot(container);
   mounted = { container, root };
-  await act(async () => {
+  act(() => {
     root.render(<ProfectionsView personId="p1" />);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  // The card renders once the view's data resolves; wait for it rather than a fixed timer (#2126).
+  await actWaitFor(() => {
+    expect(container.querySelector('section.timing-card.profection-age')).not.toBeNull();
   });
   const card = container.querySelector<HTMLElement>('section.timing-card.profection-age');
   if (card === null) throw new Error('age card not rendered');
