@@ -13,7 +13,7 @@
  * @module ephemeris/assets
  * @purpose Declares the exact set of Swiss Ephemeris data files, the fixed-star catalog, and the WASM binary Astraya ships, each pinned by size and SHA-256.
  * @conventions Each asset is pinned to an exact byte size and SHA-256 digest so an upstream repack or a change to the externally-fetched fixed-star file is caught rather than silently trusted; `npm run ephe:sync` fails loudly on a mismatch. The shipped `_18` data files cover only 1800-2399 CE.
- * @exports EphemerisAsset, EPHEMERIS_DATA_FILES, FIXED_STARS_ASSET, WASM_BINARY, ALL_ASSETS, EPHE_BASE_URL, EPHE_MOUNT, EPHEMERIS_YEAR_RANGE
+ * @exports EphemerisAsset, EPHEMERIS_DATA_FILES, FIXED_STARS_ASSET, WASM_BINARY, ALL_ASSETS, EPHE_BASE_URL, EPHE_MOUNT, EPHEMERIS_YEAR_RANGE, EPHEMERIS_FIRST_INSTANT
  */
 export interface EphemerisAsset {
   /** Filename as served from `/ephe/` and as named inside the WASM filesystem. */
@@ -94,3 +94,14 @@ export const EPHE_MOUNT = '/ephe';
  * reachable — constraint. There is no narrower Chiron-specific check to add.
  */
 export const EPHEMERIS_YEAR_RANGE = { first: 1800, last: 2399 } as const;
+
+/**
+ * The first instant the engine computes: 1800-01-03 00:00 UT (#2097). The `_18` files start at 1800-01-01 00:00 UT, but
+ * for the first hours the library still computes with the Moshier theory while reporting no error. Measured on the real
+ * engine, every body it computes (planets, Moon, nodes, Liliths, Chiron, Pholus, the four asteroids, Earth; geocentric,
+ * heliocentric, equatorial, true-position and no-nutation flags) returned `SEFLG_SWIEPH` from 1800-01-01 00:00 UT plus
+ * 0.2400 days (Pluto, the largest margin; Neptune 0.1785, Uranus 0.1045, Pholus 0.0955, the rest below 0.06). The bound
+ * is the first whole date after that margin, plus a safety day. The upper end (2400-01-01) showed no margin. The
+ * first whole year inside the supported range is therefore 1801, which is what year fields use (`ui/year-range`).
+ */
+export const EPHEMERIS_FIRST_INSTANT = { year: 1800, month: 1, day: 3 } as const;
