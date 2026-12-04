@@ -292,7 +292,13 @@ async function postOps(ops: readonly OpWire[], scope: RequestScope): Promise<Pus
   return { seqs, skipped };
 }
 
-async function getOps(since: number, scope: RequestScope): Promise<readonly PullRow[]> {
+/** One pull page: its rows, and whether the relay says more follow (`more`, optional; absent means false, #2091). */
+interface PullPage {
+  readonly rows: readonly PullRow[];
+  readonly more: boolean;
+}
+
+async function getOps(since: number, scope: RequestScope): Promise<PullPage> {
   const response = await request(`/api/ops?since=${String(since)}`, scope);
   let body: unknown;
   try {
@@ -300,9 +306,10 @@ async function getOps(since: number, scope: RequestScope): Promise<readonly Pull
   } catch {
     throw new SyncError('malformed', 'The server response could not be read.');
   }
-  const ops = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).ops : undefined;
+  const fields = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : undefined;
+  const ops = fields?.ops;
   if (!Array.isArray(ops)) throw new SyncError('malformed', 'The server response was missing its operations.');
-  return ops as readonly PullRow[];
+  return { rows: ops as readonly PullRow[], more: fields?.more === true };
 }
 
 /** What a one-off push did with each record, so a caller can tell the three outcomes apart (#2093). */
@@ -487,7 +494,7 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
   async function pull(): Promise<void> {
     for (;;) {
       assertOpen();
-      const rows = await getOps(cursor.pulled ?? 0, scope);
+      const { rows, more } = await getOps(cursor.pulled ?? 0, scope);
       assertOpen();
       if (rows.length === 0) return;
       // Decoded one row at a time (#320): a single corrupted stored row throwing out of a
@@ -526,7 +533,9 @@ export async function createSyncEngine(options: SyncEngineOptions): Promise<Sync
       cursor = { ...cursor, pulled: lastRow.seq, ...(droppedSeqs.length > 0 ? { skipped: [...droppedSeqs] } : {}) };
       await store.setSyncCursor(cursor);
       assertOpen();
-      if (rows.length < MAX_PAGE_SIZE) return;
+      // A full page means there may be more; so does the relay's optional `more` flag (#2091). A relay that
+      // sends neither is read exactly as before.
+      if (rows.length < MAX_PAGE_SIZE && !more) return;
     }
   }
 
