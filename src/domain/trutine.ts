@@ -5,7 +5,7 @@
  * @exports TRUTINE_TABLE, TRUTINE_CHECK_DEGREES, TrutineTableRow, TrutineColumn, TrutineDistance, JulianCivilDate, GregorianCivilDate, TrutineCheck, TrutineConception, TrutineOutcome, trutineDistance, nearestTrutineRow, julianDayOfYear, julianDateFromDayOfYear, conceptionFromGestation, checkMoonNearAscendant, gregorianToJulianCivil, julianToGregorianCivil, computeTrutine, computeTrutineConception
  */
 import { bodyByKey } from '../astrology/bodies.js';
-import { EPHEMERIS_YEAR_RANGE } from '../ephemeris/assets.js';
+import { EPHEMERIS_FIRST_INSTANT, EPHEMERIS_YEAR_RANGE } from '../ephemeris/assets.js';
 import type { BodyId, Degrees, EphemerisProvider, GeoPosition, JulianDayUT } from '../ephemeris/types.js';
 import { julianDayFor } from '../time/julian.js';
 import { resolveMoment } from '../time/resolve.js';
@@ -305,7 +305,10 @@ function rangeBoundJd(year: number): number {
 }
 
 function inEngineRange(jd: JulianDayUT): boolean {
-  return jd >= rangeBoundJd(EPHEMERIS_YEAR_RANGE.first) && jd < rangeBoundJd(EPHEMERIS_YEAR_RANGE.last + 1);
+  const start = EPHEMERIS_FIRST_INSTANT;
+  return (
+    jd >= jdnFromGregorian(start.year, start.month, start.day) - 0.5 && jd < rangeBoundJd(EPHEMERIS_YEAR_RANGE.last + 1)
+  );
 }
 
 /**

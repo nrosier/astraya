@@ -148,7 +148,14 @@ export function CyclesView(): React.JSX.Element {
   const [presetKey, setPresetKey] = useState<string>(first?.key ?? 'custom');
   const [params, setParams] = useState<Params>(
     first === undefined
-      ? { bodyA: 'jupiter', bodyB: 'saturn', aspect: 'conjunction', motion: 'all', fromYear: '1800', toYear: '2200' }
+      ? {
+          bodyA: 'jupiter',
+          bodyB: 'saturn',
+          aspect: 'conjunction',
+          motion: 'all',
+          fromYear: String(MIN_EPHEMERIS_YEAR),
+          toYear: '2200',
+        }
       : paramsFor(first),
   );
   const [validation, setValidation] = useState<string>();

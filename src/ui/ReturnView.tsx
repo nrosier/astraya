@@ -49,6 +49,7 @@ import type { Locale } from '../interpretation/schema.js';
 import type { TableColumn } from './table-sort.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { useStableBy, useStableMoment } from './use-stable-moment.js';
+import { MIN_EPHEMERIS_YEAR } from './year-range.js';
 import { basisEditFor } from './basis-edit-link.js';
 import { PageHeader } from './PageHeader.js';
 import { ChartHelpTooltip } from './ChartHelpTooltip.js';
@@ -59,7 +60,7 @@ type Load =
   | { readonly kind: 'ready'; readonly data: ChartData; readonly result: ReturnChartData }
   | { readonly kind: 'error'; readonly message: string };
 
-const MIN_YEAR = 1800;
+const MIN_YEAR = MIN_EPHEMERIS_YEAR;
 const MAX_YEAR = 2200;
 
 function parseCoordinate(value: string, min: number, max: number): number | undefined {

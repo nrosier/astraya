@@ -27,8 +27,16 @@
  * @conventions House cusps are indexed 1..12 with index 0 unused, matching the C API; sidereal mode and the topocentric observer are global mutable WASM state that must be set before every call that depends on them; dates outside the shipped 1800-2399 CE ephemeris range are refused rather than silently computed via the lower-precision fallback theory. `ayanamsa()` takes the user-defined ayanamsa's definition (reference date and degrees) in its options, the same `UserAyanamsa` a `Zodiac` carries, so `SE_SIDM_USER` can be computed directly (#1964).
  * @exports EngineConfig, SwissEphemerisEngine
  */
-import { EPHEMERIS_DATA_FILES, EPHEMERIS_YEAR_RANGE, EPHE_BASE_URL, FIXED_STARS_ASSET } from './assets.js';
+import {
+  EPHEMERIS_DATA_FILES,
+  EPHEMERIS_FIRST_INSTANT,
+  EPHEMERIS_YEAR_RANGE,
+  EPHE_BASE_URL,
+  EPHE_MOUNT,
+  FIXED_STARS_ASSET,
+} from './assets.js';
 import { SE } from './generated-constants.js';
+import { verifyLoadedAssets, type LoadedFileSystem } from './verify-assets.js';
 import { DEFAULT_POLAR_MC, polarMidheaven, POLAR_MC_SYSTEMS, MERIDIAN_CUSPS } from './polar-mc.js';
 import {
   EphemerisError,
@@ -142,7 +150,7 @@ interface HouseBuffers {
 /** Minimal shape of the sweph-wasm instance, kept local to this module. */
 interface SweInstance {
   wasm: {
-    FS: { analyzePath(path: string, dontResolveLastLink?: boolean): { exists: boolean } };
+    FS: LoadedFileSystem;
     /** The raw Emscripten exports `#calcUt` uses to call `swe_calc_ut` with reused buffers (#1856). */
     _malloc(bytes: number): number;
     _free(pointer: number): void;
@@ -337,21 +345,14 @@ export class SwissEphemerisEngine implements EphemerisProvider {
     );
 
     const baseUrl = this.#config.epheBaseUrl ?? EPHE_BASE_URL;
-    const files = [...EPHEMERIS_DATA_FILES.map((asset) => asset.file), FIXED_STARS_ASSET.file];
+    const assets = [...EPHEMERIS_DATA_FILES, FIXED_STARS_ASSET];
+    const files = assets.map((asset) => asset.file);
     await swe.swe_set_ephe_path(baseUrl, files);
 
-    // `swe_set_ephe_path` swallows per-file failures and only throws when EVERY
-    // file fails to load. A partial load would silently fall back to the Moshier
-    // theory for the missing bodies — wrong by arcminutes, with no error. So
-    // verify each expected file actually landed in the WASM filesystem.
-    const missing = files.filter((file) => !swe.wasm.FS.analyzePath(`/ephe/${file}`).exists);
-    if (missing.length > 0) {
-      throw new EphemerisError(
-        `Ephemeris data files failed to load: ${missing.join(', ')}. ` +
-          `Expected them under ${baseUrl}. Refusing to compute with reduced accuracy.`,
-        { call: 'swe_set_ephe_path' },
-      );
-    }
+    // `swe_set_ephe_path` swallows per-file failures and only throws when EVERY file fails to load, and a partial load
+    // would silently fall back to the Moshier theory (wrong by arcminutes, no error). So check every file landed in the
+    // WASM filesystem and hashes to its recorded digest (#2097) before the instance is used.
+    await verifyLoadedAssets(swe.wasm.FS, EPHE_MOUNT, assets, baseUrl);
 
     this.#swe = swe;
     this.#calcBuffers = undefined;
@@ -455,6 +456,11 @@ export class SwissEphemerisEngine implements EphemerisProvider {
     const { xx, serr } = this.#calcBuffers;
     const code = wasm._swe_calc_ut(jd, body, flags, xx, serr);
     if (code < 0) throw new Error(wasm.UTF8ToString(serr));
+    // The library returns the flags it really used. A result computed by another backend (the Moshier fallback) is
+    // refused rather than returned as if it came from the Swiss files (#2097).
+    if ((code & SE.SEFLG_SWIEPH) === 0) {
+      throw new Error(`swe_calc_ut did not use the Swiss Ephemeris files (return flags ${String(code)})`);
+    }
     return Array.from({ length: CALC_RESULT_DOUBLES }, (_, index) => wasm.getValue(xx + index * 8, 'double'));
   }
 
@@ -1121,19 +1127,20 @@ export class SwissEphemerisEngine implements EphemerisProvider {
   }
 
   /**
-   * The shipped `_18` data files cover 1800-2399 CE. Outside that window the
+   * The shipped `_18` data files cover 1800-2399 CE, supported from `EPHEMERIS_FIRST_INSTANT`. Outside that window the
    * library falls back to lower-precision theory without complaint, so refuse
    * instead of returning numbers we cannot stand behind.
    */
   #assertInRange(jd: JulianDayUT, body: BodyId): void {
-    const { first, last } = EPHEMERIS_YEAR_RANGE;
-    // Julian day at 1800-01-01 and 2400-01-01, computed once rather than guessed.
+    const { last } = EPHEMERIS_YEAR_RANGE;
+    const start = EPHEMERIS_FIRST_INSTANT;
+    // Julian day at the first supported instant and at 2400-01-01, computed once rather than guessed.
     const swe = this.#instance();
-    const lower = swe.swe_julday(first, 1, 1, 0, GREGORIAN);
+    const lower = swe.swe_julday(start.year, start.month, start.day, 0, GREGORIAN);
     const upper = swe.swe_julday(last + 1, 1, 1, 0, GREGORIAN);
     if (jd < lower || jd >= upper) {
       throw new EphemerisError(
-        `Julian day ${jd} is outside the shipped ephemeris range ${first}-${last} CE. ` +
+        `Julian day ${jd} is outside the shipped ephemeris range ${start.year}-${String(start.month).padStart(2, '0')}-${String(start.day).padStart(2, '0')} to ${last} CE. ` +
           `Astraya refuses to compute with the reduced-accuracy fallback theory.`,
         { call: 'swe_calc_ut', jd, body },
       );

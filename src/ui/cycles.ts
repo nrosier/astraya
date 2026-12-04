@@ -14,6 +14,7 @@ import { TROPICAL_YEAR_DAYS } from '../astrology/progressions.js';
 import type { MutualAspectEvent } from '../astrology/mutual-aspects.js';
 import { SIGNS } from '../astrology/signs.js';
 import { civilFromJulianDay } from '../time/julian.js';
+import { MIN_EPHEMERIS_YEAR } from './year-range.js';
 
 /** The bodies the screen offers: the Sun, the planets and Chiron. The Moon is left out — it laps everything monthly, so a multi-year search over it is neither useful nor affordable. */
 export const CYCLE_BODY_KEYS: readonly string[] = [
@@ -51,7 +52,7 @@ export const CYCLE_PRESETS: readonly CyclePreset[] = [
     bodyB: 'saturn',
     aspect: 'conjunction',
     motion: 'all',
-    span: { from: 1800, to: 2200 },
+    span: { from: MIN_EPHEMERIS_YEAR, to: 2200 },
   },
   {
     key: 'saturn-uranus',
@@ -59,7 +60,7 @@ export const CYCLE_PRESETS: readonly CyclePreset[] = [
     bodyB: 'uranus',
     aspect: 'conjunction',
     motion: 'all',
-    span: { from: 1800, to: 2200 },
+    span: { from: MIN_EPHEMERIS_YEAR, to: 2200 },
   },
   {
     key: 'saturn-neptune',
@@ -67,7 +68,7 @@ export const CYCLE_PRESETS: readonly CyclePreset[] = [
     bodyB: 'neptune',
     aspect: 'conjunction',
     motion: 'all',
-    span: { from: 1800, to: 2200 },
+    span: { from: MIN_EPHEMERIS_YEAR, to: 2200 },
   },
   {
     key: 'saturn-pluto',
@@ -75,7 +76,7 @@ export const CYCLE_PRESETS: readonly CyclePreset[] = [
     bodyB: 'pluto',
     aspect: 'conjunction',
     motion: 'all',
-    span: { from: 1800, to: 2200 },
+    span: { from: MIN_EPHEMERIS_YEAR, to: 2200 },
   },
   {
     key: 'venus-pentagram',

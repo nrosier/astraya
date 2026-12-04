@@ -157,7 +157,7 @@ describe('Pholus when requested (#804, real engine)', () => {
   it('has a finite longitude at both ends of the shipped range and refuses outside it', async () => {
     const engine = await getEngine();
     for (const [y, m, d] of [
-      [1800, 1, 2],
+      [1800, 1, 3],
       [2399, 12, 30],
     ] as const) {
       const jd = await engine.julianDay(y, m, d, 12);
@@ -167,6 +167,7 @@ describe('Pholus when requested (#804, real engine)', () => {
       expect(position.longitude).toBeLessThan(360);
     }
     for (const [y, m, d] of [
+      [1800, 1, 2],
       [1799, 12, 30],
       [2400, 1, 2],
     ] as const) {
