@@ -112,7 +112,12 @@ beforeAll(() => {
     { encoding: 'utf8', cwd: dir },
   );
   const parsed = JSON.parse(result.stdout) as { diagnostics: Diagnostic[] };
-  for (const d of parsed.diagnostics) reported.add(d.filename.slice(d.filename.indexOf(dir) + dir.length + 1));
+  // oxlint prints an absolute path on some platforms and a cwd-relative one on others (CI on Linux),
+  // so match each diagnostic to its fixture by the unique fixture path suffix, never by slicing the temp dir.
+  const filenames = parsed.diagnostics.map((d) => d.filename.replaceAll('\\', '/'));
+  for (const file of FILES.keys()) {
+    if (filenames.some((name) => name === file || name.endsWith(`/${file}`))) reported.add(file);
+  }
 }, 60_000);
 
 afterAll(() => {
