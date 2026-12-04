@@ -521,3 +521,180 @@ describe('the account preferences entity on the relay (#1066, ADR 0004 test 4)',
     expect((await appendOps(app, aliceSession, [again])).json<{ skipped: string[] }>().skipped).toEqual([]);
   });
 });
+
+describe('GET /api/ops byte-limited pages (#2091)', () => {
+  const PAGE_BYTES = 256 * 1024;
+
+  interface PulledOp {
+    seq: number;
+    hlc: string;
+    payload: string;
+  }
+  interface Page {
+    ops: PulledOp[];
+    more?: boolean;
+  }
+
+  /** A field-write op whose value is `chars` characters of mixed CJK, Latin and emoji text, so its plaintext is about 3 bytes a character. */
+  function makeLargeOp(label: string, chars: number) {
+    const unit = '占星術の手紙 Astraya 星 ✨ ';
+    const value = `${label}:${unit.repeat(Math.ceil(chars / unit.length)).slice(0, chars)}`;
+    return makeFieldOp('person', label, 'note', value);
+  }
+
+  /** Pushes `ops` three at a time, so each request stays under the server's 1 MB body limit. */
+  async function pushAll(session: string, ops: ReturnType<typeof makeOp>[]) {
+    for (let i = 0; i < ops.length; i += 3) {
+      const response = await appendOps(app, session, ops.slice(i, i + 3));
+      expect(response.statusCode).toBe(200);
+    }
+  }
+
+  async function pullPage(session: string, since: number): Promise<{ page: Page; bytes: number }> {
+    const response = await pullOps(app, session, since);
+    expect(response.statusCode).toBe(200);
+    return { page: response.json<Page>(), bytes: Buffer.byteLength(response.body) };
+  }
+
+  /** A reader that follows `more` (the post-#2249 client): one run, pages until no more rows are promised. */
+  async function pullWithMore(
+    session: string,
+  ): Promise<{ ops: PulledOp[]; sizes: number[]; flags: (boolean | undefined)[] }> {
+    const ops: PulledOp[] = [];
+    const sizes: number[] = [];
+    const flags: (boolean | undefined)[] = [];
+    let since = 0;
+    for (let guard = 0; guard < 100; guard += 1) {
+      const { page, bytes } = await pullPage(session, since);
+      sizes.push(bytes);
+      flags.push(page.more);
+      ops.push(...page.ops);
+      const last = page.ops[page.ops.length - 1];
+      if (!last || page.more !== true) break;
+      since = last.seq;
+    }
+    return { ops, sizes, flags };
+  }
+
+  it('cuts a page of large multilingual rows at 256 KiB with `more: true`, and a reader following `more` gets every row', async () => {
+    const session = await setupAdmin(app);
+    const pushed = Array.from({ length: 9 }, (_, i) => makeLargeOp(`n${String(i)}`, 65_000));
+    await pushAll(session, pushed);
+
+    const first = await pullPage(session, 0);
+    expect(first.bytes).toBeLessThanOrEqual(PAGE_BYTES);
+    expect(first.page.more).toBe(true);
+    expect(first.page.ops).toHaveLength(1);
+
+    const { ops, sizes, flags } = await pullWithMore(session);
+    for (const size of sizes) expect(size).toBeLessThanOrEqual(PAGE_BYTES);
+    expect(sizes.length).toBeGreaterThan(1);
+    expect(flags.slice(0, -1).every((flag) => flag === true)).toBe(true);
+    expect(flags[flags.length - 1]).not.toBe(true);
+    expect(ops.map((op) => op.hlc)).toEqual(pushed.map((op) => op.hlc));
+    expect(ops.map((op) => op.payload)).toEqual(pushed.map((op) => op.payload));
+  });
+
+  it('packs several smaller rows into one page up to the budget and never splits a row', async () => {
+    const session = await setupAdmin(app);
+    const pushed = Array.from({ length: 12 }, (_, i) => makeLargeOp(`s${String(i)}`, 20_000));
+    await pushAll(session, pushed);
+
+    const { ops, sizes } = await pullWithMore(session);
+    expect(sizes.length).toBeGreaterThan(1);
+    for (const size of sizes) expect(size).toBeLessThanOrEqual(PAGE_BYTES);
+    const firstPage = await pullPage(session, 0);
+    expect(firstPage.page.ops.length).toBeGreaterThan(1);
+    expect(ops.map((op) => op.payload)).toEqual(pushed.map((op) => op.payload));
+  });
+
+  it('returns a single row larger than 256 KiB alone, and a reader still reaches the rows after it', async () => {
+    const session = await setupAdmin(app);
+    const huge = makeLargeOp('huge', 120_000);
+    const small = makeFieldOp('person', 'small', 'note', 'tiny');
+    await pushAll(session, [huge]);
+    await pushAll(session, [small]);
+
+    const first = await pullPage(session, 0);
+    expect(first.bytes).toBeGreaterThan(PAGE_BYTES);
+    expect(first.page.ops).toHaveLength(1);
+    expect(first.page.ops[0]?.hlc).toBe(huge.hlc);
+    expect(first.page.more).toBe(true);
+
+    const { ops } = await pullWithMore(session);
+    expect(ops.map((op) => op.hlc)).toEqual([huge.hlc, small.hlc]);
+  });
+
+  it('a lone oversized row with nothing after it has no `more`', async () => {
+    const session = await setupAdmin(app);
+    await pushAll(session, [makeLargeOp('huge', 120_000)]);
+
+    const { page } = await pullPage(session, 0);
+    expect(page.ops).toHaveLength(1);
+    expect(page.more).toBeUndefined();
+  });
+
+  it('omits `more` when no rows are left, for an empty account and at the end of the log', async () => {
+    const session = await setupAdmin(app);
+    const empty = await pullPage(session, 0);
+    expect(empty.page).toEqual({ ops: [] });
+
+    await pushAll(session, [makeOp(), makeOp()]);
+    const all = await pullPage(session, 0);
+    expect(all.page.ops).toHaveLength(2);
+    expect(all.page.more).toBeUndefined();
+    const last = all.page.ops[1];
+    const after = await pullPage(session, last?.seq ?? 0);
+    expect(after.page).toEqual({ ops: [] });
+  });
+
+  it('keeps the 500-row ceiling and says `more` when the 501st row exists', async () => {
+    const session = await setupAdmin(app);
+    // Two pushes of 500 and 1 would do; the batch cap is 500, so push 501 as two requests.
+    expect(
+      (
+        await appendOps(
+          app,
+          session,
+          Array.from({ length: 500 }, () => makeOp()),
+        )
+      ).statusCode,
+    ).toBe(200);
+    expect((await appendOps(app, session, [makeOp()])).statusCode).toBe(200);
+    const first = await pullPage(session, 0);
+    expect(first.page.ops).toHaveLength(500);
+    expect(first.page.more).toBe(true);
+  });
+
+  it('keeps every existing response field on a row unchanged', async () => {
+    const session = await setupAdmin(app);
+    await pushAll(session, [makeOp()]);
+    const { page } = await pullPage(session, 0);
+    expect(Object.keys(page)).toEqual(['ops']);
+    expect(Object.keys(page.ops[0] ?? {}).sort()).toEqual(
+      ['deviceId', 'hlc', 'opVersion', 'payload', 'receivedAt', 'seq'].sort(),
+    );
+  });
+
+  it('an old-style reader (no `more`, stops on fewer than 500 rows) reaches the same final set over repeated polls', async () => {
+    const session = await setupAdmin(app);
+    const pushed = Array.from({ length: 7 }, (_, i) => makeLargeOp(`o${String(i)}`, 65_000));
+    await pushAll(session, pushed);
+
+    // Each poll is one pull run: the old rule ends it after the first page, because fewer than 500 rows came back.
+    const seen: PulledOp[] = [];
+    let polls = 0;
+    for (; polls < 50; polls += 1) {
+      const last = seen[seen.length - 1];
+      const { page } = await pullPage(session, last?.seq ?? 0);
+      if (page.ops.length === 0) break;
+      seen.push(...page.ops);
+    }
+    expect(polls).toBeGreaterThan(1);
+    expect(seen.map((op) => op.hlc)).toEqual(pushed.map((op) => op.hlc));
+    expect(seen.map((op) => op.payload)).toEqual(pushed.map((op) => op.payload));
+
+    const withMore = await pullWithMore(session);
+    expect(withMore.ops.map((op) => op.payload)).toEqual(seen.map((op) => op.payload));
+  });
+});
