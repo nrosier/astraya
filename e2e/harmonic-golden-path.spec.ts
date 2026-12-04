@@ -99,8 +99,8 @@ test('Age at a date multiplies by the exact age, and Age+1 by the age plus one (
   await expect(page.locator('.page-header-basis')).toContainText(/Age\+1 harmonic 36\.\d{2} \(age at 1914-03-14\)$/);
   await expect(page.locator('div.chart-wheel')).toBeVisible();
 
-  // A date before birth is refused, not drawn.
-  await page.getByLabel('Age at', { exact: true }).fill('1800-01-01');
+  // A date before birth (but inside the supported ephemeris range, which starts 1800-01-03) is refused by the birth check, not drawn.
+  await page.getByLabel('Age at', { exact: true }).fill('1850-01-01');
   await expect(page.getByText(/on or after birth/)).toBeVisible();
 });
 
