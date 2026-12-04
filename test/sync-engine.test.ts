@@ -1295,3 +1295,92 @@ describe('closing and account binding (#1378)', () => {
     }
   });
 });
+
+describe('pull continuation: the optional `more` flag (#2091)', () => {
+  /** `count` valid person-name rows with consecutive seqs from `firstSeq`; each its own entity so none collide. */
+  function pageOfRows(count: number, firstSeq: number): Record<string, unknown>[] {
+    let clock = createClock(randomNodeId());
+    const base = Date.now();
+    const rows: Record<string, unknown>[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const next = tick(clock, base + firstSeq + i);
+      clock = next.clock;
+      const body = { entity: 'person', entityId: `p${String(firstSeq + i)}`, field: 'displayName', value: 'Ada' };
+      rows.push({
+        seq: firstSeq + i,
+        hlc: next.hlc,
+        deviceId: next.clock.nodeId,
+        opVersion: 1,
+        payload: Buffer.from(JSON.stringify(body)).toString('base64'),
+      });
+    }
+    return rows;
+  }
+
+  /** Serves `pages` in order to GET /api/ops (echoing `more` when given) and records each `since` it was asked for. */
+  function servePages(pages: readonly { rows: Record<string, unknown>[]; more?: boolean }[]): number[] {
+    const sinces: number[] = [];
+    globalThis.fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
+      if (url.pathname !== '/api/ops') return new Response(JSON.stringify({ ops: [] }), { status: 200 });
+      sinces.push(Number(url.searchParams.get('since')));
+      const page = pages[sinces.length - 1] ?? { rows: [] };
+      const body = page.more === undefined ? { ops: page.rows } : { ops: page.rows, more: page.more };
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    return sinces;
+  }
+
+  async function syncOnce(): Promise<void> {
+    const store = await openStore({ name: freshDbName() });
+    const engine = await createSyncEngine({ store, accountId: aliceId });
+    try {
+      await vi.waitFor(() => {
+        expect(engine.status.kind).toBe('synced');
+      }, WAIT);
+    } finally {
+      engine.close();
+      store.close();
+    }
+  }
+
+  it('without `more`, fewer than 500 rows ends the run after one request', async () => {
+    const sinces = servePages([{ rows: pageOfRows(3, 1) }]);
+    await syncOnce();
+    expect(sinces).toEqual([0]);
+  });
+
+  it('without `more`, a full page of 500 rows continues from the cursor', async () => {
+    const sinces = servePages([{ rows: pageOfRows(500, 1) }, { rows: pageOfRows(2, 501) }]);
+    await syncOnce();
+    expect(sinces).toEqual([0, 500]);
+  });
+
+  it('`more: false` behaves like an absent flag: fewer than 500 rows ends the run', async () => {
+    const sinces = servePages([{ rows: pageOfRows(3, 1), more: false }]);
+    await syncOnce();
+    expect(sinces).toEqual([0]);
+  });
+
+  it('`more: false` on a full page of 500 rows still continues', async () => {
+    const sinces = servePages([{ rows: pageOfRows(500, 1), more: false }, { rows: pageOfRows(1, 501) }]);
+    await syncOnce();
+    expect(sinces).toEqual([0, 500]);
+  });
+
+  it('`more: true` continues from the cursor even when fewer than 500 rows come back', async () => {
+    const sinces = servePages([
+      { rows: pageOfRows(3, 1), more: true },
+      { rows: pageOfRows(2, 4), more: true },
+      { rows: pageOfRows(1, 6), more: false },
+    ]);
+    await syncOnce();
+    expect(sinces).toEqual([0, 3, 5]);
+  });
+
+  it('`more: true` with no rows ends the run instead of looping', async () => {
+    const sinces = servePages([{ rows: [], more: true }]);
+    await syncOnce();
+    expect(sinces).toEqual([0]);
+  });
+});
