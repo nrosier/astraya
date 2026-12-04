@@ -108,32 +108,36 @@ describe('the time type: the offset field is standard time, the time type adds d
   });
 
   it('refuses a time type the specification does not define, and an unreadable offset', () => {
-    expect(parseAaf('#A93:X,Y,m,9.5.1949,22h30,P,D\n#B93:*,51n41,7e49,1he,9\n').errors[0]?.message).toMatch(
-      /time type/,
-    );
-    expect(parseAaf('#A93:X,Y,m,9.5.1949,22h30,P,D\n#B93:*,51n41,7e49,1xe,0\n').errors[0]?.message).toMatch(/offset/);
+    expect(parseAaf('#A93:X,Y,m,9.5.1949,22h30,P,D\n#B93:*,51n41,7e49,1he,9\n').errors[0]?.problem).toEqual({
+      kind: 'time-type',
+      value: '9',
+    });
+    expect(parseAaf('#A93:X,Y,m,9.5.1949,22h30,P,D\n#B93:*,51n41,7e49,1xe,0\n').errors[0]?.problem).toEqual({
+      kind: 'offset',
+      value: '1xe',
+    });
   });
 });
 
 describe('records it refuses, rather than guessing', () => {
-  const errorOf = (text: string): string | undefined => parseAaf(text).errors[0]?.message;
+  const errorOf = (text: string): string | undefined => parseAaf(text).errors[0]?.problem.kind;
 
   it('a #A93 without exactly seven fields', () => {
-    expect(errorOf('#A93:Ferber,Tobias,m,27.9.1970,11:04\n#B93:*,49n05,8e11,1he,0\n')).toMatch(/7/);
+    expect(errorOf('#A93:Ferber,Tobias,m,27.9.1970,11:04\n#B93:*,49n05,8e11,1he,0\n')).toBe('field-count');
   });
 
   it('a date or time that is not in the specified form', () => {
-    expect(errorOf('#A93:X,Y,m,1970-09-27,11:04,P,D\n#B93:*,49n05,8e11,1he,0\n')).toMatch(/date/);
-    expect(errorOf('#A93:X,Y,m,27.9.1970,25:00,P,D\n#B93:*,49n05,8e11,1he,0\n')).toMatch(/time/);
+    expect(errorOf('#A93:X,Y,m,1970-09-27,11:04,P,D\n#B93:*,49n05,8e11,1he,0\n')).toBe('date');
+    expect(errorOf('#A93:X,Y,m,27.9.1970,25:00,P,D\n#B93:*,49n05,8e11,1he,0\n')).toBe('time');
   });
 
   it('an unknown sex or type code', () => {
-    expect(errorOf('#A93:X,Y,q,27.9.1970,11:04,P,D\n#B93:*,49n05,8e11,1he,0\n')).toMatch(/sex/);
+    expect(errorOf('#A93:X,Y,q,27.9.1970,11:04,P,D\n#B93:*,49n05,8e11,1he,0\n')).toBe('sex');
   });
 
   it('a record with no usable coordinates, since it cannot be cast', () => {
-    expect(errorOf('#A93:X,Y,m,27.9.1970,11:04,P,D\n')).toMatch(/coordinates/);
-    expect(errorOf('#A93:X,Y,m,27.9.1970,11:04,P,D\n#B93:*,49x05,8e11,1he,0\n')).toMatch(/latitude/);
+    expect(errorOf('#A93:X,Y,m,27.9.1970,11:04,P,D\n')).toBe('no-coordinates');
+    expect(errorOf('#A93:X,Y,m,27.9.1970,11:04,P,D\n#B93:*,49x05,8e11,1he,0\n')).toBe('latitude');
   });
 
   it('reports the line of the bad record and still reads the good ones around it', () => {
@@ -142,7 +146,7 @@ describe('records it refuses, rather than guessing', () => {
     expect(records).toHaveLength(2);
     expect(errors).toHaveLength(1);
     expect(errors[0]?.line).toBe(4);
-    expect(errors[0]?.message).toMatch(/date/);
+    expect(errors[0]?.problem.kind).toBe('date');
   });
 });
 
