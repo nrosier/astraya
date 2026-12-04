@@ -120,8 +120,9 @@ function questionCheckbox(): HTMLInputElement {
 async function clickExport(): Promise<void> {
   await act(async () => {
     exportButton().click();
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
+    // The download arrives after the async export is built; wait for it rather than a fixed timer (#2126).
+    await vi.waitFor(() => {
+      expect(downloads.texts.length).toBeGreaterThan(0);
     });
   });
 }
