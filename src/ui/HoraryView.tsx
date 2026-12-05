@@ -58,6 +58,7 @@ import type { BirthMomentInput } from '../time/types.js';
 import { StatusMessage } from './primitives/StatusMessage.js';
 import { formatFixed } from './format.js';
 import {
+  judgeHorary,
   judgeHoraryWithMotion,
   orderIsEstimated,
   practitionerInputFor,
@@ -138,19 +139,29 @@ export function HoraryView({ view }: { readonly view?: ChartViewKind | undefined
 
   const ready = result.kind === 'ready' ? result : undefined;
   const [judgment, setJudgment] = useState<HoraryJudgment>();
+  const [solverFailed, setSolverFailed] = useState(false);
 
   useEffect(() => {
     if (ready?.chart.housesAvailable !== true || provider === undefined) {
       setJudgment(undefined);
+      setSolverFailed(false);
       return undefined;
     }
     let cancelled = false;
     setJudgment(undefined);
-    void judgeHoraryWithMotion(ready.chart.data, ready.chart.jd, provider, Number(quesitedHouse), {
-      isVoidOfCourse: ready.chart.voidOfCourse.isVoid,
-    }).then((next) => {
-      if (!cancelled) setJudgment(next);
-    });
+    setSolverFailed(false);
+    const moon = { isVoidOfCourse: ready.chart.voidOfCourse.isVoid };
+    void judgeHoraryWithMotion(ready.chart.data, ready.chart.jd, provider, Number(quesitedHouse), moon).then(
+      (next) => {
+        if (!cancelled) setJudgment(next);
+      },
+      () => {
+        // The provider rejected: show the constant-speed estimate, still labelled estimated, with an error note (#2243).
+        if (cancelled) return;
+        setJudgment(judgeHorary(ready.chart.data, Number(quesitedHouse), moon));
+        setSolverFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -365,6 +376,7 @@ export function HoraryView({ view }: { readonly view?: ChartViewKind | undefined
                     {t.saveJudgment}
                   </Button>
                 </div>
+                {solverFailed && <StatusMessage kind="error">{t.solverFailed}</StatusMessage>}
                 <p className="hint">
                   <GlossaryText text={t.judgmentSource} />
                 </p>

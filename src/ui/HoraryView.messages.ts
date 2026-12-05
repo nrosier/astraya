@@ -79,6 +79,8 @@ const en = {
   },
   timing: (days: string) => `Estimated time to perfection: ${days} days.`,
   timingSolved: (days: string) => `Time to perfection, solved from the ephemeris: ${days} days.`,
+  solverFailed:
+    'The ephemeris could not be read to solve the timing, so the order and time below are estimates from the planets’ speeds at the question time.',
   orderEstimated:
     'Which contact comes first is estimated from the planets’ speeds at the question time, not solved from the ephemeris.',
   reception: {
@@ -227,6 +229,8 @@ const nl: typeof en = {
   },
   timing: (days: string) => `Geschatte tijd tot perfectionering: ${days} dagen.`,
   timingSolved: (days: string) => `Tijd tot perfectionering, berekend uit de efemeride: ${days} dagen.`,
+  solverFailed:
+    'De efemeride kon niet worden gelezen om de timing te berekenen; de volgorde en tijd hieronder zijn schattingen uit de snelheden van de planeten op het moment van de vraag.',
   orderEstimated:
     'Welk contact eerst komt, is geschat uit de snelheden van de planeten op het moment van de vraag, niet berekend uit de efemeride.',
   reception: {

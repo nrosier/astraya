@@ -92,16 +92,21 @@ export async function findFirstAspectRoots(
       if (Math.abs(g0 - g1) >= 180) continue;
       let lo = t0;
       let hi = t1;
+      let missing = false;
       while (hi - lo > BISECTION_TOLERANCE_DAYS) {
         const mid = (lo + hi) / 2;
         const pair = await provider.positions(mid, [request.bodyA, request.bodyB], options);
         const a = pair[0]?.longitude;
         const b = pair[1]?.longitude;
-        if (a === undefined || b === undefined) break;
+        if (a === undefined || b === undefined) {
+          missing = true;
+          break;
+        }
         if (gapAt(a, b, target) > 0 === g0 > 0) lo = mid;
         else hi = mid;
       }
-      roots.set(index, (lo + hi) / 2);
+      // A missing position leaves the bracket unconverged: record no root, so the contact stays estimated (#2243).
+      if (!missing) roots.set(index, (lo + hi) / 2);
       break;
     }
   }
