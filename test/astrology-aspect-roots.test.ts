@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { bodyByKey } from '../src/astrology/bodies.js';
-import { findFirstAspectRoots } from '../src/astrology/aspect-roots.js';
-import type { EphemerisProvider } from '../src/ephemeris/types.js';
+import { findAspectRoots, findFirstAspectRoots } from '../src/astrology/aspect-roots.js';
+import type { BodyPosition, EphemerisProvider } from '../src/ephemeris/types.js';
 import { getEngine } from './engine-harness.js';
 
 const SUN = bodyByKey('sun')?.id;
@@ -87,5 +87,70 @@ describe('findFirstAspectRoots (#2177)', () => {
     });
     const roots = await findFirstAspectRoots(failing, request, fromJd, toJd);
     expect(roots.has(0)).toBe(false);
+  });
+
+  it('reports a clean no-root for a pair that stays far from the target (#2244)', async () => {
+    const engine = await getEngine();
+    const fromJd = await engine.julianDay(2024, 4, 5, 0);
+    const solution = await findAspectRoots(engine, [{ bodyA: SUN, bodyB: SATURN, angle: 90 }], fromJd, fromJd + 5);
+    expect(solution.roots.size).toBe(0);
+    expect(solution.unsettled.size).toBe(0);
+  });
+
+  it('finds a clean crossing as a root and not as unsettled (#2244)', async () => {
+    const engine = await getEngine();
+    const fromJd = await engine.julianDay(2024, 4, 5, 0);
+    const solution = await findAspectRoots(engine, [{ bodyA: SUN, bodyB: MOON, angle: 0 }], fromJd, fromJd + 21);
+    expect(solution.roots.has(0)).toBe(true);
+    expect(solution.unsettled.has(0)).toBe(false);
+  });
+});
+
+/**
+ * A synthetic provider: body A is fixed at 0 degrees and body B follows `longitudeOf`, so the gap to a 90 degree target
+ * is exactly known. B(t) = 85 + 6 sin(4 pi t) touches 90 twice between the samples at t = 0, 0.5 and 1 (all 85).
+ */
+function syntheticProvider(longitudeOf: (t: number) => number, speedOf: (t: number) => number): EphemerisProvider {
+  const position = (body: number, longitude: number, speed: number): BodyPosition => ({
+    body,
+    longitude: ((longitude % 360) + 360) % 360,
+    latitude: 0,
+    distance: 1,
+    longitudeSpeed: speed,
+    latitudeSpeed: 0,
+    distanceSpeed: 0,
+    retrograde: speed < 0,
+  });
+  const provider = {
+    positions: (jd: number, bodies: readonly number[]) =>
+      Promise.resolve(
+        bodies.map((body) => (body === SUN ? position(body, 0, 0) : position(body, longitudeOf(jd), speedOf(jd)))),
+      ),
+  };
+  return provider as unknown as EphemerisProvider;
+}
+
+describe('findAspectRoots could not settle (#2244)', () => {
+  const request = [{ bodyA: SUN, bodyB: MOON, angle: 90 }];
+
+  it('reports a pair that touches the target twice inside one step as unsettled, not as no root', async () => {
+    const provider = syntheticProvider(
+      (t) => 85 + 6 * Math.sin(4 * Math.PI * t),
+      (t) => 24 * Math.PI * Math.cos(4 * Math.PI * t),
+    );
+    const solution = await findAspectRoots(provider, request, 0, 1);
+    expect(solution.roots.size).toBe(0);
+    expect([...solution.unsettled]).toEqual([0]);
+    expect((await findFirstAspectRoots(provider, request, 0, 1)).size).toBe(0);
+  });
+
+  it('reports a motionless pair away from the target as a clean no-root', async () => {
+    const provider = syntheticProvider(
+      () => 85,
+      () => 0,
+    );
+    const solution = await findAspectRoots(provider, request, 0, 1);
+    expect(solution.roots.size).toBe(0);
+    expect(solution.unsettled.size).toBe(0);
   });
 });
