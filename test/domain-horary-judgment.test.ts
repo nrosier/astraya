@@ -302,6 +302,39 @@ describe('judgePerfection reads the aspect motion state (#2087)', () => {
   });
 });
 
+describe('judgePerfection enforces the one-year cap (#2242)', () => {
+  const slow = (body: number, longitude: number, longitudeSpeed: number): BodyPosition => ({
+    body,
+    longitude,
+    latitude: 0,
+    longitudeSpeed,
+    latitudeSpeed: 0,
+    distance: 1,
+    distanceSpeed: 0,
+    retrograde: false,
+  });
+
+  it('does not report a direct aspect estimated at more than 365 days as a perfection time', () => {
+    // Orb 5 deg at a relative speed of 0.01 deg/day is an estimate of 500 days.
+    const aspects = [aspect(SUN, MOON, true, 5)];
+    const positions = [slow(SUN, 0, 1), slow(MOON, 10, 1.01)];
+    const result = judgePerfection(aspects, SUN, MOON, positions);
+    expect(result.kind).toBe('directAspect');
+    expect(result.timeToPerfectDays).toBeUndefined();
+    expect(result.fromEphemeris).toBeUndefined();
+  });
+
+  it('pins: a direct aspect estimated inside 365 days keeps its estimate, labelled estimated', () => {
+    // Orb 5 deg at a relative speed of 0.05 deg/day is an estimate of 100 days.
+    const aspects = [aspect(SUN, MOON, true, 5)];
+    const positions = [slow(SUN, 0, 1), slow(MOON, 10, 1.05)];
+    const result = judgePerfection(aspects, SUN, MOON, positions);
+    expect(result.kind).toBe('directAspect');
+    expect(result.timeToPerfectDays).toBeCloseTo(100, 6);
+    expect(result.fromEphemeris).toBeUndefined();
+  });
+});
+
 describe('collection and order (#2100)', () => {
   const MERCURY = bodyByKey('mercury')?.id;
   if (MERCURY === undefined) throw new Error('fixture bug: mercury missing from BODIES');

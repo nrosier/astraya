@@ -304,6 +304,10 @@ export function judgePerfection(
   if (perfects(direct)) {
     const directRoot = timingOf(direct);
     const directTiming = directRoot.days;
+    // The one-year cap (`MAX_SEARCH_DAYS`): a direct time past a year is not reported as a perfection time. The
+    // uncapped `directTiming` still orders the contacts above and below.
+    const reportedDirectTiming =
+      directTiming !== undefined && directTiming > MAX_SEARCH_DAYS ? undefined : directTiming;
     // Every impediment that holds for the direct aspect is collected in the fixed order below; the first is the
     // reported kind and the rest are `alsoApplies` (#1960, practitioner note). The order is the code's own choice.
     const held: PerfectionResult[] = [];
@@ -375,7 +379,7 @@ export function judgePerfection(
         held.push({
           kind: 'refranation',
           aspect: direct,
-          ...(directTiming === undefined ? {} : { timeToPerfectDays: directTiming }),
+          ...(reportedDirectTiming === undefined ? {} : { timeToPerfectDays: reportedDirectTiming }),
           impedimentBody: body,
           ...solvedFlag(directRoot.solved, motionForecast?.solved === true),
         });
@@ -385,7 +389,7 @@ export function judgePerfection(
         held.push({
           kind: 'signChange',
           aspect: direct,
-          ...(directTiming === undefined ? {} : { timeToPerfectDays: directTiming }),
+          ...(reportedDirectTiming === undefined ? {} : { timeToPerfectDays: reportedDirectTiming }),
           impedimentBody: body,
           ...solvedFlag(directRoot.solved, motionForecast?.solved === true),
         });
@@ -396,7 +400,7 @@ export function judgePerfection(
       return {
         kind: 'directAspect',
         aspect: direct,
-        ...(directTiming === undefined ? {} : { timeToPerfectDays: directTiming }),
+        ...(reportedDirectTiming === undefined ? {} : { timeToPerfectDays: reportedDirectTiming }),
         ...solvedFlag(directRoot.solved, ...comparedSolved),
       };
     }
@@ -597,7 +601,11 @@ export function practitionerInputFor(
   }));
 }
 
-/** The longest forward search, in days: past a year no horary perfection is read, so an unsettled contact stays estimated. */
+/**
+ * The longest forward search, in days, and the cap on a reported direct-aspect time: `judgePerfection` does not report
+ * a time past it, and `solveMotionForecast` searches no further. The 30-day floor and the factor 2 in the window
+ * formula and this 365 are the code's own choices, not cited from a source (#2242).
+ */
 const MAX_SEARCH_DAYS = 365;
 
 /**
