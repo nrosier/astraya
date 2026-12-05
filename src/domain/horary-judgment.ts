@@ -218,7 +218,11 @@ function withAlsoApplies(result: PerfectionResult, kinds: readonly PerfectionKin
 export interface HoraryMotionForecast {
   /** Days from the question moment to a significator's next station, if one occurs in the search window. */
   readonly stationDays?: ReadonlyMap<BodyId, number>;
-  /** Days from the question moment to a significator's next sign change under its current motion. */
+  /**
+   * Days from the question moment to a significator's first solved sign ingress (the ephemeris root, #2177). A body with
+   * no ingress root in the window is absent, so no sign change is held for it. No constant-speed estimate stands in for
+   * this day; the estimate is used only for a contact's own time when that contact has no root.
+   */
   readonly signChangeDays?: ReadonlyMap<BodyId, number>;
   /**
    * Solved days from the question moment to each aspect's exact moment, keyed by `contactKey` (#2177). A contact

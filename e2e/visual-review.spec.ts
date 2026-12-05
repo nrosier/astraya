@@ -998,9 +998,12 @@ test('capture the #2100 estimated-order screen', async ({ browser }) => {
   await judgment.getByText('Another application perfects first and prohibits the matter.', { exact: true }).waitFor({
     timeout: 90_000,
   });
-  const hint = judgment.locator('p.hint', {
+  // #2247: the order is solved from the ephemeris here, so the estimated-order line is absent and the solved timing shows.
+  const estimatedHint = judgment.locator('p.hint', {
     hasText: 'Which contact comes first is estimated from the planets’ speeds',
   });
+  await expect(estimatedHint).toHaveCount(0);
+  const hint = judgment.locator('p.hint', { hasText: 'Time to perfection, solved from the ephemeris' });
   await expect(hint).toHaveCount(1);
   console.log(`#2100 hint text: ${(await hint.textContent()) ?? ''}`);
   const showHint = async (): Promise<void> => {
