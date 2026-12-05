@@ -53,6 +53,7 @@ const en = {
   agePlusOneDescription:
     'Every longitude is multiplied by the exact age in years at the date, plus one: one at birth, so the chart then is the natal chart. Solar Fire §12.6. The year is the tropical year (365.2422 days), Astraya’s own choice; the guide gives no length.',
   invalidDate: 'Enter a date.',
+  dateBeforeRange: (first: string) => `Choose a date on or after ${first}, the earliest date the ephemeris covers.`,
   firstPointLabel: 'First point',
   secondPointLabel: 'Second point',
   arcTransformLabel: (a: string, b: string, n: string) => `Arc transform ${a}–${b}, harmonic ${n}`,
@@ -112,6 +113,7 @@ const nl: typeof en = {
   agePlusOneDescription:
     'Elke lengte wordt vermenigvuldigd met de exacte leeftijd in jaren op de datum, plus één: één bij de geboorte, dus dan is de horoscoop de geboortehoroscoop. Solar Fire §12.6. Het jaar is het tropische jaar (365,2422 dagen), een eigen keuze van Astraya; de gids geeft geen lengte.',
   invalidDate: 'Voer een datum in.',
+  dateBeforeRange: (first: string) => `Kies een datum op of na ${first}, de vroegste datum die de efemeriden dekken.`,
   firstPointLabel: 'Eerste punt',
   secondPointLabel: 'Tweede punt',
   arcTransformLabel: (a: string, b: string, n: string) => `Boogtransformatie ${a}–${b}, harmonische ${n}`,

@@ -14,7 +14,7 @@
  * @purpose Computes a harmonic or Vedic Varga chart (e.g. D9 Navamsha) from one person's natal chart (#170).
  * @conventions Synthetic chart, not a comparison, so reuses the single-chart engine on positions/houses already transformed by `astrology/harmonics.ts`; for `computeHarmonic`, `n` must be a positive integer, with `n=1` reproducing the natal chart (whole-sign houses in place of whatever system the natal chart used). The age harmonics (#1407) follow the Solar Fire Deluxe guide §12.6 (PDF p. 85): Harmonic Age multiplies by the exact age in decimal years at the target date (zero at birth), Harmonic Age+1 by that age plus one (one at birth). The guide gives no year length: measuring age in tropical years (`ageInYears`, 365.2422 days) is Astraya's own convention. A target before birth is refused.
  * The arc-transform chart (#1407) follows §12.6 too, which gives no formula: the harmonic is 360 divided by the raw difference of the pair's longitudes (both in 0-360, so the difference can pass 180), which always lands the pair in exact conjunction; the shorter arc would not when it crosses 0 Aries. That formula is Astraya's reading of the guide (owner decisions on #1407, 2026-11-21 and 2026-11-23), and the result says so in `basis`. Like any non-integer harmonic it depends on where 0 Aries is, so on the chosen zodiac: a sidereal chart can give a different harmonic for the same pair. Only bodies can be chosen, not the angles; that narrower reading of the guide's "pair of points" is Astraya's.
- * @exports computeHarmonic, computeHarmonicAge, computeArcTransform, arcTransformHarmonic, harmonicPositionProvenance, HarmonicData, HarmonicAgeData, HarmonicAgeOptions, ArcTransformData, HarmonicPositionProvenanceRow
+ * @exports computeHarmonic, computeHarmonicAge, computeArcTransform, arcTransformHarmonic, harmonicPositionProvenance, isBeforeEphemerisStart, ephemerisFirstDateIso, HarmonicData, HarmonicAgeData, HarmonicAgeOptions, ArcTransformData, HarmonicPositionProvenanceRow
  */
 import { DEFAULT_ORB_CONFIG, findAspects, subjectsFrom, type Aspect } from '../astrology/aspects.js';
 import { bodyByKey, bodyById, type BodyCategory } from '../astrology/bodies.js';
@@ -23,6 +23,7 @@ import { DEFAULT_RULERSHIP_CHOICE, essentialDignitiesFor } from '../astrology/ru
 import { partOfFortune, partOfSpirit } from '../astrology/arabic-parts.js';
 import { harmonicHouses, harmonicPosition } from '../astrology/harmonics.js';
 import { ageInYears } from '../astrology/progressions.js';
+import { EPHEMERIS_FIRST_INSTANT } from '../ephemeris/assets.js';
 import { sectOf, type Sect } from '../astrology/sect.js';
 import {
   computeChartData,
@@ -141,6 +142,20 @@ export async function computeHarmonicAge(
   const harmonicNumber = plusOne ? age + 1 : age;
   const natal = await computeChartData(moment, provider, options);
   return { natal, harmonic: harmonicChart(natal, harmonicNumber, options), ageInYears: age, harmonicNumber, plusOne };
+}
+
+/** The first supported date as `YYYY-MM-DD`, formatted from `EPHEMERIS_FIRST_INSTANT` (#2250). */
+export function ephemerisFirstDateIso(): string {
+  const { year, month, day } = EPHEMERIS_FIRST_INSTANT;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * True when an ISO `YYYY-MM-DD` date is before `EPHEMERIS_FIRST_INSTANT` (#2250), so the UI can refuse it with its own
+ * message before the engine does. A fixed-width ISO date sorts as text, so the comparison needs no parsing.
+ */
+export function isBeforeEphemerisStart(isoDate: string): boolean {
+  return isoDate < ephemerisFirstDateIso();
 }
 
 /** Below this, two points already conjoin and no harmonic is needed to bring them together. */
