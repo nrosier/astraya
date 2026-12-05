@@ -25,6 +25,8 @@ import {
   computeArcTransform,
   computeHarmonic,
   computeHarmonicAge,
+  ephemerisFirstDateIso,
+  isBeforeEphemerisStart,
   harmonicPositionProvenance,
   type HarmonicData,
   type HarmonicPositionProvenanceRow,
@@ -133,7 +135,13 @@ export function HarmonicView({
   const n = preset !== undefined ? preset.n : Number.parseInt(customN, 10);
   // A whole harmonic must be a positive integer; the age modes need a date, and the arc transform two different points.
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(ageDate);
-  const nValid = isAge ? dateValid : isArcTransform ? pointA !== pointB : Number.isInteger(n) && n >= 1;
+  // A date before the ephemeris starts gets its own message and never reaches the engine (#2250).
+  const dateBeforeRange = isAge && dateValid && isBeforeEphemerisStart(ageDate);
+  const nValid = isAge
+    ? dateValid && !dateBeforeRange
+    : isArcTransform
+      ? pointA !== pointB
+      : Number.isInteger(n) && n >= 1;
   const [load, setLoad] = useState<Load>({ kind: 'idle' });
 
   // The multiplier on screen: the chosen whole harmonic, or, for the age and arc modes, the one the chart was cast with.
@@ -404,6 +412,7 @@ export function HarmonicView({
       {presetKey === CUSTOM && !nValid && <StatusMessage kind="error">{t.invalidHarmonicNumber}</StatusMessage>}
       {isAge && <p className="hint">{presetKey === AGE ? t.ageDescription : t.agePlusOneDescription}</p>}
       {isAge && !dateValid && <StatusMessage kind="error">{t.invalidDate}</StatusMessage>}
+      {dateBeforeRange && <StatusMessage kind="error">{t.dateBeforeRange(ephemerisFirstDateIso())}</StatusMessage>}
       {isArcTransform && <p className="hint">{t.arcTransformDescription}</p>}
       {isArcTransform && !nValid && <StatusMessage kind="error">{t.arcTransformSamePoint}</StatusMessage>}
       {isArcTransform && load.kind === 'ready' && load.harmonicNumber > ARC_TRANSFORM_WARNING_HARMONIC && (

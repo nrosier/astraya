@@ -6,7 +6,12 @@
 import { describe, expect, it } from 'vitest';
 import { harmonicLongitude } from '../src/astrology/harmonics.js';
 import { TROPICAL_YEAR_DAYS } from '../src/astrology/progressions.js';
-import { computeHarmonic, computeHarmonicAge } from '../src/domain/harmonic.js';
+import {
+  computeHarmonic,
+  computeHarmonicAge,
+  ephemerisFirstDateIso,
+  isBeforeEphemerisStart,
+} from '../src/domain/harmonic.js';
 import { julianDayFor } from '../src/time/julian.js';
 import { resolveMoment } from '../src/time/resolve.js';
 import type { BirthMomentInput } from '../src/time/types.js';
@@ -71,5 +76,18 @@ describe('computeHarmonicAge (#1407)', () => {
   it('leaves computeHarmonic’s integer check as it was', async () => {
     const engine = await getEngine();
     await expect(computeHarmonic(PERSON, 10.5, engine)).rejects.toThrow(/positive integer/);
+  });
+});
+
+describe('isBeforeEphemerisStart (#2250)', () => {
+  it('formats the first supported date from the constant', () => {
+    expect(ephemerisFirstDateIso()).toBe('1800-01-03');
+  });
+
+  it('is true only for dates before the first supported date', () => {
+    expect(isBeforeEphemerisStart('1799-12-31')).toBe(true);
+    expect(isBeforeEphemerisStart('1800-01-02')).toBe(true);
+    expect(isBeforeEphemerisStart('1800-01-03')).toBe(false);
+    expect(isBeforeEphemerisStart('1850-01-01')).toBe(false);
   });
 });
