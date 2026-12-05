@@ -725,6 +725,34 @@ describe('solved contact order (#2177)', () => {
     expect(orderIsEstimated('prohibition', mixed.fromEphemeris)).toBe(true);
   });
 
+  it('a direct aspect that rejects an estimated third body is not labelled solved (#2240)', () => {
+    // The Sun trines the Moon (orb 2, solved at 3 d); Venus trines the Sun (orb 3, estimated only). The orb rule rejects Venus.
+    const positions = [sunAt(0, 1), moonAt(10, 1), venusAt(5, 3)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const third = aspect(VENUS, SUN, true, 3);
+    const result = judgePerfection([direct, third], SUN, MOON, positions, {
+      contactDays: new Map([[contactKey(SUN, MOON), 3]]),
+    });
+    expect(result.kind).toBe('directAspect');
+    expect(result.timeToPerfectDays).toBe(3);
+    expect(result.fromEphemeris).toBeUndefined();
+  });
+
+  it('a direct aspect where every compared contact is solved is labelled solved (#2240)', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 1), venusAt(5, 3)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const third = aspect(VENUS, SUN, true, 3);
+    const result = judgePerfection([direct, third], SUN, MOON, positions, {
+      contactDays: new Map([
+        [contactKey(SUN, MOON), 3],
+        [contactKey(VENUS, SUN), 8],
+      ]),
+    });
+    expect(result.kind).toBe('directAspect');
+    expect(result.timeToPerfectDays).toBe(3);
+    expect(result.fromEphemeris).toBe(true);
+  });
+
   it('both contacts estimated keeps the estimate order, unchanged (#2239)', () => {
     const positions = [sunAt(0, 1), moonAt(10, 3), venusAt(5, 3)];
     const direct = aspect(SUN, MOON, true, 3);

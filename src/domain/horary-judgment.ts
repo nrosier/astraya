@@ -125,8 +125,10 @@ export interface PerfectionResult {
    */
   readonly timeToPerfectDays?: number;
   /**
-   * True when `timeToPerfectDays` and every contact whose order chose this kind were solved from ephemeris roots
-   * (#2177). Absent otherwise, and the UI then labels the time and the order as estimated.
+   * True when `timeToPerfectDays` and every contact whose order was compared were solved from ephemeris roots
+   * (#2177). For `'directAspect'` that includes each applying third-body contact compared against the direct aspect,
+   * a rejected one too (#2240): a rejected body with only an estimated time makes the label estimated. Absent
+   * otherwise, and the UI then labels the time and the order as estimated.
    */
   readonly fromEphemeris?: true;
   readonly impedimentBody?: BodyId;
@@ -299,6 +301,9 @@ export function judgePerfection(
     // Every impediment that holds for the direct aspect is collected in the fixed order below; the first is the
     // reported kind and the rest are `alsoApplies` (#1960, practitioner note). The order is the code's own choice.
     const held: PerfectionResult[] = [];
+    // Whether each applying third-body contact whose order was compared against the direct aspect was solved,
+    // including a contact the comparison rejected (#2240). A directAspect time is labelled solved only if all are.
+    const comparedSolved: boolean[] = [];
     // Prohibition (simplification — see the module's own header): a third body's applying
     // aspect to either significator with a tighter orb reaches its own perfection first.
     prohibition: for (const third of others) {
@@ -306,6 +311,7 @@ export function judgePerfection(
         const toThird = aspectBetween(aspects, third, target);
         const interference = toThird === undefined ? undefined : timingOf(toThird);
         const interferenceTiming = interference?.days;
+        if (interference !== undefined && perfects(toThird)) comparedSolved.push(interference.solved);
         const perfectsFirst =
           toThird !== undefined &&
           interference !== undefined &&
@@ -334,6 +340,7 @@ export function judgePerfection(
         const toTarget = aspectBetween(aspects, third, target);
         if (!perfects(toTarget)) continue;
         const reach = timingOf(toTarget);
+        comparedSolved.push(reach.solved);
         const reachTiming = reach.days;
         const reachesFirst = reachesBefore(reach, toTarget, directRoot, direct);
         if (reachesFirst) {
@@ -379,7 +386,7 @@ export function judgePerfection(
         kind: 'directAspect',
         aspect: direct,
         ...(directTiming === undefined ? {} : { timeToPerfectDays: directTiming }),
-        ...solvedFlag(directRoot.solved),
+        ...solvedFlag(directRoot.solved, ...comparedSolved),
       };
     }
     return withAlsoApplies(
