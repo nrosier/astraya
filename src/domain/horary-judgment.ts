@@ -379,7 +379,8 @@ export function judgePerfection(
         held.push({
           kind: 'refranation',
           aspect: direct,
-          ...(reportedDirectTiming === undefined ? {} : { timeToPerfectDays: reportedDirectTiming }),
+          // The station that defines the event, not the direct contact's exact moment, which can be a later re-crossing (#2245).
+          timeToPerfectDays: stationDays,
           impedimentBody: body,
           ...solvedFlag(directRoot.solved, motionForecast?.solved === true),
         });
@@ -389,7 +390,8 @@ export function judgePerfection(
         held.push({
           kind: 'signChange',
           aspect: direct,
-          ...(reportedDirectTiming === undefined ? {} : { timeToPerfectDays: reportedDirectTiming }),
+          // The ingress that defines the event, not the direct contact's exact moment (#2245).
+          timeToPerfectDays: signChangeDays,
           impedimentBody: body,
           ...solvedFlag(directRoot.solved, motionForecast?.solved === true),
         });

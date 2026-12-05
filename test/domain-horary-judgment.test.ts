@@ -832,6 +832,55 @@ describe('solved contact order (#2177)', () => {
     expect(after.kind).toBe('directAspect');
   });
 
+  describe('refranation and sign change show the time of the event they name (#2245)', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 1)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const contactDays = new Map([[contactKey(SUN, MOON), 6]]);
+
+    it('a refranation shows the station time, not the direct contact moment', () => {
+      const result = judgePerfection([direct], SUN, MOON, positions, {
+        contactDays,
+        stationDays: new Map([[SUN, 2]]),
+        solved: true,
+      });
+      expect(result.kind).toBe('refranation');
+      expect(result.timeToPerfectDays).toBe(2);
+      expect(result.fromEphemeris).toBe(true);
+    });
+
+    it('a sign change shows the ingress time, not the direct contact moment', () => {
+      const result = judgePerfection([direct], SUN, MOON, positions, {
+        contactDays,
+        signChangeDays: new Map([[MOON, 3]]),
+        solved: true,
+      });
+      expect(result.kind).toBe('signChange');
+      expect(result.timeToPerfectDays).toBe(3);
+      expect(result.fromEphemeris).toBe(true);
+    });
+
+    it('a refranation with no direct time still shows the station time', () => {
+      const result = judgePerfection([direct], SUN, MOON, undefined, {
+        stationDays: new Map([[MOON, 20]]),
+        solved: true,
+        windowDays: 30,
+      });
+      expect(result.kind).toBe('refranation');
+      expect(result.timeToPerfectDays).toBe(20);
+    });
+
+    it('a directAspect time is unchanged: the direct contact moment', () => {
+      const result = judgePerfection([direct], SUN, MOON, positions, {
+        contactDays,
+        stationDays: new Map([[SUN, 9]]),
+        signChangeDays: new Map([[MOON, 9]]),
+        solved: true,
+      });
+      expect(result.kind).toBe('directAspect');
+      expect(result.timeToPerfectDays).toBe(6);
+    });
+  });
+
   describe('station and ingress bounded to the direct-aspect window (#2241)', () => {
     // No positions: the direct time is undefined, so only the search window bounds a station or ingress.
     const direct = [aspect(SUN, MOON, true, 5)];
