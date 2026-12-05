@@ -8,6 +8,27 @@ feature and fixes is a minor release. See [docs/ops/RELEASING.md](docs/ops/RELEA
 
 ## [Unreleased]
 
+## [0.60.0] — 2026-12-05
+
+### Added
+
+- Saved horary judgments travel with Preferences export and restore, and the full export carries them additively. The question text is included only when you tick the opt-in box.
+- The offline corpus cache: the service worker caches the interpretation corpus under a versioned cache, the automatic warm fills it for both locales, and a report offers a retry when the corpus is unavailable.
+- Exact and indeterminate aspect motion: aspect tables, the wheel, the matrix, transits, progressions, synastry and the consultation view label each aspect as applying, separating, exact or indeterminate. The export schema accepts the motion state as an optional, additive field.
+- Technique artifacts are stored in the full export as an optional block, and the calculation check reports four outcomes per technique.
+- A basis notice and a search-basis handoff show where a chart's calculation basis differs from the one you are viewing.
+- Notes too large to sync are refused at save with a clear message, instead of being kept on the device and never syncing.
+- The per-account storage limit is 16 MiB, and accounts already over it keep working.
+
+### Fixed
+
+- Sync: a pull page is byte-limited to 256 KiB, and a row too large to sync is set aside with a clear message instead of blocking the rest.
+- Horary: the solved-time label is kept when a saved judgment reopens; a mixed solved and estimated pair is decided by orb and labelled estimated; a refranation or sign change shows its own station or ingress time; the one-year cap applies to a reported perfection time; a provider failure shows the estimate with an error note.
+- Ephemeris: the Swiss Ephemeris files are verified by hash on load, and a result computed by the built-in fallback is refused. The supported range now starts at 1800-01-03, the first date the files cover.
+- Erasing a person is one pass over the account log.
+- Import: AAF import errors are localized, and a file over the import limit is refused with its size.
+- Dates before the supported ephemeris range show a translated message.
+
 ## [0.59.0] — 2026-11-28
 
 **Planetary days and hours, fixed-star lines on the astrocartography map, the progressed MC in right ascension, Solar Fire's natal solar rate key, timing techniques aligned with Solar Fire, and one card for a transit placement and its AI interpretation.**
