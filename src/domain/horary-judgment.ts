@@ -277,6 +277,19 @@ export function judgePerfection(
       ? { days: timeToPerfect(aspect, positions), solved: false }
       : { days: root, solved: true };
   };
+  // Whether `other` reaches perfection before the direct aspect. Two solved times, or two estimates, compare by time. A
+  // mixed pair (one solved root, one constant-speed estimate) never compares a solved time with an estimate (#2239): it
+  // falls back to the orb comparison the estimate path already uses (the tighter orb perfects first), and the result
+  // stays unflagged, so it is labelled estimated.
+  const reachesBefore = (
+    other: { readonly days: number | undefined; readonly solved: boolean },
+    otherAspect: Aspect,
+    directTimingOf: { readonly days: number | undefined; readonly solved: boolean },
+    directAspect: Aspect,
+  ): boolean =>
+    other.days !== undefined && directTimingOf.days !== undefined && other.solved === directTimingOf.solved
+      ? other.days < directTimingOf.days
+      : otherAspect.orb < directAspect.orb;
   const solvedFlag = (...solved: readonly boolean[]): { readonly fromEphemeris?: true } =>
     solved.every(Boolean) ? { fromEphemeris: true } : {};
 
@@ -294,9 +307,9 @@ export function judgePerfection(
         const interference = toThird === undefined ? undefined : timingOf(toThird);
         const interferenceTiming = interference?.days;
         const perfectsFirst =
-          interferenceTiming !== undefined && directTiming !== undefined
-            ? interferenceTiming < directTiming
-            : toThird?.orb !== undefined && toThird.orb < direct.orb;
+          toThird !== undefined &&
+          interference !== undefined &&
+          reachesBefore(interference, toThird, directRoot, direct);
         if (perfects(toThird) && perfectsFirst) {
           // Lilly, p. 71: prohibition is a planet that interposes between the significators. A planet
           // that reaches only one significator, without interposing, frustrates it (p. 72, handled below).
@@ -307,7 +320,7 @@ export function judgePerfection(
             thirdBody: third,
             thirdBodyKey: bodyById(third)?.key ?? String(third),
             ...(interferenceTiming === undefined ? {} : { timeToPerfectDays: interferenceTiming }),
-            ...solvedFlag(interference?.solved === true, directRoot.solved),
+            ...solvedFlag(interference.solved, directRoot.solved),
           });
           break prohibition;
         }
@@ -322,10 +335,7 @@ export function judgePerfection(
         if (!perfects(toTarget)) continue;
         const reach = timingOf(toTarget);
         const reachTiming = reach.days;
-        const reachesFirst =
-          reachTiming !== undefined && directTiming !== undefined
-            ? reachTiming < directTiming
-            : toTarget.orb < direct.orb;
+        const reachesFirst = reachesBefore(reach, toTarget, directRoot, direct);
         if (reachesFirst) {
           held.push({
             kind: 'frustration',

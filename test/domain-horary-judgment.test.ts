@@ -698,6 +698,60 @@ describe('solved contact order (#2177)', () => {
     expect(orderIsEstimated('prohibition')).toBe(true);
   });
 
+  it('a mixed pair (direct solved, third estimated) is decided by orb and labelled estimated (#2239)', () => {
+    // The Sun trines the Moon (orb 3, solved at 0.5 d); Venus trines the Sun (orb 2, estimated 2 / (3 - 1) = 1 d).
+    const positions = [sunAt(0, 1), moonAt(10, 1), venusAt(5, 3)];
+    const direct = aspect(SUN, MOON, true, 3);
+    const third = aspect(VENUS, SUN, true, 2);
+    const mixed = judgePerfection([direct, third], SUN, MOON, positions, {
+      contactDays: new Map([[contactKey(SUN, MOON), 0.5]]),
+    });
+    // Time would say the direct aspect first (0.5 < 1); the orb rule says the tighter third body (2 < 3) perfects first.
+    expect(mixed.kind).toBe('prohibition');
+    expect(mixed.fromEphemeris).toBeUndefined();
+    expect(orderIsEstimated(mixed.kind, mixed.fromEphemeris)).toBe(true);
+  });
+
+  it('a mixed pair (direct estimated, third solved) is decided by orb and labelled estimated (#2239)', () => {
+    // The Sun trines the Moon (orb 2, estimated 2 / (3 - 1) = 1 d); Venus trines the Sun (orb 3, solved at 0.5 d).
+    const positions = [sunAt(0, 1), moonAt(10, 3), venusAt(5, 1)];
+    const direct = aspect(SUN, MOON, true, 2);
+    const third = aspect(VENUS, SUN, true, 3);
+    const contactDays = new Map([[contactKey(VENUS, SUN), 0.5]]);
+    const mixed = judgePerfection([direct, third], SUN, MOON, positions, { contactDays });
+    // Time would say the solved third body first (0.5 < 1); the orb rule says the direct aspect (2 < 3) is first.
+    expect(mixed.kind).toBe('directAspect');
+    expect(mixed.fromEphemeris).toBeUndefined();
+    expect(orderIsEstimated('prohibition', mixed.fromEphemeris)).toBe(true);
+  });
+
+  it('both contacts estimated keeps the estimate order, unchanged (#2239)', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 3), venusAt(5, 3)];
+    const direct = aspect(SUN, MOON, true, 3);
+    // Venus estimated 2 / (3 - 1) = 1 d against the direct 3 / (3 - 1) = 1.5 d: the third body is first.
+    const third = aspect(VENUS, SUN, true, 2);
+    const result = judgePerfection([direct, third], SUN, MOON, positions);
+    expect(result.kind).toBe('prohibition');
+    expect(result.timeToPerfectDays).toBe(1);
+    expect(result.fromEphemeris).toBeUndefined();
+  });
+
+  it('both contacts solved keeps the solved-time order against the orb, unchanged (#2239)', () => {
+    const positions = [sunAt(0, 1), moonAt(10, 3), venusAt(5, 3)];
+    const direct = aspect(SUN, MOON, true, 2);
+    // The tighter-orb direct aspect solves later (4 d) than the third body (orb 3, 1 d): time wins, not orb.
+    const third = aspect(VENUS, SUN, true, 3);
+    const result = judgePerfection([direct, third], SUN, MOON, positions, {
+      contactDays: new Map([
+        [contactKey(SUN, MOON), 4],
+        [contactKey(VENUS, SUN), 1],
+      ]),
+    });
+    expect(result.kind).toBe('prohibition');
+    expect(result.timeToPerfectDays).toBe(1);
+    expect(result.fromEphemeris).toBe(true);
+  });
+
   it('a solved station before the solved root is refranation; after it, direct aspect', () => {
     const positions = [sunAt(0, 1), moonAt(10, 1)];
     const direct = aspect(SUN, MOON, true, 2);
