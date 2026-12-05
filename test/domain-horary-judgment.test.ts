@@ -799,6 +799,55 @@ describe('solved contact order (#2177)', () => {
     expect(after.kind).toBe('directAspect');
   });
 
+  describe('station and ingress bounded to the direct-aspect window (#2241)', () => {
+    // No positions: the direct time is undefined, so only the search window bounds a station or ingress.
+    const direct = [aspect(SUN, MOON, true, 5)];
+
+    it('a station outside the window, with no direct time, is not refranation', () => {
+      const result = judgePerfection(direct, SUN, MOON, undefined, {
+        stationDays: new Map([[MOON, 200]]),
+        solved: true,
+        windowDays: 30,
+      });
+      expect(result.kind).toBe('directAspect');
+    });
+
+    it('an ingress outside the window, with no direct time, is not a sign change', () => {
+      const result = judgePerfection(direct, SUN, MOON, undefined, {
+        signChangeDays: new Map([[SUN, 200]]),
+        solved: true,
+        windowDays: 30,
+      });
+      expect(result.kind).toBe('directAspect');
+    });
+
+    it('a station inside the window, with no direct time, is refranation and stays labelled estimated', () => {
+      const result = judgePerfection(direct, SUN, MOON, undefined, {
+        stationDays: new Map([[MOON, 20]]),
+        solved: true,
+        windowDays: 30,
+      });
+      expect(result.kind).toBe('refranation');
+      expect(result.impedimentBody).toBe(MOON);
+      expect(result.fromEphemeris).toBeUndefined();
+      expect(orderIsEstimated(result.kind, result.fromEphemeris)).toBe(true);
+    });
+
+    it('with a direct time the window does not change the comparison against it', () => {
+      const positions = [sunAt(0, 1), moonAt(10, 1)];
+      const contactDays = new Map([[contactKey(SUN, MOON), 6]]);
+      const base = { contactDays, solved: true as const };
+      expect(
+        judgePerfection(direct, SUN, MOON, positions, { ...base, stationDays: new Map([[SUN, 2]]), windowDays: 1 })
+          .kind,
+      ).toBe('refranation');
+      expect(
+        judgePerfection(direct, SUN, MOON, positions, { ...base, stationDays: new Map([[SUN, 9]]), windowDays: 100 })
+          .kind,
+      ).toBe('directAspect');
+    });
+  });
+
   it('against the real engine: the time to perfection is the solved root, where the separation is on the angle', async () => {
     const engine = await getEngine();
     let checked = 0;

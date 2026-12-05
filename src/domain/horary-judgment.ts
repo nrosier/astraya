@@ -236,6 +236,12 @@ export interface HoraryMotionForecast {
    * no such event there (#2177). Absent for caller-supplied or estimated forecasts.
    */
   readonly solved?: boolean;
+  /**
+   * The length in days of the one search window `[questionJd, questionJd + windowDays]` that served the direct aspect,
+   * every station and every ingress (#2241). With no direct time, a station or ingress later than this is not counted
+   * as refranation or sign change. Absent for caller-supplied forecasts, which carry no window to bound by.
+   */
+  readonly windowDays?: number;
 }
 
 /** The key of an unordered body pair in `HoraryMotionForecast.contactDays`. */
@@ -358,9 +364,14 @@ export function judgePerfection(
       }
     }
     const significatorIds = [querent, quesited];
+    // With no direct time there is no direct moment to precede, so the search window is the only bound (#2241, owner
+    // decision): a station or ingress later than `windowDays` is outside the window the direct aspect used.
+    const windowDays = motionForecast?.windowDays;
+    const precedesDirect = (days: number): boolean =>
+      directTiming === undefined ? windowDays === undefined || days <= windowDays : days < directTiming;
     for (const body of significatorIds) {
       const stationDays = motionForecast?.stationDays?.get(body);
-      if (stationDays !== undefined && (directTiming === undefined || stationDays < directTiming)) {
+      if (stationDays !== undefined && precedesDirect(stationDays)) {
         held.push({
           kind: 'refranation',
           aspect: direct,
@@ -370,7 +381,7 @@ export function judgePerfection(
         });
       }
       const signChangeDays = motionForecast?.signChangeDays?.get(body);
-      if (signChangeDays !== undefined && (directTiming === undefined || signChangeDays < directTiming)) {
+      if (signChangeDays !== undefined && precedesDirect(signChangeDays)) {
         held.push({
           kind: 'signChange',
           aspect: direct,
@@ -636,7 +647,7 @@ async function solveMotionForecast(
     const [first] = await findSignIngresses(body, questionJd, toJd, provider);
     if (first !== undefined) signChangeDays.set(body, first.jd - questionJd);
   }
-  return { stationDays, signChangeDays, contactDays, solved: true };
+  return { stationDays, signChangeDays, contactDays, solved: true, windowDays: window };
 }
 
 /**
