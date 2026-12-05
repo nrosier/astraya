@@ -107,6 +107,7 @@ export function horarySummaryFrom(judgment: HoraryJudgment): HoraryJudgmentSumma
       ...(perfection.thirdBodyKey === undefined ? {} : { thirdBodyKey: perfection.thirdBodyKey }),
       ...(impedimentBodyKey === undefined ? {} : { impedimentBodyKey }),
       ...(perfection.timeToPerfectDays === undefined ? {} : { timeToPerfectDays: perfection.timeToPerfectDays }),
+      ...(perfection.fromEphemeris === true ? { fromEphemeris: true as const } : {}),
     },
     reception: { kind: judgment.reception.kind, sameDignityType: judgment.reception.sameDignityType },
     receptionAidsPerfection: judgment.receptionAidsPerfection,

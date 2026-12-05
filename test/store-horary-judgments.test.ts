@@ -1,5 +1,5 @@
 /**
- * Saved horary judgments (#1960, record version 2): the pure fold and guard rules, the fold into the person-store
+ * Saved horary judgments (#1960, record version 3): the pure fold and guard rules, the fold into the person-store
  * state, the older-build behaviour, and the live store round trip over fake IndexedDB (save, reopen, delete with
  * Undo, purge, determinism across merge order).
  */
@@ -39,7 +39,7 @@ const OTHER_ID = 'h-bcdefghijklmnopq';
 const CHART_SEARCH_ID = 's-abcdefghijklmnop';
 
 const RECORD: HoraryJudgmentRecord = {
-  version: 2,
+  version: 3,
   civil: { year: 2026, month: 11, day: 24, hour: 20, minute: 15, second: 0 },
   coordinates: { latitude: 52.3676, longitude: 4.9041 },
   witness: { offsetMinutes: 60, zone: 'Europe/Amsterdam', tzdbFingerprint: 'tzdb-2026a' },
@@ -129,7 +129,7 @@ describe('the id prefix and the shared house-system list', () => {
   it('caps the question at the saved-query name cap, not the note cap', () => {
     expect(HORARY_QUESTION_MAX_CHARACTERS).toBe(MAX_CUSTOM_PROMPT_LENGTH);
     expect(HORARY_QUESTION_MAX_CHARACTERS).toBe(500);
-    expect(HORARY_RECORD_VERSION).toBe(2);
+    expect(HORARY_RECORD_VERSION).toBe(3);
   });
 });
 
@@ -209,14 +209,14 @@ describe('foldHoraryJudgment', () => {
     });
   });
 
-  it('keeps a version above 2 as future-version, even when the rest is unreadable', () => {
-    for (const version of [3, 99]) {
+  it('keeps a version above 3 as future-version, even when the rest is unreadable', () => {
+    for (const version of [4, 99]) {
       expect(foldHoraryJudgment(JUDGMENT_ID, fieldsOf('q', { ...recordJson(), version }))).toMatchObject({
         status: 'unreadable',
         reason: 'future-version',
       });
     }
-    expect(foldHoraryJudgment(JUDGMENT_ID, fieldsOf('q', { version: 3, anything: 'else' }))).toMatchObject({
+    expect(foldHoraryJudgment(JUDGMENT_ID, fieldsOf('q', { version: 4, anything: 'else' }))).toMatchObject({
       reason: 'future-version',
     });
   });
@@ -314,8 +314,8 @@ describe('foldHoraryJudgment', () => {
       [],
       [[]],
       { version: {} },
-      { version: 2, summary: [] },
-      { version: 2, practitionerInput: [{}] },
+      { version: 3, summary: [] },
+      { version: 3, practitionerInput: [{}] },
     ];
     for (const value of odd) {
       expect(() => foldHoraryJudgment(JUDGMENT_ID, fieldsOf(value, value))).not.toThrow();
@@ -379,11 +379,11 @@ describe('the guard (assertHoraryJudgmentMutation)', () => {
     expect(refusal(write('deleted', 1))).toBe('invalid');
   });
 
-  it('refuses a record at a version other than 2, including version 1 and a future one', () => {
-    for (const version of [0, 1, 3]) {
+  it('refuses a record at a version other than 3, including the previous versions and a future one', () => {
+    for (const version of [0, 1, 2, 4]) {
       expect(refusal(write('record', { ...recordJson(), version }))).toBe('invalid');
     }
-    expect(refusal(write('record', { ...recordJson(), version: '2' }))).toBe('invalid');
+    expect(refusal(write('record', { ...recordJson(), version: '3' }))).toBe('invalid');
   });
 
   it('refuses an unreadable record: unknown perfection kind, bad coordinates, not a record', () => {
@@ -482,7 +482,7 @@ describe('materialise', () => {
     const state = fold(
       recordsOf([
         put(JUDGMENT_ID, 'question', 'Newer'),
-        put(JUDGMENT_ID, 'record', { ...recordJson(), version: 3 }),
+        put(JUDGMENT_ID, 'record', { ...recordJson(), version: 4 }),
         put(OTHER_ID, 'question', 'Half'),
       ]),
     );
@@ -583,7 +583,7 @@ describe('an older build', () => {
         entity: HORARY_JUDGMENT_ENTITY,
         entityId: JUDGMENT_ID,
         field: 'record',
-        value: { ...recordJson(), version: 3, practitionerInput: true },
+        value: { ...recordJson(), version: 4, practitionerInput: true },
       },
     ]);
     const applied = applyRecords(EMPTY_REGISTERS, newer);
@@ -744,7 +744,7 @@ describe('the horary-judgment store round trip', () => {
       HoraryJudgmentRefusedError,
     );
     await expect(
-      store.mutate([{ entity: HORARY_JUDGMENT_ENTITY, entityId: id, field: 'record', value: { version: 3 } }]),
+      store.mutate([{ entity: HORARY_JUDGMENT_ENTITY, entityId: id, field: 'record', value: { version: 4 } }]),
     ).rejects.toBeInstanceOf(HoraryJudgmentRefusedError);
     expect(store.state.horaryJudgments.size).toBe(0);
     expect(store.state.deleted.horaryJudgments.size).toBe(0);
@@ -871,17 +871,56 @@ describe('record version 2: the practitioner list (#1960)', () => {
       expect(fold2({ ...v1Json(), practitionerInput: [] })).toMatchObject({ status: 'unreadable', reason: 'invalid' });
     });
 
-    it('folds a version 2 record without the list as invalid, never defaulted to an empty list', () => {
+    it('folds a version 3 record without the list as invalid, never defaulted to an empty list', () => {
       const { practitionerInput: _dropped, ...rest } = recordJson();
       expect(fold2(rest)).toMatchObject({ status: 'unreadable', reason: 'invalid' });
     });
 
-    it('folds a version 2 record with an empty list ready', () => {
-      expect(fold2(v2([]))).toMatchObject({ status: 'ready', record: { version: 2, practitionerInput: [] } });
+    it('folds a version 3 record with an empty list ready', () => {
+      expect(fold2(v2([]))).toMatchObject({ status: 'ready', record: { version: 3, practitionerInput: [] } });
     });
 
-    it('reads a version 3 record as future-version, as a version 1 build reads version 2', () => {
-      expect(fold2({ ...v2([]), version: 3 })).toMatchObject({ reason: 'future-version' });
+    it('folds a version 2 record without the flag ready, with the flag absent (read as estimated, #2238)', () => {
+      const v2Json = (): Record<string, JsonValue> => ({ ...recordJson(), version: 2 });
+      const judgment = fold2(v2Json());
+      if (judgment?.status !== 'ready') throw new Error('expected ready');
+      expect(judgment.record.version).toBe(2);
+      expect('fromEphemeris' in judgment.record.summary.perfection).toBe(false);
+      expect(refusal(write(v2Json()))).toBe('invalid');
+    });
+
+    it('folds a version 2 record carrying the flag as invalid', () => {
+      const withFlag = withSummary((summary) => {
+        summary.perfection = { ...(summary.perfection as Record<string, JsonValue>), fromEphemeris: true };
+      });
+      expect(fold2({ ...(withFlag as Record<string, JsonValue>), version: 2 })).toMatchObject({
+        status: 'unreadable',
+        reason: 'invalid',
+      });
+    });
+
+    it('folds a version 3 record with the flag ready as solved, and the flag survives write and read', () => {
+      const solved = {
+        ...RECORD,
+        summary: { ...RECORD.summary, perfection: { ...RECORD.summary.perfection, fromEphemeris: true as const } },
+      };
+      const state = fold(recordsOf(horaryJudgmentCreate(JUDGMENT_ID, 'q', solved)));
+      const judgment = state.horaryJudgments.get(JUDGMENT_ID);
+      if (judgment?.status !== 'ready') throw new Error('expected ready');
+      expect(judgment.record.summary.perfection.fromEphemeris).toBe(true);
+    });
+
+    it('folds a version 3 record with a non-true flag as invalid', () => {
+      for (const flag of [false, 'yes', 1]) {
+        const value = withSummary((summary) => {
+          summary.perfection = { ...(summary.perfection as Record<string, JsonValue>), fromEphemeris: flag };
+        });
+        expect(fold2(value)).toMatchObject({ status: 'unreadable', reason: 'invalid' });
+      }
+    });
+
+    it('reads a version 4 record as future-version, as a version 3 build reads version 4', () => {
+      expect(fold2({ ...v2([]), version: 4 })).toMatchObject({ reason: 'future-version' });
     });
 
     it('refuses to write a version 1 record, and the version 2 round trip keeps its list', () => {

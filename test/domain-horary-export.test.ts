@@ -19,7 +19,7 @@ const ID_B = 'h-bcdefghijklmnopq';
 const ID_C = 'h-cdefghijklmnopqr';
 
 const RECORD: HoraryJudgmentRecord = {
-  version: 2,
+  version: 3,
   civil: { year: 2026, month: 11, day: 24, hour: 20, minute: 15, second: 0 },
   coordinates: { latitude: 52.3676, longitude: 4.9041 },
   witness: { offsetMinutes: 60, zone: 'Europe/Amsterdam', tzdbFingerprint: 'tzdb-2026a' },
@@ -127,7 +127,7 @@ describe('horary export', () => {
 
   it('d: skips and counts version 1 and future-version records, and the rest still stages', () => {
     const preview = stageHoraryRestore(
-      validated(rawBlock(RECORD_V1, { ...RECORD, version: 3, somethingNew: true }, RECORD)),
+      validated(rawBlock(RECORD_V1, { ...RECORD, version: 4, somethingNew: true }, RECORD)),
       EMPTY,
     );
     expect(preview.skippedVersion1).toBe(1);

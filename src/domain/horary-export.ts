@@ -162,7 +162,8 @@ function classifyRecord(id: string, raw: unknown): RecordClass | undefined {
   if (version > HORARY_RECORD_VERSION) return { kind: 'future' };
   const record = readHoraryJudgmentRecord(raw);
   if (record === undefined) return undefined;
-  if (version === 1) return { kind: 'version1' };
+  // Versions below the current one cannot be written back (the guard takes only the current version): skipped, counted.
+  if (version < HORARY_RECORD_VERSION) return { kind: 'version1' };
   for (const input of record.practitionerInput ?? []) {
     if (input.reason !== HORARY_PRACTITIONER_REASONS[input.key]) return { kind: 'reason-changed' };
   }

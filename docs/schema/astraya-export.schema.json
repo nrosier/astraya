@@ -130,8 +130,8 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "const": 2,
-          "description": "HORARY_RECORD_VERSION. The export writes only version 2; a restore skips version 1 and any higher version, counted"
+          "const": 3,
+          "description": "HORARY_RECORD_VERSION. The export writes only version 3; a restore skips versions 1 and 2 and any higher version, counted"
         },
         "civil": {
           "type": "object",
@@ -228,7 +228,11 @@
             },
             "thirdBodyKey": { "type": "string" },
             "impedimentBodyKey": { "type": "string" },
-            "timeToPerfectDays": { "type": "number" }
+            "timeToPerfectDays": { "type": "number" },
+            "fromEphemeris": {
+              "const": true,
+              "description": "Present only when the time and order were solved from ephemeris roots at save (#2238)"
+            }
           }
         },
         "reception": {
