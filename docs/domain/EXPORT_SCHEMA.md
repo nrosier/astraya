@@ -222,9 +222,9 @@ the head, since a revision is stamped with its write time; every version stays v
 
 #2090 added the optional top-level `horary` block (saved horary judgments). It is additive, so the version stays v5 and
 no version bump is made. An older reader ignores the block, and a file with no judgments has no `horary` key at all.
-Each judgment carries its own record version (2 today), separate from the export version. Only live, readable,
+Each judgment carries its own record version (3 today), separate from the export version. Only live, readable,
 current-version judgments are exported, ordered by id; a judgment this build cannot read exactly, or one still on
-record version 1, is left out and counted in `omittedUnreadable`. The record is written as stored: the summary is never
+record version 1 or 2, is left out and counted in `omittedUnreadable`. The record is written as stored: the summary is never
 recomputed, so a reopened judgment shows what was judged when it was saved.
 
 #2132 added the optional top-level `techniques` block (owner decision 2026-12-03: store technique artifacts in the full
@@ -252,7 +252,7 @@ Restore (#2090) adds what the device lacks and never changes what it already has
 - **The summary is never recomputed.** A restored judgment keeps the summary written in the file, exactly as the file
   holds it.
 - **Version 1 and future-version records are skipped and counted** (Q3). A record on version 1 is counted in
-  `skippedVersion1`; a record above version 2 is counted in `skippedFutureVersion`. Neither is refused, and the rest of
+  `skippedVersion1`; a version 2 record restores, re-written at version 3 with the solved flag absent (#2238); a record above version 3 is counted in `skippedFutureVersion`. Neither is refused, and the rest of
   the file still restores.
 - **A reason text that no longer matches is skipped and counted** (Q5). Each practitioner reason is the canonical English
   text frozen at save time. If a reason in an older backup no longer matches the text its key now has, that judgment is

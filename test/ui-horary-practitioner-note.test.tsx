@@ -44,12 +44,15 @@ const CONFLICT: HoraryJudgment = {
   radical: false,
 };
 
+/** The judgment the mocked solver returns; a test may swap it to a solved one. */
+let judged: HoraryJudgment = CONFLICT;
+
 vi.mock('../src/ui/EphemerisProviderContext.js', () => ({
   useEphemerisProvider: () => ({ provider: engine, error: undefined }),
 }));
 vi.mock('../src/domain/horary-judgment.js', async (importOriginal) => ({
   ...(await importOriginal<typeof HoraryJudgmentModule>()),
-  judgeHoraryWithMotion: () => Promise.resolve(CONFLICT),
+  judgeHoraryWithMotion: () => Promise.resolve(judged),
 }));
 
 const { HoraryView } = await import('../src/ui/HoraryView.js');
@@ -77,6 +80,7 @@ afterEach(() => {
   container?.remove();
   root = undefined;
   container = undefined;
+  judged = CONFLICT;
 });
 
 function mount(node: React.ReactNode): void {
@@ -107,7 +111,7 @@ function buttonByText(text: string): HTMLButtonElement {
 }
 
 const RECORD: HoraryJudgmentRecord = {
-  version: 2,
+  version: 3,
   civil: { year: 2026, month: 11, day: 24, hour: 20, minute: 15, second: 0 },
   coordinates: { latitude: 52.3676, longitude: 4.9041 },
   witness: { offsetMinutes: 60, zone: 'Europe/Amsterdam', tzdbFingerprint: 'tzdb-2026a' },
@@ -139,7 +143,7 @@ async function receiveFromOlderDevice(id: string, record: HoraryJudgmentRecord):
 
 async function saveAndOpen(id: string, record: HoraryJudgmentRecord): Promise<void> {
   await act(async () => {
-    if (record.version === 1) await receiveFromOlderDevice(id, record);
+    if (record.version < 3) await receiveFromOlderDevice(id, record);
     else await store.mutate(horaryJudgmentCreate(id, 'Will it perfect?', record));
   });
   act(() => {
@@ -197,5 +201,80 @@ describe('practitioner notes (#1960)', () => {
     const opened = document.querySelector('.horary-saved-opened');
     expect(opened?.textContent).toContain(t.savedBeforePractitioner);
     expect(opened?.querySelector('.horary-practitioner')).toBeNull();
+  });
+});
+
+describe('the solved-time label on a reopened judgment (#2238)', () => {
+  async function castSaveAndOpen(): Promise<Element | null> {
+    mount(<HoraryView />);
+    act(() => {
+      setNativeValue(inputByLabel(t.dateLabel), '2024-03-08');
+      setNativeValue(inputByLabel(t.timeLabel), '12:00');
+      setNativeValue(inputByLabel(t.latitudeLabel), '51.5072');
+      setNativeValue(inputByLabel(t.longitudeLabel), '-0.1276');
+      setNativeValue(inputByLabel(t.questionLabel), 'Will it perfect?');
+    });
+    act(() => {
+      buttonByText(t.castButton).click();
+    });
+    for (
+      let i = 0;
+      i < 100 && ![...document.querySelectorAll('button')].some((b) => b.textContent === t.saveJudgment && !b.disabled);
+      i += 1
+    ) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    }
+    act(() => {
+      buttonByText(t.saveJudgment).click();
+    });
+    for (let i = 0; i < 100 && store.state.horaryJudgments.size === 0; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    }
+    act(() => {
+      buttonByText(t.open).click();
+    });
+    return document.querySelector('.horary-saved-opened');
+  }
+
+  it('keeps the solved label off a judgment that was solved at save, after save and reopen', async () => {
+    judged = { ...CONFLICT, perfection: { ...CONFLICT.perfection, fromEphemeris: true, timeToPerfectDays: 3.5 } };
+    const opened = await castSaveAndOpen();
+    const [saved] = store.state.horaryJudgments.values();
+    if (saved?.status !== 'ready') throw new Error('expected ready');
+    expect(saved.record.summary.perfection.fromEphemeris).toBe(true);
+    expect(opened?.textContent).not.toContain(t.orderEstimated);
+  });
+
+  it('still labels a judgment that was estimated at save as estimated on reopen', async () => {
+    const opened = await castSaveAndOpen();
+    const [saved] = store.state.horaryJudgments.values();
+    if (saved?.status !== 'ready') throw new Error('expected ready');
+    expect('fromEphemeris' in saved.record.summary.perfection).toBe(false);
+    expect(opened?.textContent).toContain(t.orderEstimated);
+  });
+
+  it('opens a version 2 record without the flag, labelled estimated', async () => {
+    mount(<HoraryJudgments />);
+    await saveAndOpen('h-abcdefghijklmnop', {
+      ...RECORD,
+      version: 2,
+      summary: { ...RECORD.summary, perfection: { kind: 'signChange', timeToPerfectDays: 3.5 } },
+    });
+    const opened = document.querySelector('.horary-saved-opened');
+    expect(opened?.textContent).toContain(t.orderEstimated);
+  });
+
+  it('opens a version 3 record with the flag, labelled solved', async () => {
+    mount(<HoraryJudgments />);
+    await saveAndOpen('h-abcdefghijklmnop', {
+      ...RECORD,
+      summary: { ...RECORD.summary, perfection: { kind: 'signChange', timeToPerfectDays: 3.5, fromEphemeris: true } },
+    });
+    const opened = document.querySelector('.horary-saved-opened');
+    expect(opened?.textContent).not.toContain(t.orderEstimated);
   });
 });

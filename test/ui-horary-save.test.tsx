@@ -139,7 +139,7 @@ describe('saving a horary judgment (#1960)', () => {
     expect(first?.status).toBe('ready');
     if (first?.status !== 'ready') return;
     expect(first.question).toBe('Will I get the house?');
-    expect(first.record.version).toBe(2);
+    expect(first.record.version).toBe(3);
     expect(first.record.civil).toMatchObject({ year: 2024, month: 3, day: 8, hour: 12, minute: 0 });
     expect(first.record.houseSystem).toBe('R');
     expect(first.record.witness.tzdbFingerprint).not.toBe('');

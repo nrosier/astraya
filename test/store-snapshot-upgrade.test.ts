@@ -107,7 +107,7 @@ describe('resuming a snapshot across the saved horary judgment kind (#1960)', ()
       B,
       [
         { entity: 'horaryJudgment', entityId: JUDGMENT, field: 'question', value: 'Will the ship return?' },
-        { entity: 'horaryJudgment', entityId: JUDGMENT, field: 'record', value: { version: 2 } },
+        { entity: 'horaryJudgment', entityId: JUDGMENT, field: 'record', value: { version: 3 } },
       ],
       T0 + 5_000,
     );

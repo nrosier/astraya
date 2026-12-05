@@ -144,7 +144,7 @@ describe('docs/schema/astraya-export.schema.json (#561)', () => {
   describe('horary block (#2090, additive)', () => {
     const HORARY_ID = 'h-abcdefghijklmnop';
     const HORARY_RECORD: HoraryJudgmentRecord = {
-      version: 2,
+      version: 3,
       civil: { year: 2026, month: 11, day: 24, hour: 20, minute: 15, second: 0 },
       coordinates: { latitude: 52.3676, longitude: 4.9041 },
       witness: { offsetMinutes: 60, zone: 'Europe/Amsterdam', tzdbFingerprint: 'tzdb-2026a' },

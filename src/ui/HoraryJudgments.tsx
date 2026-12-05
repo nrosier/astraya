@@ -252,7 +252,9 @@ function SavedRecord({
         {summary.perfection.timeToPerfectDays !== undefined && (
           <p className="hint">{t.timing(formatFixed(summary.perfection.timeToPerfectDays, 1))}</p>
         )}
-        {orderIsEstimated(summary.perfection.kind) && <p className="hint">{t.orderEstimated}</p>}
+        {orderIsEstimated(summary.perfection.kind, summary.perfection.fromEphemeris) && (
+          <p className="hint">{t.orderEstimated}</p>
+        )}
         <p>{t.reception[summary.reception.kind]}</p>
         {summary.receptionAidsPerfection && <p className="hint">{t.receptionAidsPerfection}</p>}
         {/* The stored list, never recomputed. A version 1 record has none and says so; version 2 empty shows nothing. */}

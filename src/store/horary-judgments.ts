@@ -13,11 +13,12 @@
  * and the summary: significator houses and rulers, the perfection kind, reception, the considerations and radicality.
  * It leaves out the full aspect, the reception lists and the void-of-course sentence, which belong to the chart.
  *
- * **Versions.** The record is version 2: version 1 plus `practitionerInput`, a list of `{key, reason}` over a closed key
+ * **Versions.** The record is version 3: version 2 plus `summary.perfection.fromEphemeris` (#2238), present only when
+ * true. Version 2 is version 1 plus `practitionerInput`, a list of `{key, reason}` over a closed key
  * list (`domain/horary-judgment`), where each reason is the canonical English text of its key. Version 1 stays readable,
  * with the list absent (not defaulted); a version 1 record carrying the list, or a version 2 record without it, is
- * `invalid`. A version above 2 folds to `future-version`, listed and kept, never read with defaults. This build writes
- * only version 2. An unknown key is `unknown-value`; a duplicate, a wrong type or a reason over 120 code points is
+ * `invalid`. A version 1 or 2 record carrying the flag is `invalid`; without it the flag is absent, read as estimated. A version
+ * above 3 folds to `future-version`, listed and kept, never read with defaults. This build writes only version 3. An unknown key is `unknown-value`; a duplicate, a wrong type or a reason over 120 code points is
  * `invalid`, and invalid outranks unknown.
  *
  * **The record is one register.** Moment, place, house system and summary are saved together, so a judgment edited on
@@ -40,7 +41,7 @@
  *
  * @module store/horary-judgments
  * @purpose Folds saved horary judgments (a question and one atomic record of moment, place, house system and judgment summary) into readable, unreadable or incomplete entries, and builds and refuses the mutations written to the op-log.
- * @conventions The record is one last-write-wins register carrying its own schema `version` (this build writes 2, reads 1 and 2, keeps a higher one as `future-version`), never merged field by field; it stores the summary and never recomputes it; the moment is stored as typed with an offset witness, never a resolved instant; bodies are stored by key; the question shares the saved-query cap (500 code points, owner decision D1) and the place label the person-text cap; an unreadable or incomplete judgment is listed and kept, never defaulted or hidden; fold functions never throw; refusals carry a code rather than prose, so the UI owns the wording; the list sorts newest save first, then by a plain code-unit id comparison; no permanent-erase control is offered by the UI (owner decision D2), though `Store.purge` stays available as a developer operation.
+ * @conventions The record is one last-write-wins register carrying its own schema `version` (this build writes 3, reads 1 to 3, keeps a higher one as `future-version`), never merged field by field; it stores the summary and never recomputes it; the moment is stored as typed with an offset witness, never a resolved instant; bodies are stored by key; the question shares the saved-query cap (500 code points, owner decision D1) and the place label the person-text cap; an unreadable or incomplete judgment is listed and kept, never defaulted or hidden; fold functions never throw; refusals carry a code rather than prose, so the UI owns the wording; the list sorts newest save first, then by a plain code-unit id comparison; no permanent-erase control is offered by the UI (owner decision D2), though `Store.purge` stays available as a developer operation.
  * @exports HORARY_JUDGMENT_ENTITY, HORARY_QUESTION_FIELD, HORARY_RECORD_FIELD, HORARY_RECORD_VERSION, HORARY_QUESTION_MAX_CHARACTERS, HoraryJudgmentRecord, HoraryJudgmentSummary, HoraryJudgmentUnreadable, SavedHoraryJudgment, HoraryJudgmentRefusal, HoraryJudgmentRefusedError, readHoraryJudgmentRecord, foldHoraryJudgment, horaryJudgmentCreate, horaryQuestionEdit, assertHoraryJudgmentMutation, sortedHoraryJudgments
  */
 import type { HoraryConsiderationKey } from '../astrology/horary.js';
@@ -75,7 +76,7 @@ export const HORARY_QUESTION_FIELD = 'question';
 export const HORARY_RECORD_FIELD = 'record';
 
 /** The record schema version this build writes and reads. Independent of the envelope's `opVersion`. */
-export const HORARY_RECORD_VERSION = 2;
+export const HORARY_RECORD_VERSION = 3;
 
 /** The longest a saved question may be, in code points: the saved-query name cap (owner decision D1, #1960). */
 export const HORARY_QUESTION_MAX_CHARACTERS = MAX_CUSTOM_PROMPT_LENGTH;
@@ -122,6 +123,8 @@ export interface HoraryJudgmentSummary {
     readonly thirdBodyKey?: string;
     readonly impedimentBodyKey?: string;
     readonly timeToPerfectDays?: number;
+    /** True when the time and order were solved from ephemeris roots at save (#2238). Absent in versions 1 and 2. */
+    readonly fromEphemeris?: true;
   };
   readonly reception: { readonly kind: ReceptionKind; readonly sameDignityType: boolean };
   readonly receptionAidsPerfection: boolean;
@@ -138,7 +141,7 @@ export interface HoraryJudgmentSummary {
  * `practitionerInput` is present on version 2 (possibly empty) and absent on version 1, never defaulted.
  */
 export interface HoraryJudgmentRecord {
-  readonly version: 1 | 2;
+  readonly version: 1 | 2 | 3;
   readonly civil: CivilDateTime;
   readonly coordinates: Coordinates;
   readonly witness: OffsetWitness;
@@ -223,12 +226,18 @@ function readSignificator(
   return rulerKey === undefined ? undefined : { house: value.house, rulerKey };
 }
 
-function readPerfection(verdict: Verdict, value: unknown): HoraryJudgmentSummary['perfection'] | undefined {
+function readPerfection(
+  verdict: Verdict,
+  value: unknown,
+  version: number,
+): HoraryJudgmentSummary['perfection'] | undefined {
   if (!isRecord(value)) {
     verdict.invalid = true;
     return undefined;
   }
-  const { kind, thirdBodyKey, impedimentBodyKey, timeToPerfectDays } = value;
+  const { kind, thirdBodyKey, impedimentBodyKey, timeToPerfectDays, fromEphemeris } = value;
+  // The flag exists from version 3 on: an older record carrying it, or any non-true value, is broken (#2238).
+  if (fromEphemeris !== undefined && (version < 3 || fromEphemeris !== true)) verdict.invalid = true;
   const known = isKeyOf(PERFECTION_KINDS, kind) ? (kind as PerfectionKind) : undefined;
   if (known === undefined) markUnknownOrInvalid(verdict, kind);
   let third: string | undefined;
@@ -247,6 +256,7 @@ function readPerfection(verdict: Verdict, value: unknown): HoraryJudgmentSummary
     ...(third === undefined ? {} : { thirdBodyKey: third }),
     ...(impediment === undefined ? {} : { impedimentBodyKey: impediment }),
     ...(days === undefined ? {} : { timeToPerfectDays: days }),
+    ...(fromEphemeris === true && version >= 3 ? { fromEphemeris: true as const } : {}),
   };
 }
 
@@ -310,14 +320,14 @@ function readPractitionerInput(verdict: Verdict, value: unknown): readonly Horar
   return read;
 }
 
-function readSummary(verdict: Verdict, value: unknown): HoraryJudgmentSummary | undefined {
+function readSummary(verdict: Verdict, value: unknown, version: number): HoraryJudgmentSummary | undefined {
   if (!isRecord(value)) {
     verdict.invalid = true;
     return undefined;
   }
   const querent = readSignificator(verdict, value.querent);
   const quesited = readSignificator(verdict, value.quesited);
-  const perfection = readPerfection(verdict, value.perfection);
+  const perfection = readPerfection(verdict, value.perfection, version);
   const considerations = readConsiderations(verdict, value.considerations);
   let reception: HoraryJudgmentSummary['reception'] | undefined;
   if (isRecord(value.reception) && typeof value.reception.sameDignityType === 'boolean') {
@@ -387,7 +397,7 @@ function readRecord(value: unknown): RecordVerdict {
     markUnknownOrInvalid(verdict, houseSystem);
   }
   if (rulershipScheme !== RULERSHIP_SCHEME) markUnknownOrInvalid(verdict, rulershipScheme);
-  const summary = readSummary(verdict, value.summary);
+  const summary = readSummary(verdict, value.summary, version);
   // Version 1 never carries the list and version 2 always does: neither is defaulted, so a record that disagrees with
   // its own version is broken, not read as if it said something else.
   let practitionerInput: readonly HoraryPractitionerInput[] | undefined;
@@ -410,7 +420,7 @@ function readRecord(value: unknown): RecordVerdict {
   return {
     ok: true,
     record: {
-      version: version === 1 ? 1 : 2,
+      version: version === 1 ? 1 : version === 2 ? 2 : 3,
       civil,
       coordinates,
       witness: { offsetMinutes: witness.offsetMinutes, zone: witness.zone, tzdbFingerprint: witness.tzdbFingerprint },
@@ -484,6 +494,7 @@ function recordValue(record: HoraryJudgmentRecord): JsonValue {
         ...(perfection.thirdBodyKey === undefined ? {} : { thirdBodyKey: perfection.thirdBodyKey }),
         ...(perfection.impedimentBodyKey === undefined ? {} : { impedimentBodyKey: perfection.impedimentBodyKey }),
         ...(perfection.timeToPerfectDays === undefined ? {} : { timeToPerfectDays: perfection.timeToPerfectDays }),
+        ...(perfection.fromEphemeris === true ? { fromEphemeris: true as const } : {}),
       },
       reception: { kind: summary.reception.kind, sameDignityType: summary.reception.sameDignityType },
       receptionAidsPerfection: summary.receptionAidsPerfection,

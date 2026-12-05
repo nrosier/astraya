@@ -180,7 +180,7 @@ describe('writing', () => {
       const id = 'h-abcdefghijklmnop';
       const batch = [
         { entity: 'horaryJudgment', entityId: id, field: 'question', value: 'Will the ship return?' },
-        { entity: 'horaryJudgment', entityId: id, field: 'record', value: { version: 2 } },
+        { entity: 'horaryJudgment', entityId: id, field: 'record', value: { version: 3 } },
       ];
       await expect(store.mutate(batch)).rejects.toThrow();
       expect(store.state.horaryJudgments.size).toBe(0);
