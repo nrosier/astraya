@@ -74,22 +74,31 @@ describe('a note too large to sync (#2255)', () => {
     expect(store.state.birthNotes.get(PERSON)?.content).toBe(CJK);
   });
 
-  it('refuses a 50,000-character emoji note with the byte refusal before it is stored', async () => {
+  it('refuses a 50,000-character emoji note in store.mutate, for every writer, and stores nothing', async () => {
     const store = await open();
     const before = store.head();
-    const mutation = consultationNoteRevision(PERSON, 'n-1', 'n-1', EMOJI, []);
-    let refusal: unknown;
-    try {
-      assertNoteSyncable(mutation, store.deviceId);
-    } catch (cause) {
-      refusal = cause;
-    }
-    expect(refusal).toBeInstanceOf(NoteRefusedError);
-    expect((refusal as NoteRefusedError).refusal).toBe('too-large-to-sync');
-    // The save path stops here: nothing was written.
+    const error: unknown = await store
+      .mutate([consultationNoteRevision(PERSON, 'n-1', 'n-1', EMOJI, [])])
+      .catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(NoteRefusedError);
+    expect((error as NoteRefusedError).refusal).toBe('too-large-to-sync');
     expect(store.head()).toBe(before);
     expect(store.state.consultationNotes.has(PERSON)).toBe(false);
     expect(store.outgoing()).toEqual([]);
+  });
+
+  it('an import-style batch with an over-limit emoji note is refused whole: no record of it is written', async () => {
+    const store = await open();
+    const before = store.head();
+    await expect(
+      store.mutate([
+        { entity: 'person', entityId: PERSON, field: 'displayName', value: 'Ada' },
+        birthNoteRevision(PERSON, 'r-emoji', EMOJI, []),
+      ]),
+    ).rejects.toMatchObject({ refusal: 'too-large-to-sync' });
+    expect(store.head()).toBe(before);
+    expect(store.state.people.has(PERSON)).toBe(false);
+    expect(store.state.birthNotes.has(PERSON)).toBe(false);
   });
 
   it('passes a 50,000-character CJK note and a short note through the guard', async () => {

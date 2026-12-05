@@ -21,9 +21,10 @@ import { build } from '../server/index.ts';
 import { hashPassword } from '../server/auth/passwords.ts';
 import { ACCOUNT_HEADER, createSyncEngine, pushRecords } from '../src/sync/engine.ts';
 import { openStore } from '../src/store/store.ts';
-import { openDatabase, allRecords } from '../src/store/db.ts';
+import { openDatabase, allRecords, putRecords } from '../src/store/db.ts';
 import { birthNoteRevision } from '../src/store/notes.ts';
-import { createClock, isHlc, randomNodeId, tick } from '../src/store/hlc.ts';
+import { createClock, encodeHlc, isHlc, randomNodeId, tick } from '../src/store/hlc.ts';
+import { newRecord } from '../src/store/ops.ts';
 import { HORARY_PRACTITIONER_REASONS } from '../src/domain/horary-judgment.ts';
 
 const BOOTSTRAP_TOKEN = 'test-bootstrap-token';
@@ -1400,11 +1401,30 @@ describe('a row the server refuses as too large (#2091)', () => {
   /** 50,000 four-byte characters: a note at the character cap whose encoded row is over 256 KiB. */
   const OVER_LIMIT_TEXT = '\u{1F600}'.repeat(50_000);
 
+  /**
+   * The store refuses this note at write (#2255), so the row goes straight into the database, as an older build would
+   * have left it, and the store is opened on it.
+   */
+  async function openWithOverLimitRow(name: string): ReturnType<typeof openStore> {
+    const first = await openStore({ name });
+    const { deviceId } = first;
+    first.close();
+    const db = await openDatabase(name);
+    await putRecords(db, [
+      newRecord({
+        ...birthNoteRevision('p1', 'r-big', OVER_LIMIT_TEXT, []),
+        hlc: encodeHlc({ millis: 1_000, counter: 0, nodeId: deviceId }),
+        deviceId,
+      }),
+    ]);
+    db.close();
+    return openStore({ name });
+  }
+
   it('is quarantined and skipped, and the rows around it still sync', async () => {
     globalThis.fetch = await loginAs('alice', 'correct-horse-battery');
-    const store = await openStore({ name: freshDbName() });
+    const store = await openWithOverLimitRow(freshDbName());
     await store.mutate([{ entity: 'person', entityId: 'p1', field: 'displayName', value: 'Ada' }]);
-    await store.mutate([birthNoteRevision('p1', 'r-big', OVER_LIMIT_TEXT, [])]);
     await store.mutate([{ entity: 'person', entityId: 'p2', field: 'displayName', value: 'Grace' }]);
     const engine = await createSyncEngine({ store, accountId: aliceId });
     try {
@@ -1428,8 +1448,7 @@ describe('a row the server refuses as too large (#2091)', () => {
       if (init?.method === 'POST') posts += 1;
       return loggedIn(input, init);
     };
-    const store = await openStore({ name: freshDbName() });
-    await store.mutate([birthNoteRevision('p1', 'r-big', OVER_LIMIT_TEXT, [])]);
+    const store = await openWithOverLimitRow(freshDbName());
     const engine = await createSyncEngine({ store, accountId: aliceId });
     try {
       await vi.waitFor(() => {

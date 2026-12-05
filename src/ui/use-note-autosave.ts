@@ -14,7 +14,7 @@
  * @exports noteJournalKey, noteOwnerKey, shouldResetNote, readNoteJournal, writeNoteJournal, clearNoteJournal, consultationDraftScope, personNoteScopes, NoteJournalStorage, UseNoteAutosaveOptions, NoteAutosave, useNoteAutosave
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { assertNoteSyncable, NoteRefusedError } from '../store/notes.js';
+import { NoteRefusedError } from '../store/notes.js';
 import type { Mutation } from '../store/oplog.js';
 import type { Store } from '../store/store.js';
 import {
@@ -239,12 +239,7 @@ export function useNoteAutosave(options: UseNoteAutosaveOptions): NoteAutosave {
     inFlightRef.current = true;
     try {
       const mutation = toMutation(text);
-      if (mutation !== undefined) {
-        // Refused before it is stored when its op would exceed the relay's row limit (#2255): such a row could never sync.
-        // The text stays in the journal and the box, as for the character limit.
-        assertNoteSyncable(mutation, target.deviceId);
-        await target.mutate([mutation]);
-      }
+      if (mutation !== undefined) await target.mutate([mutation]);
       if (textRef.current === text) {
         dirtyRef.current = false;
         const storage = storageOrUndefined();
