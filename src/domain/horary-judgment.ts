@@ -23,7 +23,7 @@
 /**
  * @module domain/horary-judgment
  * @purpose Horary significator selection, perfection and impediment detection, reception, and relative-motion timing.
- * @conventions Scoped to the seven classical planets; forward station forecasts are supplied by the caller because ChartData has no future ephemeris context. Collection follows Lilly (Christian Astrology, 1647, p. 126): both significators cast an aspect to a weightier planet than themselves and both receive it in an essential dignity. The weight is the sphere order of `HORARY_PLANET_IDS` (Lilly p. 108: application goes from the lighter to the more ponderous; p. 113: Saturn, Jupiter and Mars are the ponderous planets). Without positions and a sect/rulership context, collection cannot be established and is not reported. Which contact comes first (interference, sign change, refranation) is solved from ephemeris roots (exact aspect, station, sign ingress) by `judgeHoraryWithMotion` (#2177); a contact without a solved root keeps the constant-speed estimate (`timeToPerfect`) and stays labelled estimated.
+ * @conventions Scoped to the seven classical planets; forward station forecasts are supplied by the caller because ChartData has no future ephemeris context. Collection follows Lilly (Christian Astrology, 1647, p. 126): both significators cast an aspect to a weightier planet than themselves and both receive it in an essential dignity. The weight is the sphere order of `HORARY_PLANET_IDS` (Lilly p. 108: application goes from the lighter to the more ponderous; p. 113: Saturn, Jupiter and Mars are the ponderous planets). Without positions and a sect/rulership context, collection cannot be established and is not reported. Which contact comes first (interference, sign change, refranation) is solved from ephemeris roots (exact aspect, station, sign ingress) by `judgeHoraryWithMotion` (#2177); a contact without a settled root (none, or a sampled step that could hide an earlier touch, #2244) keeps the constant-speed estimate (`timeToPerfect`) and stays labelled estimated.
  * @exports HORARY_PLANET_IDS, Significator, significatorOf, PerfectionKind, PerfectionResult, HoraryMotionForecast, judgePerfection, CollectionContext, contactKey, orderIsEstimated, HoraryJudgmentOptions, HoraryMoonInput, HoraryJudgment, receptionAidsPerfection, judgeHorary, judgeHoraryWithMotion, HORARY_PRACTITIONER_KEYS, HoraryPractitionerKey, HoraryPractitionerInput, HORARY_PRACTITIONER_REASON_MAX_CHARACTERS, HORARY_PRACTITIONER_REASONS, practitionerInputFor
  */
 import { bodyById, bodyByKey } from '../astrology/bodies.js';
@@ -33,7 +33,7 @@ import { horaryConsiderations, isRadical, type HoraryConsideration, type HoraryI
 import { mutualReceptionBetween, receptionsOf, type MutualReceptionResult } from '../astrology/reception.js';
 import type { Sect } from '../astrology/sect.js';
 import { signIndex } from '../astrology/signs.js';
-import { findFirstAspectRoots } from '../astrology/aspect-roots.js';
+import { findAspectRoots } from '../astrology/aspect-roots.js';
 import { findSignIngresses } from '../astrology/sign-ingress.js';
 import { findStations } from '../astrology/stations.js';
 import type { BodyId, BodyPosition, Degrees, EphemerisProvider, JulianDayUT } from '../ephemeris/types.js';
@@ -633,7 +633,7 @@ async function solveMotionForecast(
   const window = Math.min(MAX_SEARCH_DAYS, Math.max(30, 2 * Math.max(0, ...estimates)));
   const toJd = questionJd + window;
 
-  const rootsByIndex = await findFirstAspectRoots(
+  const { roots: rootsByIndex, unsettled } = await findAspectRoots(
     provider,
     contacts.map((found) => ({ bodyA: found.bodyA, bodyB: found.bodyB, angle: found.aspect.angle })),
     questionJd,
@@ -641,6 +641,8 @@ async function solveMotionForecast(
   );
   const contactDays = new Map<string, number>();
   for (const [index, jd] of rootsByIndex) {
+    // A sampled step before the root could have hidden a touch, so this root may not be the first: keep the estimate (#2244).
+    if (unsettled.has(index)) continue;
     const found = contacts[index];
     if (found !== undefined) contactDays.set(contactKey(found.bodyA, found.bodyB), jd - questionJd);
   }
