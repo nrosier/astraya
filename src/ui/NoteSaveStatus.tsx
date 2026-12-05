@@ -26,6 +26,7 @@ export function NoteSaveStatus({
   const online = useOnline();
   const line = noteSaveLine(state, online);
   if (line === 'tooLong') return <StatusMessage kind="error">{t.tooLong(NOTE_MAX_CHARACTERS)}</StatusMessage>;
+  if (line === 'tooLargeToSync') return <StatusMessage kind="error">{t.tooLargeToSync}</StatusMessage>;
   if (line === 'failed') return <StatusMessage kind="error">{t.saveFailed}</StatusMessage>;
 
   const text = line === 'saving' ? t.saving : line === 'autosaved' ? t.autosaved : t.savedLocal;

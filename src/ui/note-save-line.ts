@@ -12,7 +12,7 @@
  */
 import type { NoteSaveState } from './note-autosave.js';
 
-export type NoteSaveLine = 'saving' | 'autosaved' | 'savedLocal' | 'tooLong' | 'failed';
+export type NoteSaveLine = 'saving' | 'autosaved' | 'savedLocal' | 'tooLong' | 'tooLargeToSync' | 'failed';
 
 /** The part of a note's autosave state the line depends on. */
 export type NoteSaveSummary = Pick<NoteSaveState, 'phase' | 'error'>;
@@ -29,7 +29,8 @@ export function noteSaveLine(state: NoteSaveSummary, online: boolean): NoteSaveL
     case 'saving':
       return 'saving';
     case 'error':
-      return state.error === 'too-long' ? 'tooLong' : 'failed';
+      if (state.error === 'too-long') return 'tooLong';
+      return state.error === 'too-large-to-sync' ? 'tooLargeToSync' : 'failed';
     case 'idle':
     case 'saved':
       return online ? 'autosaved' : 'savedLocal';
@@ -44,6 +45,7 @@ const RANK: Readonly<Record<NoteSaveLine, number>> = {
   saving: 3,
   failed: 4,
   tooLong: 5,
+  tooLargeToSync: 6,
 };
 
 /** The most pressing state among several notes. With none, an idle one. */

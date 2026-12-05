@@ -15,8 +15,9 @@
  * @conventions Every step is safe to interrupt at any point (#103) — the sync cursor only advances after the network call that made progress has already succeeded; every request names the account the engine was opened for in the `X-Astraya-Account` header (`ACCOUNT_HEADER`), so the server refuses it when the session cookie has since moved to another account (#1378); `close()` aborts the in-flight request and every awaited step re-checks that the engine is still open before it writes or starts another request, so a late response after close writes nothing (#1378); errors are classified into a `SyncErrorKind` (`offline`/`unauthorized`/`server`/`malformed`/`rejected`/`quota`/`account-mismatch`/`row-too-large`) so the UI status can distinguish a blip from a bug; a full server quota (409, #919) stops automatic retries until the user acts, and push batches are capped by encoded bytes (halving on a 413) so a large note cannot wedge sync against the server's body limit (#919); a row the server refuses as over its per-row limit (`row-too-large`, #2091) is quarantined like a skipped one and never retried; failed runs retry with exponential backoff plus jitter (#106); only this device's own outgoing records are ever pushed, filtering out peer records just pulled and folded in (#324); a row that fails to decode during pull is skipped rather than failing the whole page, so one corrupt record can't wedge every record behind it (#320).
  * @exports SyncEngine, SyncEngineOptions, SyncErrorKind, SyncError, ACCOUNT_HEADER, PUSH_BATCH_MAX_BYTES, pushRecords, PushOutcome, createSyncEngine
  */
-import { isHlc, isNodeId, type Hlc, type NodeId } from '../store/hlc.js';
+import { isHlc, type Hlc } from '../store/hlc.js';
 import { countHeldBackNotes, isOversizedLegacyNoteRecord } from '../store/notes.js';
+import { encodedBytes, PUSH_BATCH_MAX_BYTES, toWire, type OpWire } from '../store/op-wire.js';
 import type { OpRecord } from '../store/ops.js';
 import type { Store, SyncCursor } from '../store/store.js';
 import type { SyncState } from '../ui/status.js';
@@ -27,17 +28,7 @@ const MAX_PAGE_SIZE = 500;
 /** The most skipped sequence numbers kept on the cursor (#2092); the newest win. */
 const MAX_SKIPPED_SEQS = 200;
 
-/**
- * Cap on the encoded JSON bytes of the ops in one `POST /api/ops` (#919). The server's body
- * limit is 1 MiB (`server/index.ts`); this sits a factor of four below it. A single op larger
- * than the cap is still sent, alone: refusing it would wedge every op queued behind it. A
- * near-maximum (50,000-character) note revision is about 67 KB base64'd for Latin text and
- * about 200 KB for CJK text, so a batch of them is split across requests.
- */
-export const PUSH_BATCH_MAX_BYTES = 262_059;
-// The server refuses a single row over the same figure (`MAX_ROW_BYTES`, `server/ops/routes.ts`, #2091), measured the
-// same way: the UTF-8 length of the op's JSON, which is `encodedBytes` below. The figure is the 256 KiB page less the
-// page framing and the pull row's extra `seq` and `receivedAt`, so a row accepted on push fits a pull page on its own.
+export { PUSH_BATCH_MAX_BYTES };
 
 /**
  * Names the account a sync request is meant for (#1378). The relay (`server/ops/routes.ts`) refuses a request whose
@@ -132,13 +123,6 @@ export class SyncError extends Error {
   }
 }
 
-interface OpWire {
-  readonly hlc: Hlc;
-  readonly deviceId: NodeId;
-  readonly opVersion: number;
-  readonly payload: string;
-}
-
 interface PullRow {
   readonly seq: number;
   readonly hlc: string;
@@ -147,32 +131,10 @@ interface PullRow {
   readonly payload: string;
 }
 
-/** UTF-8-safe base64: `btoa` alone mangles anything outside Latin-1, which most names are not. */
-function toBase64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
 function fromBase64(base64: string): string {
   const binary = atob(base64);
   const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
   return new TextDecoder().decode(bytes);
-}
-
-/**
- * The record's spine passes through verbatim; everything else becomes the relay's opaque
- * payload. Every record `store.outgoing()` returns was produced by this device's own
- * `append` or a peer's `receiveRecords` — both already guarantee a valid spine — so a
- * missing one here is this function's own bug, not a peer's malformed data.
- */
-function toWire(record: OpRecord): OpWire {
-  const { opVersion, hlc, deviceId, ...body } = record;
-  if (typeof opVersion !== 'number' || !isHlc(hlc) || !isNodeId(deviceId)) {
-    throw new Error('a record from the local log is missing a valid spine');
-  }
-  return { opVersion, hlc, deviceId, payload: toBase64(JSON.stringify(body)) };
 }
 
 /** The reverse: a relay row, reassembled into the flat shape `Store.receive` expects. */
@@ -256,11 +218,6 @@ interface PushResult {
   readonly seqs: readonly number[];
   /** HLCs the server refused as clock-skewed (#312) — still 2xx, since the rest of the batch went through. */
   readonly skipped: readonly Hlc[];
-}
-
-/** Encoded size of one op on the wire. Measured, not estimated: CJK text is three bytes per character. */
-function encodedBytes(op: OpWire): number {
-  return new TextEncoder().encode(JSON.stringify(op)).byteLength;
 }
 
 interface Batch {

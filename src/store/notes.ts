@@ -29,11 +29,14 @@
  *
  * @module store/notes
  * @purpose Folds Birth Record and Consultation note revisions into heads, forks and grow-only deletes, and builds and refuses the note mutations written to the op-log.
- * @conventions Each save is an immutable revision keyed by a fresh id, so concurrent edits fork instead of overwriting; the head is the greatest-HLC leaf and every other leaf is a fork; a consultation note's delete is grow-only and cannot be undone; a legacy `person.notes` register is read as a root revision whose id embeds its HLC, so no op is written during migration; refusals carry a code rather than prose, so the UI owns the wording; a saved revision is capped at 50,000 characters.
- * @exports readBody, NOTE_MAX_CHARACTERS, isNoteTooLong, LEGACY_REVISION_PREFIX, isLegacyRevisionId, isOversizedLegacyNoteRecord, countHeldBackNotes, BIRTH_NOTE_ENTITY, CONSULTATION_NOTE_ENTITY, NOTE_ENTITIES, LEGACY_NOTE_FIELD, NoteFieldRegister, NoteFields, NoteRevisionView, NoteVersion, Note, FoldedNotes, foldBirthNote, foldConsultationNotes, birthNoteRevision, consultationNoteRevision, consultationNoteDelete, NoteRefusal, NoteRefusedError, assertNoteMutation, entitiesPurgedWith, revisionParents
+ * @conventions Each save is an immutable revision keyed by a fresh id, so concurrent edits fork instead of overwriting; the head is the greatest-HLC leaf and every other leaf is a fork; a consultation note's delete is grow-only and cannot be undone; a legacy `person.notes` register is read as a root revision whose id embeds its HLC, so no op is written during migration; refusals carry a code rather than prose, so the UI owns the wording; a saved revision is capped at 50,000 characters and by the encoded size of its op.
+ * @exports readBody, NOTE_MAX_CHARACTERS, isNoteTooLong, LEGACY_REVISION_PREFIX, isLegacyRevisionId, isOversizedLegacyNoteRecord, countHeldBackNotes, BIRTH_NOTE_ENTITY, CONSULTATION_NOTE_ENTITY, NOTE_ENTITIES, LEGACY_NOTE_FIELD, NoteFieldRegister, NoteFields, NoteRevisionView, NoteVersion, Note, FoldedNotes, foldBirthNote, foldConsultationNotes, birthNoteRevision, consultationNoteRevision, consultationNoteDelete, NoteRefusal, NoteRefusedError, assertNoteMutation, isNoteMutationTooLargeToSync, assertNoteSyncable, entitiesPurgedWith, revisionParents
  */
 import { compareHlc, decodeHlc, isHlc, type Hlc } from './hlc.js';
 import type { Mutation } from './oplog.js';
+import { newRecord } from './ops.js';
+import { encodeHlc, type NodeId } from './hlc.js';
+import { isTooLargeToSync } from './op-wire.js';
 
 /** The longest text one saved revision may hold, in code points (owner decision, 2026-11-02). */
 export const NOTE_MAX_CHARACTERS = 50_000;
@@ -177,7 +180,7 @@ export interface FoldedNotes {
 }
 
 /** Why a note mutation was refused. A code, not prose, so the UI owns the wording. */
-export type NoteRefusal = 'invalid' | 'too-long';
+export type NoteRefusal = 'invalid' | 'too-long' | 'too-large-to-sync';
 
 export class NoteRefusedError extends Error {
   readonly refusal: NoteRefusal;
@@ -388,6 +391,29 @@ export function assertNoteMutation(mutation: Mutation): void {
   // 2026-11-02). `isOversizedLegacyNoteRecord` keeps it out of the push, so it never reaches the relay.
   const legacy = mutation.entity === BIRTH_NOTE_ENTITY && isLegacyRevisionId(parts[1] ?? '');
   if (isNoteTooLong(body.text) && !legacy) throw new NoteRefusedError('too-long');
+}
+
+/**
+ * Whether a note mutation, written as an op from `deviceId`, would be over the relay's row limit in encoded bytes
+ * (#2255). The character limit is not the relay's: 50,000 emoji pass it and still exceed the row.
+ *
+ * The record is built the way `append` builds it and measured the way the sync engine measures what it pushes
+ * (`op-wire.ts`). The timestamp is fixed-width, so a placeholder one gives the same size as the real stamp. A legacy
+ * Birth Record revision stays local and is never too large to sync. Other entities are not notes and pass.
+ */
+export function isNoteMutationTooLargeToSync(mutation: Mutation, deviceId: NodeId): boolean {
+  if (mutation.entity !== BIRTH_NOTE_ENTITY && mutation.entity !== CONSULTATION_NOTE_ENTITY) return false;
+  const record = newRecord({
+    ...mutation,
+    hlc: encodeHlc({ millis: Date.now(), counter: 0, nodeId: deviceId }),
+    deviceId,
+  });
+  return !isOversizedLegacyNoteRecord(record) && isTooLargeToSync(record);
+}
+
+/** Refuse a note mutation whose op could never sync, before it is stored (#2255). The caller keeps the text. */
+export function assertNoteSyncable(mutation: Mutation, deviceId: NodeId): void {
+  if (isNoteMutationTooLargeToSync(mutation, deviceId)) throw new NoteRefusedError('too-large-to-sync');
 }
 
 /**

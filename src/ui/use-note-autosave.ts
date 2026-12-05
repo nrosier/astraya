@@ -248,8 +248,8 @@ export function useNoteAutosave(options: UseNoteAutosaveOptions): NoteAutosave {
       dispatchRef.current({ type: 'save-success', revision, online: isOnline() });
     } catch (error) {
       dispatchRef.current(
-        error instanceof NoteRefusedError && error.refusal === 'too-long'
-          ? { type: 'save-refused', revision }
+        error instanceof NoteRefusedError && (error.refusal === 'too-long' || error.refusal === 'too-large-to-sync')
+          ? { type: 'save-refused', revision, reason: error.refusal }
           : { type: 'save-failure', revision },
       );
     } finally {

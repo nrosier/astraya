@@ -45,7 +45,7 @@ import {
   type AccountReconcileState,
 } from './account.js';
 import { newId } from '../domain/id.js';
-import { assertNoteMutation, entitiesPurgedWith } from './notes.js';
+import { assertNoteMutation, assertNoteSyncable, entitiesPurgedWith } from './notes.js';
 import {
   ANNOTATION_ENTITY,
   ANNOTATION_POINTER_FIELD,
@@ -401,6 +401,8 @@ export async function openStore(options: StoreOptions = {}): Promise<Store> {
       // log untouched rather than half-written (#919).
       for (const mutation of mutations) {
         assertNoteMutation(mutation);
+        // Every writer, imports included: a note whose op is over the relay's row limit could never sync (#2255).
+        assertNoteSyncable(mutation, deviceId);
         assertSavedQueryMutation(mutation);
         assertChartSearchMutation(mutation);
         assertHoraryJudgmentMutation(mutation);
