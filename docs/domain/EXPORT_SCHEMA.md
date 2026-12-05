@@ -252,7 +252,7 @@ Restore (#2090) adds what the device lacks and never changes what it already has
 - **The summary is never recomputed.** A restored judgment keeps the summary written in the file, exactly as the file
   holds it.
 - **Version 1 and future-version records are skipped and counted** (Q3). A record on version 1 is counted in
-  `skippedVersion1`; a record on version 2 is counted there too, and a record above version 3 is counted in `skippedFutureVersion`. Neither is refused, and the rest of
+  `skippedVersion1`; a version 2 record restores, re-written at version 3 with the solved flag absent (#2238); a record above version 3 is counted in `skippedFutureVersion`. Neither is refused, and the rest of
   the file still restores.
 - **A reason text that no longer matches is skipped and counted** (Q5). Each practitioner reason is the canonical English
   text frozen at save time. If a reason in an older backup no longer matches the text its key now has, that judgment is

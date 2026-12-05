@@ -131,7 +131,7 @@
       "properties": {
         "version": {
           "const": 3,
-          "description": "HORARY_RECORD_VERSION. The export writes only version 3; a restore skips versions 1 and 2 and any higher version, counted"
+          "description": "HORARY_RECORD_VERSION. The export writes only version 3; a restore skips version 1 and any higher version, counted, and re-writes a version 2 record at version 3"
         },
         "civil": {
           "type": "object",

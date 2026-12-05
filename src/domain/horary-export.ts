@@ -4,7 +4,7 @@
  * The judgments travel in one optional top-level `horary` block, so the export version does not change: an older
  * reader ignores the block, and a file without it reads as it always did. Each judgment keeps its own record version.
  *
- * **Export.** Live, readable, current-version (2) judgments only, ordered by id. A judgment this build cannot read
+ * **Export.** Live, readable, current-version (3) judgments only, ordered by id. A judgment this build cannot read
  * exactly, or one still on record version 1 (which the store refuses to write), is left out and counted in
  * `omittedUnreadable`. The record is carried as the store holds it: the summary is never recomputed (#1960), so a
  * reopened judgment shows what was judged when it was saved. **Q1:** the question text is written only when the caller
@@ -13,8 +13,8 @@
  *
  * **Restore.** Only what is missing is added and nothing is overwritten: an id already here is counted in
  * `alreadyHere`, and an id the reader deleted or erased on this device is counted in `deletedHere` and never written
- * back. **Q3:** a version 1 record, or a record above version 2, is skipped and counted, and the rest of the file still
- * restores. **Q5:** a record whose reason text no longer matches its key's canonical text is skipped and counted.
+ * back. **Q3:** a version 1 record, or a record above version 3, is skipped and counted, and the rest of the file still
+ * restores. A version 2 record restores, re-written at version 3 with the solved flag absent, so it opens as estimated. **Q5:** a record whose reason text no longer matches its key's canonical text is skipped and counted.
  * **Q4:** a restored judgment is a new write, so it shows the restore date; no field carries the original save time.
  * Anything else that is malformed refuses the whole block, with a path, before the log is touched.
  *
@@ -37,7 +37,6 @@ import {
 } from '../store/horary-judgments.js';
 import { isId } from './id.js';
 import type { Mutation } from '../store/oplog.js';
-import type { JsonValue } from '../store/ops.js';
 
 export interface ExportedHoraryJudgment {
   readonly id: string;
@@ -162,18 +161,20 @@ function classifyRecord(id: string, raw: unknown): RecordClass | undefined {
   if (version > HORARY_RECORD_VERSION) return { kind: 'future' };
   const record = readHoraryJudgmentRecord(raw);
   if (record === undefined) return undefined;
-  // Versions below the current one cannot be written back (the guard takes only the current version): skipped, counted.
-  if (version < HORARY_RECORD_VERSION) return { kind: 'version1' };
+  if (version === 1) return { kind: 'version1' };
   for (const input of record.practitionerInput ?? []) {
     if (input.reason !== HORARY_PRACTITIONER_REASONS[input.key]) return { kind: 'reason-changed' };
   }
+  // The guard takes only the current version, so a version 2 record is re-written at the current version with the
+  // solved flag absent (read as estimated, #2238). Nothing else in it changes.
+  const current = { ...raw, version: HORARY_RECORD_VERSION };
   const refusal = guard({
     entity: HORARY_JUDGMENT_ENTITY,
     entityId: id,
     field: 'record',
-    value: raw as JsonValue,
+    value: current,
   });
-  return refusal === undefined ? { kind: 'ok', record } : undefined;
+  return refusal === undefined ? { kind: 'ok', record: { ...record, version: HORARY_RECORD_VERSION } } : undefined;
 }
 
 /**

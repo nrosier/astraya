@@ -136,6 +136,19 @@ describe('horary export', () => {
     expect(preview.mutations.every((m) => m.entityId === ID_C)).toBe(true);
   });
 
+  it('d2: restores a version 2 record at version 3 without the flag, and skippedVersion1 counts only version 1 (#2238)', () => {
+    const RECORD_V2: HoraryJudgmentRecord = { ...RECORD, version: 2 };
+    const preview = stageHoraryRestore(validated(rawBlock(RECORD_V1, RECORD_V2)), EMPTY);
+    expect(preview.skippedVersion1).toBe(1);
+    expect(preview.newJudgments).toBe(1);
+    const written = preview.mutations.find((m) => m.field === 'record')?.value as {
+      version: number;
+      summary: { perfection: Record<string, unknown> };
+    };
+    expect(written.version).toBe(3);
+    expect('fromEphemeris' in written.summary.perfection).toBe(false);
+  });
+
   it('e: skips and counts a reason text that no longer matches', () => {
     const drifted = { ...RECORD, practitionerInput: [{ key: 'rule-order', reason: 'An older wording.' }] };
     const preview = stageHoraryRestore(validated(rawBlock(drifted, RECORD)), EMPTY);
