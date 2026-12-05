@@ -165,6 +165,7 @@ describe('alsoApplies, the set of rules that held (output-neutral)', () => {
     expect(judgePerfection(aspects, SUN, MOON, undefined, forecast([], [[SUN, 1]]))).toEqual({
       kind: 'signChange',
       aspect: aspects[0],
+      timeToPerfectDays: 1,
       impedimentBody: SUN,
     });
   });
