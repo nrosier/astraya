@@ -8,6 +8,12 @@ feature and fixes is a minor release. See [docs/ops/RELEASING.md](docs/ops/RELEA
 
 ## [Unreleased]
 
+## [0.60.1] — 2026-12-05
+
+### Fixed
+
+- Security: the server image no longer ships npm, npx or node-gyp. The base image bundled them with older copies of `tar` and `minimatch`; the server never runs them, so they are removed from the runtime image. The server itself is unchanged.
+
 ## [0.60.0] — 2026-12-05
 
 ### Added
