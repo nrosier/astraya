@@ -20,8 +20,8 @@ export const NOTE_AUTOSAVE_DEBOUNCE_MS = 750;
 
 export type NoteSavePhase = 'idle' | 'pending' | 'saving' | 'saved' | 'savedLocal' | 'error';
 
-/** Why the state is `error`: the text is over the limit, or the write failed. */
-export type NoteSaveError = 'too-long' | 'failed';
+/** Why the state is `error`: the text is over the character limit, its op is too large to sync, or the write failed. */
+export type NoteSaveError = 'too-long' | 'too-large-to-sync' | 'failed';
 
 export interface NoteSaveState {
   readonly phase: NoteSavePhase;
@@ -35,7 +35,7 @@ export type NoteSaveEvent =
   | { readonly type: 'edit' }
   | { readonly type: 'debounce-elapsed' }
   | { readonly type: 'save-success'; readonly revision: number; readonly online: boolean }
-  | { readonly type: 'save-refused'; readonly revision: number }
+  | { readonly type: 'save-refused'; readonly revision: number; readonly reason?: 'too-long' | 'too-large-to-sync' }
   | { readonly type: 'save-failure'; readonly revision: number }
   | { readonly type: 'flush' }
   | { readonly type: 'reconnect' };
@@ -73,7 +73,7 @@ export function noteAutosaveReducer(state: NoteSaveState, event: NoteSaveEvent):
 
     case 'save-refused':
       if (event.revision < state.revision) return at(state.revision, 'pending');
-      return state.phase === 'saving' ? failed(state.revision, 'too-long') : state;
+      return state.phase === 'saving' ? failed(state.revision, event.reason ?? 'too-long') : state;
 
     case 'save-failure':
       if (event.revision < state.revision) return at(state.revision, 'pending');

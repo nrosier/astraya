@@ -14,6 +14,8 @@ const en = {
   saveFailed: 'Could not save',
   tooLong: (limit: number): string =>
     `Could not save: a note can hold up to ${limit.toLocaleString('en-GB')} characters. Your text is kept on this device.`,
+  tooLargeToSync:
+    'Could not save: this note is too large to sync. Shorten it, or remove some emoji. Your text is kept on this device.',
   otherVersion: 'Other version',
   otherVersionSaved: (when: string): string => `Saved ${when}`,
   otherVersionHint:
@@ -27,6 +29,8 @@ const nl: typeof en = {
   saveFailed: 'Opslaan is niet gelukt',
   tooLong: (limit: number): string =>
     `Opslaan is niet gelukt: een notitie mag maximaal ${limit.toLocaleString('nl-NL')} tekens bevatten. Je tekst blijft op dit apparaat bewaard.`,
+  tooLargeToSync:
+    'Opslaan is niet gelukt: deze notitie is te groot om te synchroniseren. Maak hem korter, of verwijder een paar emoji. Je tekst blijft op dit apparaat bewaard.',
   otherVersion: 'Andere versie',
   otherVersionSaved: (when: string): string => `Opgeslagen ${when}`,
   otherVersionHint:
