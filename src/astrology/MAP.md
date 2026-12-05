@@ -50,7 +50,7 @@ Pure astrological calculation (no DOM/React): bodies, aspects, houses, dignities
 - `rectification.ts` — Birth-time rectification (equal-weight, closeness-scaled score per solar-arc/slow-body transit contact to the angles; 1° directed and 3° transit orbs, cited to Carter, Huber, Tyl and Tebbs, #1445). Deps: `bodies`, `progressions`, `./rectification-lift`.
 - `rulership.ts` — Single place for "who rules this sign" (modern/traditional/both), essential dignities. Deps: `dignities`, `signs`.
 - `sect.ts` — Sect (day/night) + Sun-proximity (oriental/occidental/cazimi/combust/under-beams). Deps: `aspects`.
-- `sign-ingress.ts` — Exact sign-ingress instant finder, sample-then-bisect (#562). Deps: `signs`, `ephemeris/types`.
+- `sign-ingress.ts` — Exact sign-ingress instant finder, sample-then-bisect, all events or the first only (#562, #2246). Deps: `signs`, `ephemeris/types`.
 - `signs.ts` — 12 tropical signs (element/modality + sign-index/degree helpers). Deps: ephemeris types only.
 - `solar-arc-directions.ts` — Solar arc directions (shift all bodies by progressed Sun's arc). Deps: `aspects`, `bodies`, `progressions`.
 - `solar-lunar-returns.ts` — Solar + lunar returns (via ephemeris root-finders). Deps: `ephemeris/types`.

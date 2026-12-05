@@ -6,8 +6,20 @@
  */
 import { describe, expect, it } from 'vitest';
 import { bodyByKey } from '../src/astrology/bodies.js';
-import { findSignIngresses } from '../src/astrology/sign-ingress.js';
+import { findFirstSignIngress, findSignIngresses } from '../src/astrology/sign-ingress.js';
+import type { EphemerisProvider } from '../src/ephemeris/types.js';
 import { getEngine } from './engine-harness.js';
+
+/** The provider with every `position` read counted, so a test can pin how far a search reads (#2246). */
+function counting(engine: EphemerisProvider): { provider: EphemerisProvider; reads: () => number } {
+  let reads = 0;
+  const provider = Object.create(engine) as EphemerisProvider;
+  provider.position = (...args) => {
+    reads += 1;
+    return engine.position(...args);
+  };
+  return { provider, reads: () => reads };
+}
 
 describe('findSignIngresses (#562)', () => {
   it('finds the Sun entering Aquarius around January 20 and Pisces around February 18-19, 2024', async () => {
@@ -50,5 +62,41 @@ describe('findSignIngresses (#562)', () => {
       expect(events[i]?.jd).toBeGreaterThan(events[i - 1]?.jd ?? 0);
       expect(events[i]?.retrograde).toBe(false); // the Sun never retrogrades
     }
+  });
+
+  it('findFirstSignIngress returns the first event unchanged and stops reading there (#2246)', async () => {
+    const engine = await getEngine();
+    const sun = bodyByKey('sun')?.id;
+    expect(sun).toBeDefined();
+    if (sun === undefined) return;
+    const fromJd = await engine.julianDay(2024, 1, 1, 0);
+    const toJd = fromJd + 365;
+
+    const all = counting(engine);
+    const events = await findSignIngresses(sun, fromJd, toJd, all.provider);
+    const first = counting(engine);
+    const event = await findFirstSignIngress(sun, fromJd, toJd, first.provider);
+
+    expect(event).toEqual(events[0]);
+    // The Sun's first ingress is about 20 days in: about 40 half-day reads plus one bisection, far under the full scan.
+    expect(first.reads()).toBeLessThan(80);
+    expect(first.reads()).toBeLessThan(all.reads() / 5);
+  });
+
+  it('findFirstSignIngress with no ingress returns undefined after reading the whole window (#2246)', async () => {
+    const engine = await getEngine();
+    const saturn = bodyByKey('saturn')?.id;
+    expect(saturn).toBeDefined();
+    if (saturn === undefined) return;
+    const fromJd = await engine.julianDay(2024, 3, 8, 12);
+    const toJd = fromJd + 365;
+
+    const none = counting(engine);
+    expect(await findFirstSignIngress(saturn, fromJd, toJd, none.provider)).toBeUndefined();
+    const listed = counting(engine);
+    expect(await findSignIngresses(saturn, fromJd, toJd, listed.provider)).toHaveLength(0);
+    // One read at the start plus one per half-day step to the end of the window.
+    expect(none.reads()).toBe(1 + 730);
+    expect(none.reads()).toBe(listed.reads());
   });
 });

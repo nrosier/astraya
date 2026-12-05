@@ -34,7 +34,7 @@ import { mutualReceptionBetween, receptionsOf, type MutualReceptionResult } from
 import type { Sect } from '../astrology/sect.js';
 import { signIndex } from '../astrology/signs.js';
 import { findAspectRoots } from '../astrology/aspect-roots.js';
-import { findSignIngresses } from '../astrology/sign-ingress.js';
+import { findFirstSignIngress } from '../astrology/sign-ingress.js';
 import { findStations } from '../astrology/stations.js';
 import type { BodyId, BodyPosition, Degrees, EphemerisProvider, JulianDayUT } from '../ephemeris/types.js';
 import type { ChartData } from './chart-compute.js';
@@ -656,7 +656,7 @@ async function solveMotionForecast(
   }
   const signChangeDays = new Map<BodyId, number>();
   for (const body of significators) {
-    const [first] = await findSignIngresses(body, questionJd, toJd, provider);
+    const first = await findFirstSignIngress(body, questionJd, toJd, provider);
     if (first !== undefined) signChangeDays.set(body, first.jd - questionJd);
   }
   return { stationDays, signChangeDays, contactDays, solved: true, windowDays: window };
