@@ -153,6 +153,11 @@ COPY --from=build /app/src/domain/id.ts ./src/domain/id.ts
 # running container actually gets.
 USER root
 RUN mkdir -p data && chown 1000:1000 data
+# The server never runs npm, npx or node-gyp, but the base image ships them, and
+# they bundle node-tar 7.x (below the 8.0.2 floor). Remove them from the runtime
+# image; node itself is unaffected. Checked by the docker smoke test.
+RUN rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/node-gyp \
+    && rm -f /usr/bin/npm /usr/bin/npx /usr/bin/node-gyp
 VOLUME /app/data
 
 USER 1000:1000
