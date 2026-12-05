@@ -6,12 +6,24 @@
 import { describe, expect, it } from 'vitest';
 import { bodyByKey } from '../src/astrology/bodies.js';
 import { findFirstAspectRoots } from '../src/astrology/aspect-roots.js';
+import type { EphemerisProvider } from '../src/ephemeris/types.js';
 import { getEngine } from './engine-harness.js';
 
 const SUN = bodyByKey('sun')?.id;
 const MOON = bodyByKey('moon')?.id;
 const SATURN = bodyByKey('saturn')?.id;
 if (SUN === undefined || MOON === undefined || SATURN === undefined) throw new Error('fixture bug: body missing');
+
+/** The real provider with only `positions` replaced, to make a read come back short. */
+function withPositions(base: EphemerisProvider, positions: EphemerisProvider['positions']): EphemerisProvider {
+  return new Proxy(base, {
+    get(target, key) {
+      if (key === 'positions') return positions;
+      const value = Reflect.get(target, key, target) as unknown;
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
 
 describe('findFirstAspectRoots (#2177)', () => {
   it('solves the 2024-04-08 new Moon and the 2024-04-23 full Moon to within ten minutes', async () => {
@@ -51,5 +63,29 @@ describe('findFirstAspectRoots (#2177)', () => {
     const fromJd = await engine.julianDay(2024, 4, 5, 0);
     const roots = await findFirstAspectRoots(engine, [{ bodyA: SUN, bodyB: SATURN, angle: 90 }], fromJd, fromJd + 5);
     expect(roots.size).toBe(0);
+  });
+
+  it('records no root when a position is missing during bisection (#2243)', async () => {
+    const engine = await getEngine();
+    const fromJd = await engine.julianDay(2024, 4, 5, 0);
+    const toJd = await engine.julianDay(2024, 4, 26, 0);
+    const request = [{ bodyA: SUN, bodyB: MOON, angle: 0 }];
+    let calls = 0;
+    const counting = withPositions(engine, (jd, bodies, options) => {
+      calls += 1;
+      return engine.positions(jd, bodies, options);
+    });
+    expect((await findFirstAspectRoots(counting, request, fromJd, toJd)).get(0)).toBeDefined();
+    const sampleCalls = Math.ceil((toJd - fromJd) / 0.5) + 1;
+    expect(calls).toBeGreaterThan(sampleCalls);
+
+    let seen = 0;
+    const failing = withPositions(engine, async (jd, bodies, options) => {
+      seen += 1;
+      const result = await engine.positions(jd, bodies, options);
+      return seen > sampleCalls ? [] : result;
+    });
+    const roots = await findFirstAspectRoots(failing, request, fromJd, toJd);
+    expect(roots.has(0)).toBe(false);
   });
 });
