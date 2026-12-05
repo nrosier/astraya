@@ -140,26 +140,33 @@ export function HoraryView({ view }: { readonly view?: ChartViewKind | undefined
   const ready = result.kind === 'ready' ? result : undefined;
   const [judgment, setJudgment] = useState<HoraryJudgment>();
   const [solverFailed, setSolverFailed] = useState(false);
+  const [solving, setSolving] = useState(false);
 
   useEffect(() => {
     if (ready?.chart.housesAvailable !== true || provider === undefined) {
       setJudgment(undefined);
       setSolverFailed(false);
+      setSolving(false);
       return undefined;
     }
     let cancelled = false;
-    setJudgment(undefined);
     setSolverFailed(false);
+    setSolving(true);
     const moon = { isVoidOfCourse: ready.chart.voidOfCourse.isVoid };
+    // Show the constant-speed estimate (labelled estimated) at once; the solved judgment replaces it when the solve ends (#2246).
+    setJudgment(judgeHorary(ready.chart.data, Number(quesitedHouse), moon));
     void judgeHoraryWithMotion(ready.chart.data, ready.chart.jd, provider, Number(quesitedHouse), moon).then(
       (next) => {
-        if (!cancelled) setJudgment(next);
+        if (cancelled) return;
+        setJudgment(next);
+        setSolving(false);
       },
       () => {
         // The provider rejected: show the constant-speed estimate, still labelled estimated, with an error note (#2243).
         if (cancelled) return;
         setJudgment(judgeHorary(ready.chart.data, Number(quesitedHouse), moon));
         setSolverFailed(true);
+        setSolving(false);
       },
     );
     return () => {
@@ -168,7 +175,12 @@ export function HoraryView({ view }: { readonly view?: ChartViewKind | undefined
   }, [provider, quesitedHouse, ready]);
 
   const canSave =
-    store !== undefined && store.writable && judgment !== undefined && isHoraryQuestionSavable(question) && !saving;
+    store !== undefined &&
+    store.writable &&
+    judgment !== undefined &&
+    !solving &&
+    isHoraryQuestionSavable(question) &&
+    !saving;
 
   const save = (): void => {
     if (store === undefined || ready === undefined || judgment === undefined || !isHoraryQuestionSavable(question)) {

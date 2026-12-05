@@ -8,7 +8,7 @@
  * @module astrology/sign-ingress
  * @purpose Finds exact sign-ingress instants (longitude crossing a 30° boundary) for a given body within a search window, via sample-then-bisect.
  * @conventions Same sample-then-bisect idiom as stations.ts/transit-events.ts/lunations.ts; a retrograde body crossing back over a boundary it already crossed produces its own (correctly dated) ingress event the other direction, not a deduplicated "undo".
- * @exports DEFAULT_SAMPLE_STEP_DAYS, SignIngressEvent, findSignIngresses
+ * @exports DEFAULT_SAMPLE_STEP_DAYS, SignIngressEvent, findSignIngresses, findFirstSignIngress
  */
 import { signIndex } from './signs.js';
 import type { BodyId, EphemerisProvider, JulianDayUT, PositionOptions, Zodiac } from '../ephemeris/types.js';
@@ -48,6 +48,36 @@ async function bisectBoundary(
   return (low + high) / 2;
 }
 
+async function scanIngresses(
+  body: BodyId,
+  fromJd: JulianDayUT,
+  toJd: JulianDayUT,
+  provider: EphemerisProvider,
+  zodiac: Zodiac | undefined,
+  stepDays: number,
+  firstOnly: boolean,
+): Promise<readonly SignIngressEvent[]> {
+  const options: PositionOptions | undefined = zodiac === undefined ? undefined : { zodiac };
+  const events: SignIngressEvent[] = [];
+  let previousJd = fromJd;
+  const firstSample = await provider.position(previousJd, body, options);
+  let previousSign = signIndex(firstSample.longitude);
+  let jd = fromJd + stepDays;
+  while (jd <= toJd) {
+    const sample = await provider.position(jd, body, options);
+    const sign = signIndex(sample.longitude);
+    if (sign !== previousSign) {
+      const boundaryJd = await bisectBoundary(provider, body, previousJd, jd, sign, options);
+      events.push({ jd: boundaryJd, sign, retrograde: sample.retrograde });
+      if (firstOnly) return events;
+    }
+    previousJd = jd;
+    previousSign = sign;
+    jd += stepDays;
+  }
+  return events;
+}
+
 /**
  * Every sign-ingress instant for `body` between `fromJd` and `toJd`, sampled every `stepDays`
  * (default 0.5) and bisected to the second once consecutive samples land in different signs —
@@ -62,22 +92,22 @@ export async function findSignIngresses(
   zodiac?: Zodiac,
   stepDays: number = DEFAULT_SAMPLE_STEP_DAYS,
 ): Promise<readonly SignIngressEvent[]> {
-  const options: PositionOptions | undefined = zodiac === undefined ? undefined : { zodiac };
-  const events: SignIngressEvent[] = [];
-  let previousJd = fromJd;
-  const firstSample = await provider.position(previousJd, body, options);
-  let previousSign = signIndex(firstSample.longitude);
-  let jd = fromJd + stepDays;
-  while (jd <= toJd) {
-    const sample = await provider.position(jd, body, options);
-    const sign = signIndex(sample.longitude);
-    if (sign !== previousSign) {
-      const boundaryJd = await bisectBoundary(provider, body, previousJd, jd, sign, options);
-      events.push({ jd: boundaryJd, sign, retrograde: sample.retrograde });
-    }
-    previousJd = jd;
-    previousSign = sign;
-    jd += stepDays;
-  }
-  return events;
+  return scanIngresses(body, fromJd, toJd, provider, zodiac, stepDays, false);
+}
+
+/**
+ * The first sign-ingress for `body` in the window, the same event `findSignIngresses` lists first, or `undefined` when
+ * there is none. The search stops at that event (#2246) instead of reading the rest of the window; a window with no
+ * ingress is still read to its end.
+ */
+export async function findFirstSignIngress(
+  body: BodyId,
+  fromJd: JulianDayUT,
+  toJd: JulianDayUT,
+  provider: EphemerisProvider,
+  zodiac?: Zodiac,
+  stepDays: number = DEFAULT_SAMPLE_STEP_DAYS,
+): Promise<SignIngressEvent | undefined> {
+  const [first] = await scanIngresses(body, fromJd, toJd, provider, zodiac, stepDays, true);
+  return first;
 }
