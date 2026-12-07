@@ -8,6 +8,12 @@ feature and fixes is a minor release. See [docs/ops/RELEASING.md](docs/ops/RELEA
 
 ## [Unreleased]
 
+## [0.60.2] — 2026-12-07
+
+### Fixed
+
+- Security: the server image now records the patched npm package (12.2.3-r2), which clears CVE-2026-140008 (#2275). The runtime base is repinned to a Chainguard image with the fixed package, and the image no longer ships npm, npx or node-gyp. The server itself is unchanged.
+
 ## [0.60.1] — 2026-12-05
 
 ### Fixed
