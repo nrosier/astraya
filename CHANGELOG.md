@@ -8,6 +8,12 @@ feature and fixes is a minor release. See [docs/ops/RELEASING.md](docs/ops/RELEA
 
 ## [Unreleased]
 
+## [0.60.3] — 2026-12-15
+
+### Fixed
+
+- Security: the server image is repinned to the newest Chainguard base, so it records nodejs-26 26.15.0, node-gyp 13.2.0 (the newest published release) and npm 12.2.3-r5. The npm and node-gyp trees still do not ship. The server itself is unchanged (#2282).
+
 ## [0.60.2] — 2026-12-07
 
 ### Fixed
