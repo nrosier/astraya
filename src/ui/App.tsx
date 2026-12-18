@@ -83,6 +83,7 @@ const EclipsesView = lazy(async () => ({ default: (await import('./EclipsesView.
 const GraphicEphemerisView = lazy(async () => ({
   default: (await import('./GraphicEphemerisView.js')).GraphicEphemerisView,
 }));
+const SkyTimesView = lazy(async () => ({ default: (await import('./SkyTimesView.js')).SkyTimesView }));
 const CyclesView = lazy(async () => ({ default: (await import('./CyclesView.js')).CyclesView }));
 const EventSearchView = lazy(async () => ({ default: (await import('./EventSearchView.js')).EventSearchView }));
 const PdfExportBuilder = lazy(async () => ({ default: (await import('./PdfExportBuilder.js')).PdfExportBuilder }));
@@ -470,6 +471,7 @@ function renderScreen(parsed: Route, seVersion: string | undefined): React.JSX.E
   if (parsed.kind === 'cycles') return <CyclesView />;
   if (parsed.kind === 'graphic-ephemeris') return <GraphicEphemerisView />;
   if (parsed.kind === 'event-search') return <EventSearchView />;
+  if (parsed.kind === 'sky-times') return <SkyTimesView />;
   if (parsed.kind === 'horary') return <HoraryView view={parsed.view} />;
   if (parsed.kind === 'electional') return <ElectionalView />;
   if (parsed.kind === 'rectification') {

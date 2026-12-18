@@ -6,7 +6,7 @@
  */
 /**
  * @module ToolsLayout
- * @purpose Frames the Tools screens (Planetary cycles, Ephemeris research, Eclipses, Horary, Electional, Rectification) with a "Tools" h1 and a row of route links, replacing the SectionNav link row for this section (#1139); the frame itself is `SectionLayout` (#1175).
+ * @purpose Frames the Tools screens (Planetary cycles, Graphic ephemeris, Ephemeris research, Eclipses, Sky Times, Horary, Electional, Rectification) with a "Tools" h1 and a row of route links, replacing the SectionNav link row for this section (#1139); the frame itself is `SectionLayout` (#1175).
  * @conventions Mounted by App.tsx around the open Tools screen; a thin wrapper that gives `SectionLayout` the tools, their hrefs and their translated labels. The heading id keeps the `tools` prefix.
  * @exports ToolsLayout
  */
@@ -16,7 +16,7 @@ import { SectionLayout } from './SectionLayout.js';
 import { TOOLS, type ToolKey } from './tools-nav.js';
 
 /** The tools whose screens use the wide data shell, so the header lines up with them. */
-const WIDE_TOOLS: readonly ToolKey[] = ['horary', 'electional'];
+const WIDE_TOOLS: readonly ToolKey[] = ['sky-times', 'horary', 'electional'];
 
 export function ToolsLayout({
   active,

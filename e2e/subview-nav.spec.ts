@@ -181,6 +181,7 @@ const TOOL_HASHES = [
   'graphic-ephemeris',
   'event-search',
   'eclipses',
+  'sky-times',
   'horary',
   'electional',
   'rectification',
