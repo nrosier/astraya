@@ -157,6 +157,9 @@ const en = {
   fortuneSectReversed: 'Reverse at night (Hellenistic)',
   fortuneSameDayAndNight: 'Same formula day and night (modern)',
   asteroidsGroupLabel: 'Asteroids',
+  dwarfBodiesLegend: 'Dwarf planets and centaurs',
+  dwarfBodiesHint:
+    'Off by default. Each one you switch on is calculated and shown with its short text label, and takes part in aspects. The positions cover 1800 to 2399 CE; outside that range the chart says so instead of showing a position.',
   aspectsToHint:
     'The Ascendant and Midheaven always aspect the bodies. The Vertex and the two parts do so here, to bodies only, never to each other or the angles; a part is not aspected to the luminary it is built from, as that repeats an Ascendant aspect.',
   antiscia: 'Show antiscia and contra-antiscia on the wheel',
@@ -338,6 +341,7 @@ const en = {
     rainbow: 'Rainbow zodiac',
     stationWindow: (k: string) => `Station window k ${k} (Astraya convention)`,
     motionScore: 'Motion score',
+    dwarfBodies: 'Dwarf planets and centaurs',
   },
 };
 
@@ -492,6 +496,9 @@ const nl: typeof en = {
   fortuneSectReversed: "'s Nachts omgekeerd (hellenistisch)",
   fortuneSameDayAndNight: 'Dag en nacht dezelfde formule (modern)',
   asteroidsGroupLabel: 'Asteroïden',
+  dwarfBodiesLegend: 'Dwergplaneten en centauren',
+  dwarfBodiesHint:
+    'Standaard uit. Elk lichaam dat je aanzet wordt berekend en getoond met zijn korte tekstlabel, en doet mee aan aspecten. De posities gelden voor 1800 tot en met 2399 n.Chr.; daarbuiten meldt de kaart dat in plaats van een positie te tonen.',
   aspectsToHint:
     'De Ascendant en het Hemelmidden maken altijd aspecten met de lichamen. De Vertex en de twee punten doen dat hier, alleen met lichamen, nooit met elkaar of met de assen; een punt maakt geen aspect met het lichtgevend lichaam waaruit het is opgebouwd, omdat dat een Ascendant-aspect herhaalt.',
   antiscia: 'Antiscia en contra-antiscia op het wiel tonen',
@@ -673,6 +680,7 @@ const nl: typeof en = {
     rainbow: 'Regenboogdierenriem',
     stationWindow: (k: string) => `Stationsvenster k ${k} (Astraya-conventie)`,
     motionScore: 'Bewegingsscore',
+    dwarfBodies: 'Dwergplaneten en centauren',
   },
 };
 

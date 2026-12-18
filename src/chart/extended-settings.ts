@@ -14,11 +14,12 @@
  * @module chart/extended-settings
  * @purpose Defines the Extended settings panel's single settings bag (`ExtendedSettings`) and the pure split functions that derive each of its three consumers' own option shapes from it.
  * @conventions One settings object is split three ways rather than kept as three separate pieces of UI state: `toChartCalculationOptions` feeds `computeChartData`, `toPointVisibilityOptions` feeds `chart-tables.ts`'s display filtering, and `toSignWedgeStyle` feeds the wheel's cosmetic fill — keeping the split here means neither the panel component nor `ChartView` needs to know any destination's shape.
- * @exports FixedStarParansSetting, FIXED_STAR_PARAN_ORB_DEFAULT, MIDPOINT_TREE_ORB_DEFAULT, withCurrentMidpointOrbDefault, FIXED_STAR_PARAN_ORB_MAX, isParanOrb, isAngleEvent, canonicalParanEvents, DEFAULT_FIXED_STAR_PARANS, withoutFixedStarParans, DEFAULT_EXTENDED_SETTINGS, orbsOf, withOrbsOf, withoutStationWindow, withMotionScore, withPolarMc, settingsForContext, toChartCalculationOptions, toPointVisibilityOptions, toSignWedgeStyle; ExtendedSettings type.
+ * @exports FixedStarParansSetting, FIXED_STAR_PARAN_ORB_DEFAULT, MIDPOINT_TREE_ORB_DEFAULT, withCurrentMidpointOrbDefault, FIXED_STAR_PARAN_ORB_MAX, isParanOrb, isAngleEvent, canonicalParanEvents, DEFAULT_FIXED_STAR_PARANS, withoutFixedStarParans, canonicalDwarfBodies, withDwarfBodies, DEFAULT_EXTENDED_SETTINGS, orbsOf, withOrbsOf, withoutStationWindow, withMotionScore, withPolarMc, settingsForContext, toChartCalculationOptions, toPointVisibilityOptions, toSignWedgeStyle; ExtendedSettings type.
  */
 import { DEFAULT_ORB_CONFIG, type OrbConfig, type OrbRule } from '../astrology/aspects.js';
 import type { BoundsScheme } from '../astrology/bounds.js';
 import { DEFAULT_FORTUNE_FORMULA, type FortuneFormula } from '../astrology/arabic-parts.js';
+import { DWARF_OPT_IN_BODIES } from '../astrology/bodies.js';
 import { ANGLE_EVENTS, type AngleEvent } from '../astrology/fixed-stars.js';
 import {
   CARD_SOURCE,
@@ -120,6 +121,12 @@ export interface ExtendedSettings {
    * `ANGLE_EVENTS`: a paran is listed only when both its events are in the set, as in Solar Fire's "Parans to Use".
    */
   readonly fixedStarParans?: FixedStarParansSetting;
+  /**
+   * The opt-in dwarf planets and centaurs to compute and show (#2286): keys of `DWARF_OPT_IN_BODIES`, in that list's
+   * order. Absent (the default) means none, so every existing settings bag, snapshot, register and chart is as before.
+   * Deliberately not in `objectPolicies`: adding seven keys there would change the serialized default of every chart.
+   */
+  readonly dwarfBodies?: readonly string[];
 }
 
 /** The fixed-star paran table's own settings (#1407): the orb and the angle events a paran may use. */
@@ -259,6 +266,22 @@ export function withoutFixedStarParans(settings: ExtendedSettings): ExtendedSett
   return copy;
 }
 
+/**
+ * The keys of `DWARF_OPT_IN_BODIES` named in `keys`, once each and in that list's order; anything else is dropped. The
+ * one normalizer for the dwarf-body setting (#2286), so equal choices serialize and compare equal.
+ */
+export function canonicalDwarfBodies(keys: readonly unknown[]): readonly string[] {
+  return DWARF_OPT_IN_BODIES.map((body) => body.key).filter((key) => keys.includes(key));
+}
+
+/** `settings` with `keys` as the opt-in dwarf bodies (#2286), keeping the canonical form: none is the field absent. */
+export function withDwarfBodies(settings: ExtendedSettings, keys: readonly string[]): ExtendedSettings {
+  const copy = { ...settings };
+  delete copy.dwarfBodies;
+  const chosen = canonicalDwarfBodies(keys);
+  return chosen.length === 0 ? copy : { ...copy, dwarfBodies: chosen };
+}
+
 /** `settings` with the polar MC convention set (#2012), keeping the canonical form: the default is the field absent. */
 export function withPolarMc(settings: ExtendedSettings, polarMc: PolarMc): ExtendedSettings {
   const copy = { ...settings };
@@ -284,8 +307,11 @@ export function toChartCalculationOptions(settings: ExtendedSettings): ChartCalc
   };
   const aspectsTo = Object.fromEntries(
     OBJECT_KEYS.map((key) => [key, settings.objectPolicies[key].aspectParticipant]),
-  ) as Record<ObjectKey, boolean>;
+  ) as Record<string, boolean>;
   const pholus = settings.objectPolicies.pholus;
+  const dwarfBodies = canonicalDwarfBodies(settings.dwarfBodies ?? []);
+  // A dwarf body the person switched on takes part in aspects too; the default for a centaur would leave it out (#2286).
+  for (const key of dwarfBodies) aspectsTo[key] = true;
   return {
     houseSystem: settings.houseSystem,
     polarMc: settings.polarMc ?? DEFAULT_POLAR_MC,
@@ -297,6 +323,8 @@ export function toChartCalculationOptions(settings: ExtendedSettings): ChartCalc
     aspectsTo,
     // Pholus (#804) is computed only when the user turned it on, so every other chart's options are unchanged.
     ...(pholus.visible || pholus.aspectParticipant ? { includePholus: true } : {}),
+    // The opt-in dwarf bodies (#2286) are computed only when named, so every other chart's options are unchanged.
+    ...(dwarfBodies.length === 0 ? {} : { includeBodies: dwarfBodies }),
     ...(settings.stationWindow === undefined ? {} : { stationWindow: settings.stationWindow }),
     // The star and body equatorial coordinates the paran table needs are computed only when it is on (#1407).
     ...(settings.fixedStarParans === undefined ? {} : { paranStars: true }),

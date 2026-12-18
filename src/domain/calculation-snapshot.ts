@@ -20,6 +20,7 @@
  * @exports CURRENT_SNAPSHOT_VERSION, MAX_SNAPSHOT_FIXED_STARS, decodeStrictExtendedSettings, CalculationSnapshot, buildCalculationSnapshot, snapshotCalculationOptions, calculationSnapshotIdentity, parseCalculationSnapshot, decodeCalculationSnapshot, SnapshotDecodeError, SNAPSHOT_ORB_SCALE_RANGE, calculationSnapshotToJson, normalizeFortuneFormula
  */
 import {
+  canonicalDwarfBodies,
   canonicalParanEvents,
   DEFAULT_EXTENDED_SETTINGS,
   isAngleEvent,
@@ -354,6 +355,16 @@ function parseFixedStarParans(value: unknown): { fixedStarParans?: FixedStarPara
   return { fixedStarParans: { orb: value.orb, events: canonicalParanEvents(value.events) } };
 }
 
+/**
+ * The opt-in dwarf bodies (#2286): the known keys only, once each, in canonical order. Absent, invalid or empty is the
+ * off state, the same result as a settings bag with none.
+ */
+function parseDwarfBodies(value: unknown): { dwarfBodies?: readonly string[] } {
+  if (!Array.isArray(value)) return {};
+  const keys = canonicalDwarfBodies(value);
+  return keys.length === 0 ? {} : { dwarfBodies: keys };
+}
+
 function parseExtendedSettings(value: unknown): ExtendedSettings {
   if (!isRecord(value)) return DEFAULT_EXTENDED_SETTINGS;
   const d = DEFAULT_EXTENDED_SETTINGS;
@@ -398,6 +409,8 @@ function parseExtendedSettings(value: unknown): ExtendedSettings {
     ...(value.polarMc === 'aboveHorizon' ? { polarMc: 'aboveHorizon' as const } : {}),
     // After fortuneFormula (#1407): present only when on, so a default bag is unchanged and key order is fixed.
     ...parseFixedStarParans(value.fixedStarParans),
+    // After fixedStarParans (#2286): present only when a dwarf body is on, so a default bag is unchanged.
+    ...parseDwarfBodies(value.dwarfBodies),
   };
 }
 
@@ -512,6 +525,10 @@ function invalidSettingFields(settings: Record<string, unknown>, requireAll = fa
     if (!isRecord(window) || !isStationWindowK(window.k)) problems.push('stationWindow');
   }
   if (settings.motionScore !== undefined && typeof settings.motionScore !== 'boolean') problems.push('motionScore');
+  if (settings.dwarfBodies !== undefined) {
+    const chosen = settings.dwarfBodies;
+    if (!Array.isArray(chosen) || canonicalDwarfBodies(chosen).length !== chosen.length) problems.push('dwarfBodies');
+  }
   if (settings.fixedStarParans !== undefined) {
     const parans = settings.fixedStarParans;
     if (

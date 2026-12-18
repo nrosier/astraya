@@ -54,6 +54,7 @@ import {
 import { DEFAULT_FORTUNE_FORMULA } from '../astrology/arabic-parts.js';
 import { DEFAULT_RULERSHIP_CHOICE, type RulershipChoice } from '../astrology/rulership.js';
 import { isStationWindowK, STATION_WINDOW_DEFAULT_K } from '../astrology/planetary-condition.js';
+import { DWARF_OPT_IN_BODIES } from '../astrology/bodies.js';
 import { aspectDisplayName, bodyDisplayName } from './astro-names.messages.js';
 import {
   applyCalculationProfile,
@@ -69,6 +70,7 @@ import {
   DEFAULT_FIXED_STAR_PARANS,
   FIXED_STAR_PARAN_ORB_MAX,
   isParanOrb,
+  withDwarfBodies,
   withMotionScore,
   withPolarMc,
   withoutFixedStarParans,
@@ -1171,6 +1173,28 @@ export function ExtendedSettingsPanel({
                   <p className="hint">{t.spiritHelp}</p>
                   <p className="hint">{t.aspectsToHint}</p>
                 </Disclosure>
+              </fieldset>
+
+              <fieldset className="field-group settings-card-group">
+                <legend>{t.dwarfBodiesLegend}</legend>
+                <p className="hint">{t.dwarfBodiesHint}</p>
+                {DWARF_OPT_IN_BODIES.map((body) => (
+                  <Checkbox
+                    key={body.key}
+                    label={bodyDisplayName(body.key, locale)}
+                    checked={draft.dwarfBodies?.includes(body.key) === true}
+                    onChange={(on) => {
+                      setDraft((current) =>
+                        withDwarfBodies(
+                          current,
+                          on
+                            ? [...(current.dwarfBodies ?? []), body.key]
+                            : (current.dwarfBodies ?? []).filter((key) => key !== body.key),
+                        ),
+                      );
+                    }}
+                  />
+                ))}
               </fieldset>
             </>
           </div>

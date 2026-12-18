@@ -62,6 +62,7 @@ export const PLACEMENT: Readonly<Record<keyof ExtendedSettings, SettingPlacement
   stationWindow: 'special',
   motionScore: 'special',
   fixedStarParans: 'special',
+  dwarfBodies: 'first',
 };
 
 /** The settings a tab's Advanced group holds. */

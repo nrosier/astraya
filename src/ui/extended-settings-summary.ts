@@ -34,7 +34,9 @@ export type ChangedSetting =
   /** The motion score (#724), on. */
   | 'motionScore'
   /** The fixed-star paran table (#1407), on. */
-  | 'fixedStarParans';
+  | 'fixedStarParans'
+  /** Any opt-in dwarf planet or centaur is on (#2286). */
+  | 'dwarfBodies';
 
 export function changedSettings(value: ExtendedSettings): readonly ChangedSetting[] {
   const defaults = DEFAULT_EXTENDED_SETTINGS;
@@ -57,6 +59,7 @@ export function changedSettings(value: ExtendedSettings): readonly ChangedSettin
   if (value.stationWindow !== undefined) changed.push('stationWindow');
   if (value.motionScore === true) changed.push('motionScore');
   if (value.fixedStarParans !== undefined) changed.push('fixedStarParans');
+  if (value.dwarfBodies !== undefined) changed.push('dwarfBodies');
   return changed;
 }
 

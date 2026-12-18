@@ -43,6 +43,7 @@
  * @conventions Every glyph is plain SVG primitives in a fixed 0-100 coordinate box with no font dependency (CSP forbids an icon font); artwork is ported from Kerykeion (AGPL-3.0)'s "classic" theme, rescaled into the 0-100 box, with the `filled`/`glyph-fill` convention distinguishing solid shapes (signs, lunar-node horseshoes, Lilith base glyph, Uranus paddles) from outline strokes (everything else); `renderGlyph` falls back to writing Unicode/text symbols instead of paths when the module-level symbol class (`symbol-class.ts`) is not `drawn`.
  * @exports bodyGlyph, signGlyph, aspectGlyph, renderGlyph; GlyphDefinition type.
  */
+import { DWARF_OPT_IN_BODIES } from '../astrology/bodies.js';
 import { chosenAlternate } from './glyph-variants.js';
 import { getGlyphWeight, GLYPH_STROKE } from './glyph-weight.js';
 import { getSymbolClass } from './symbol-class.js';
@@ -249,7 +250,21 @@ function tagged(
   return Object.fromEntries(Object.entries(definitions).map(([key, definition]) => [key, { ...definition, kind }]));
 }
 
-const TAGGED_BODY_GLYPHS = tagged({ ...BODY_GLYPHS, southNode: SOUTH_NODE_GLYPH }, 'body');
+/**
+ * The seven opt-in dwarf bodies (#2286) have no drawn glyph: no cited source for one exists yet, so each is its short
+ * text label (`symbol-text.ts`'s code) in the same 0-100 box, which every wheel, table and matrix already places like a
+ * glyph. A glyph can replace a label here once one has a cited source.
+ */
+const LABEL_GLYPHS: Readonly<Record<string, GlyphDefinition>> = Object.fromEntries(
+  DWARF_OPT_IN_BODIES.map((body) => [
+    body.key,
+    glyph(body.key, [
+      `<text class="chart-symbol-text chart-symbol-text-text" x="50" y="52" text-anchor="middle" dominant-baseline="central">${escapeXml(textSymbol('body', body.key) ?? body.name)}</text>`,
+    ]),
+  ]),
+);
+
+const TAGGED_BODY_GLYPHS = tagged({ ...BODY_GLYPHS, ...LABEL_GLYPHS, southNode: SOUTH_NODE_GLYPH }, 'body');
 
 const ALTERNATE_GLYPHS = new Map<object, GlyphDefinition>();
 
