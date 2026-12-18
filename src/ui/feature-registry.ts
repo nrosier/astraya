@@ -153,6 +153,7 @@ const EXPLORE_GROUP_FOR_TOOL: Readonly<Record<ToolKey, FeatureGroup>> = {
   'graphic-ephemeris': 'explore-sky-cycles',
   'event-search': 'explore-sky-cycles',
   eclipses: 'explore-sky-cycles',
+  'sky-times': 'explore-sky-cycles',
   horary: 'explore-questions-planning',
   electional: 'explore-questions-planning',
   rectification: 'explore-birth-data',
@@ -176,7 +177,7 @@ function exploreFeatures(): readonly FeatureDefinition[] {
       exportCapabilities:
         tool.key === 'cycles' || tool.key === 'eclipses'
           ? ['chart-image']
-          : tool.key === 'event-search' || tool.key === 'graphic-ephemeris'
+          : tool.key === 'event-search' || tool.key === 'graphic-ephemeris' || tool.key === 'sky-times'
             ? ['csv']
             : ['none'],
       labelKey: tool.key,

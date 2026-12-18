@@ -126,6 +126,7 @@ const ROUTE_KIND_STATUS: Readonly<Record<Route['kind'], 'feature' | 'not a featu
   'graphic-ephemeris': 'feature',
   'event-search': 'feature',
   eclipses: 'feature',
+  'sky-times': 'feature',
   horary: 'feature',
   electional: 'feature',
   rectification: 'feature',

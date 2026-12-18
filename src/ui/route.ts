@@ -23,7 +23,7 @@
  *   #/people/:id/timing/:technique                        timeline|profections|progressions|solar-arc|primary-directions|transits|forecast
  *   #/people/:id/relationships/:technique                 synastry|composite (composite: ?view=)
  *   #/people/:id/location/astrocartography                Astrocartography
- *   #/explore/:tool                                       cycles|graphic-ephemeris|eclipses|horary|electional|rectification (horary: ?view=)
+ *   #/explore/:tool                                       cycles|graphic-ephemeris|event-search|eclipses|sky-times|horary|electional|rectification (horary: ?view=)
  *   #/documents                                           Documents (PDF builder, saved charts)
  *   #/preferences[/:section]                              Preferences (appearance|astrology|data)
  *   #/admin, #/admin/usage, #/admin/corpus-overrides, #/admin/corpus-candidates, #/shared, #/about, #/changelog,
@@ -146,6 +146,7 @@ export type Route =
   | { readonly kind: 'graphic-ephemeris' }
   | { readonly kind: 'event-search' }
   | { readonly kind: 'eclipses' }
+  | { readonly kind: 'sky-times' }
   // `view` is the same Wheel/Aspects/Placements/Patterns & condition axis as the chart route's (#511).
   | { readonly kind: 'horary'; readonly view?: ChartViewKind }
   | { readonly kind: 'electional' }
@@ -180,6 +181,7 @@ const TOOL_KINDS = [
   'graphic-ephemeris',
   'event-search',
   'eclipses',
+  'sky-times',
   'horary',
   'electional',
   'rectification',
@@ -442,6 +444,7 @@ export function routeHref(route: Route): string {
     case 'graphic-ephemeris':
     case 'event-search':
     case 'eclipses':
+    case 'sky-times':
     case 'electional':
     case 'rectification':
       return `#/explore/${route.kind}`;
