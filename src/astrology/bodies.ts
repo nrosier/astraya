@@ -25,7 +25,7 @@
  * @module Bodies
  * @purpose Defines the canonical set of bodies (luminaries, planets, nodes, Lilith variants, Chiron, main-belt asteroids) Astraya computes positions for, plus the opt-in set (Pholus, #804) that is computed only on request.
  * @conventions Order matches traditional chart-listing order, not SE numeric ids; the lunar nodes (mean, true) and three Lilith variants (mean, osculating, interpolated apogee) are orbital elements rather than physical bodies, defined by Swiss Ephemeris's models (Swiss Ephemeris general documentation, lunar node and apogee), so none can be checked against JPL Horizons. The set of points listed is Astraya's convention (#869).
- * @exports BODIES, OPT_IN_BODIES, HELIOCENTRIC_ONLY_BODIES, BodySetOptions, bodiesFor, bodyIdsFor, bodyById, bodyByKey, southNode
+ * @exports BODIES, OPT_IN_BODIES, DWARF_OPT_IN_BODIES, HELIOCENTRIC_ONLY_BODIES, BodySetOptions, bodiesFor, bodyIdsFor, bodyById, bodyByKey, southNode
  */
 import { SE } from '../ephemeris/generated-constants.ts';
 import type { BodyId } from '../ephemeris/types.js';
@@ -79,10 +79,29 @@ export const OPT_IN_BODIES: readonly BodyDefinition[] = [
   { id: SE.SE_PHOLUS, key: 'pholus', name: 'Pholus', category: 'centaur' },
 ];
 
+/**
+ * Seven dwarf planets and centaurs, each computed only when the caller names it in `BodySetOptions.includeBodies`
+ * (#2065). Their Swiss files are not in the startup list: the engine fetches and verifies each one the first time a
+ * chart asks for its body (`ephemeris/assets` `OPT_IN_BODY_ASSETS`). The id is `SE_AST_OFFSET` plus the minor-planet
+ * number. Orcus (90482) is deliberately absent: its file differs from JPL Horizons by 0.44 arcsec, outside the 0.2
+ * arcsec golden-chart tolerance. Kept apart from `OPT_IN_BODIES` so Pholus's set and its tests stay as they were.
+ */
+export const DWARF_OPT_IN_BODIES: readonly BodyDefinition[] = [
+  { id: SE.SE_AST_OFFSET + 136199, key: 'eris', name: 'Eris', category: 'asteroid' },
+  { id: SE.SE_AST_OFFSET + 90377, key: 'sedna', name: 'Sedna', category: 'asteroid' },
+  { id: SE.SE_AST_OFFSET + 136472, key: 'makemake', name: 'Makemake', category: 'asteroid' },
+  { id: SE.SE_AST_OFFSET + 136108, key: 'haumea', name: 'Haumea', category: 'asteroid' },
+  { id: SE.SE_AST_OFFSET + 50000, key: 'quaoar', name: 'Quaoar', category: 'asteroid' },
+  { id: SE.SE_AST_OFFSET + 7066, key: 'nessus', name: 'Nessus', category: 'centaur' },
+  { id: SE.SE_AST_OFFSET + 10199, key: 'chariklo', name: 'Chariklo', category: 'centaur' },
+];
+
 /** The one option every body-computing module takes to widen its body set; absent or false is the default set. */
 export interface BodySetOptions {
   /** Also compute Pholus (#804). Off by default, so a caller that does not pass it sees exactly `BODIES`. */
   readonly includePholus?: boolean;
+  /** Also compute these `DWARF_OPT_IN_BODIES` keys (#2065). Absent or empty is the default set; unknown keys are ignored. */
+  readonly includeBodies?: readonly string[];
 }
 
 const WITH_OPT_IN: readonly BodyDefinition[] = BODIES.flatMap((body) =>
@@ -104,7 +123,9 @@ export const HELIOCENTRIC_ONLY_BODIES: readonly BodyDefinition[] = [
  * module that used to read `BODIES` for a computation reads this instead.
  */
 export function bodiesFor(options?: BodySetOptions): readonly BodyDefinition[] {
-  return options?.includePholus === true ? WITH_OPT_IN : BODIES;
+  const base = options?.includePholus === true ? WITH_OPT_IN : BODIES;
+  const asked = DWARF_OPT_IN_BODIES.filter((body) => options?.includeBodies?.includes(body.key) === true);
+  return asked.length === 0 ? base : [...base, ...asked];
 }
 
 /** The `BodyId`s of `bodiesFor(options)`, in the same order. */
@@ -112,7 +133,7 @@ export function bodyIdsFor(options?: BodySetOptions): readonly BodyId[] {
   return bodiesFor(options).map((body) => body.id);
 }
 
-const KNOWN: readonly BodyDefinition[] = [...WITH_OPT_IN, ...HELIOCENTRIC_ONLY_BODIES];
+const KNOWN: readonly BodyDefinition[] = [...WITH_OPT_IN, ...DWARF_OPT_IN_BODIES, ...HELIOCENTRIC_ONLY_BODIES];
 const BY_ID = new Map<BodyId, BodyDefinition>(KNOWN.map((body) => [body.id, body]));
 const BY_KEY = new Map<string, BodyDefinition>(KNOWN.map((body) => [body.key, body]));
 

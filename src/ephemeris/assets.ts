@@ -13,7 +13,7 @@
  * @module ephemeris/assets
  * @purpose Declares the exact set of Swiss Ephemeris data files, the fixed-star catalog, and the WASM binary Astraya ships, each pinned by size and SHA-256.
  * @conventions Each asset is pinned to an exact byte size and SHA-256 digest so an upstream repack or a change to the externally-fetched fixed-star file is caught rather than silently trusted; `npm run ephe:sync` fails loudly on a mismatch. The shipped `_18` data files cover only 1800-2399 CE.
- * @exports EphemerisAsset, EPHEMERIS_DATA_FILES, FIXED_STARS_ASSET, WASM_BINARY, ALL_ASSETS, EPHE_BASE_URL, EPHE_MOUNT, EPHEMERIS_YEAR_RANGE, EPHEMERIS_FIRST_INSTANT
+ * @exports EphemerisAsset, EPHEMERIS_DATA_FILES, OPT_IN_BODY_ASSETS, FIXED_STARS_ASSET, WASM_BINARY, ALL_ASSETS, EPHE_BASE_URL, EPHE_MOUNT, EPHEMERIS_YEAR_RANGE, EPHEMERIS_FIRST_INSTANT
  */
 export interface EphemerisAsset {
   /** Filename as served from `/ephe/` and as named inside the WASM filesystem. */
@@ -65,6 +65,66 @@ export const FIXED_STARS_ASSET: EphemerisAsset = {
   sha256: '18b0dcafbe5b7240773daba2c038a325f5b3fc4163f61e0a7f4e92abd4f517c6',
   description: 'Fixed star names, positions and proper motions',
 };
+
+/**
+ * Per-body files for the seven opt-in dwarf planets and centaurs (#2065), fetched from the mirror the Swiss Ephemeris
+ * documentation names for numbered asteroid files (the upstream GitHub repository has none). They are NOT in
+ * `EPHEMERIS_DATA_FILES`: the engine fetches and verifies one the first time a chart asks for its body, so nobody
+ * downloads them at startup. `npm run ephe:sync` still pins and checks them, because it reads every literal in this
+ * file. Orcus (90482) is excluded on purpose: it differs from JPL Horizons by 0.44 arcsec, outside the 0.2 arcsec
+ * tolerance. The body is `SE_AST_OFFSET` plus the number in the file name.
+ */
+export const OPT_IN_BODY_ASSETS: readonly EphemerisAsset[] = [
+  {
+    file: 's136199.se1',
+    url: 'https://ephe.scryr.io/ephe/ast136/s136199.se1',
+    bytes: 568_526,
+    sha256: '17c02fa1c3789d08a0c554cb169acbcb334f3a153a310dbf195da2d2e7fa7012',
+    description: '136199 Eris, per-body file',
+  },
+  {
+    file: 'se90377.se1',
+    url: 'https://ephe.scryr.io/ephe/ast90/se90377.se1',
+    bytes: 119_088,
+    sha256: 'f4f819531907a0ddc984de90ef88e54da0b0bfa7754d805e5fdb751ca5b5f25c',
+    description: '90377 Sedna, per-body file',
+  },
+  {
+    file: 's136472.se1',
+    url: 'https://ephe.scryr.io/ephe/ast136/s136472.se1',
+    bytes: 291_813,
+    sha256: 'e15ff6677f01d2f177750db56e0130739fe4eff1d444ec02d8177118fd233f8c',
+    description: '136472 Makemake, per-body file',
+  },
+  {
+    file: 's136108.se1',
+    url: 'https://ephe.scryr.io/ephe/ast136/s136108.se1',
+    bytes: 438_626,
+    sha256: '3945c8567f6953fafca4eddd3d37f92602380cfc1ad2bddb17f485b9f924a2d9',
+    description: '136108 Haumea, per-body file',
+  },
+  {
+    file: 'se50000.se1',
+    url: 'https://ephe.scryr.io/ephe/ast50/se50000.se1',
+    bytes: 294_102,
+    sha256: 'e2f9fb71b0f2095c9440ec8314ece9f6b1e355499b0927bc8da580d2f5d2a465',
+    description: '50000 Quaoar, per-body file',
+  },
+  {
+    file: 'se07066.se1',
+    url: 'https://ephe.scryr.io/ephe/ast7/se07066.se1',
+    bytes: 171_780,
+    sha256: '09d410c9b624f46e86eb5c1e58ac6a81627f7d6e3c0da1303ceeea0abb6d7951',
+    description: '7066 Nessus, per-body file',
+  },
+  {
+    file: 'se10199.se1',
+    url: 'https://ephe.scryr.io/ephe/ast10/se10199.se1',
+    bytes: 192_501,
+    sha256: 'dd497b4fab09120b7e83ec889f38b5b5a6d2ac9346ce78f769cfa646a410d15f',
+    description: '10199 Chariklo, per-body file',
+  },
+] as const;
 
 /** The Emscripten build of the Swiss Ephemeris C library. */
 export const WASM_BINARY: EphemerisAsset = {
