@@ -34,6 +34,8 @@ import {
   EPHE_BASE_URL,
   EPHE_MOUNT,
   FIXED_STARS_ASSET,
+  OPT_IN_BODY_ASSETS,
+  type EphemerisAsset,
 } from './assets.js';
 import { SE } from './generated-constants.js';
 import { verifyLoadedAssets, type LoadedFileSystem } from './verify-assets.js';
@@ -147,10 +149,28 @@ interface HouseBuffers {
   readonly serr: number;
 }
 
+/**
+ * The opt-in body files by the Swiss body id they serve (#2065): `SE_AST_OFFSET` plus the minor-planet number, which is
+ * the digits in the file name (`s136199.se1` is 136199, `se07066.se1` is 7066).
+ */
+const OPT_IN_ASSET_BY_BODY: ReadonlyMap<BodyId, EphemerisAsset> = new Map(
+  OPT_IN_BODY_ASSETS.map((asset) => [SE.SE_AST_OFFSET + Number(/(\d+)\.se1$/.exec(asset.file)?.[1]), asset]),
+);
+
 /** Minimal shape of the sweph-wasm instance, kept local to this module. */
 interface SweInstance {
   wasm: {
-    FS: LoadedFileSystem;
+    FS: LoadedFileSystem & {
+      createDataFile(
+        parent: string,
+        name: string,
+        data: Uint8Array,
+        canRead: boolean,
+        canWrite: boolean,
+        canOwn: boolean,
+      ): void;
+      unlink(path: string): void;
+    };
     /** The raw Emscripten exports `#calcUt` uses to call `swe_calc_ut` with reused buffers (#1856). */
     _malloc(bytes: number): number;
     _free(pointer: number): void;
@@ -327,6 +347,8 @@ export class SwissEphemerisEngine implements EphemerisProvider {
    * frees nothing when it throws, and throws on the circumpolar return code, the same leak pattern as #1856 and #1859.
    */
   #riseBuffers: { readonly geopos: number; readonly tret: number; readonly serr: number } | undefined;
+  /** In-flight or finished lazy loads of opt-in body files (#2065), by file name; a failed load is removed so it can retry. */
+  readonly #optInLoads = new Map<string, Promise<void>>();
   readonly #config: EngineConfig;
 
   constructor(config: EngineConfig = {}) {
@@ -355,6 +377,7 @@ export class SwissEphemerisEngine implements EphemerisProvider {
     await verifyLoadedAssets(swe.wasm.FS, EPHE_MOUNT, assets, baseUrl);
 
     this.#swe = swe;
+    this.#optInLoads.clear();
     this.#calcBuffers = undefined;
     this.#houseBuffers = undefined;
     this.#riseBuffers = undefined;
@@ -464,6 +487,52 @@ export class SwissEphemerisEngine implements EphemerisProvider {
     return Array.from({ length: CALC_RESULT_DOUBLES }, (_, index) => wasm.getValue(xx + index * 8, 'double'));
   }
 
+  /**
+   * Loads the opt-in file a dwarf planet or centaur needs, the first time a chart asks for it (#2065). The file is
+   * fetched from the same base URL as the startup files, written into the WASM filesystem and then checked with
+   * `verifyLoadedAssets` (size and SHA-256), so a failed fetch or a changed file is an `EphemerisError` and never a
+   * silent fall back to the Moshier theory (#2097). A corrupt file is removed again. Bodies with no opt-in file
+   * return at once.
+   */
+  async #ensureBodyFile(jd: JulianDayUT, body: BodyId): Promise<void> {
+    const asset = OPT_IN_ASSET_BY_BODY.get(body);
+    if (asset === undefined) return;
+    let load = this.#optInLoads.get(asset.file);
+    if (load === undefined) {
+      load = this.#loadBodyFile(asset, jd, body);
+      this.#optInLoads.set(asset.file, load);
+      load.catch(() => this.#optInLoads.delete(asset.file));
+    }
+    await load;
+  }
+
+  async #loadBodyFile(asset: EphemerisAsset, jd: JulianDayUT, body: BodyId): Promise<void> {
+    const { wasm } = this.#instance();
+    const baseUrl = this.#config.epheBaseUrl ?? EPHE_BASE_URL;
+    const context = { call: 'loadBodyFile', jd, body } as const;
+    let bytes: Uint8Array;
+    try {
+      const response = await fetch(`${baseUrl}${asset.file}`);
+      if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch (cause) {
+      throw new EphemerisError(
+        `Ephemeris data file ${asset.file} (${asset.description}) failed to load from ${baseUrl}: ` +
+          `${cause instanceof Error ? cause.message : String(cause)}. Refusing to compute with reduced accuracy.`,
+        context,
+      );
+    }
+    const path = `${EPHE_MOUNT}/${asset.file}`;
+    if (wasm.FS.analyzePath(path).exists) wasm.FS.unlink(path);
+    wasm.FS.createDataFile(EPHE_MOUNT, asset.file, bytes, true, true, true);
+    try {
+      await verifyLoadedAssets(wasm.FS, EPHE_MOUNT, [asset], baseUrl);
+    } catch (cause) {
+      wasm.FS.unlink(path);
+      throw new EphemerisError(cause instanceof Error ? cause.message : String(cause), context);
+    }
+  }
+
   #instance(): SweInstance {
     if (!this.#swe) {
       throw new EphemerisError('Engine used before initialize() completed', { call: 'initialize' });
@@ -558,6 +627,7 @@ export class SwissEphemerisEngine implements EphemerisProvider {
 
   async position(jd: JulianDayUT, body: BodyId, options?: PositionOptions): Promise<BodyPosition> {
     this.#assertInRange(jd, body);
+    await this.#ensureBodyFile(jd, body);
     if (options?.heliocentric && body === SE.SE_SUN) {
       // The library returns (0, 0, 0) for this rather than an error — its own
       // position as seen from itself. That is not a real position, so refuse
@@ -959,6 +1029,7 @@ export class SwissEphemerisEngine implements EphemerisProvider {
     horizon: RiseTransitHorizon,
   ): Promise<JulianDayUT | undefined> {
     this.#assertInRange(jd, body);
+    await this.#ensureBodyFile(jd, body);
     const kind = {
       rise: SE.SE_CALC_RISE,
       set: SE.SE_CALC_SET,
