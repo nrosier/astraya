@@ -114,6 +114,7 @@ export function searchProgressionOptions(
     ...(settings.zodiac === undefined ? {} : { zodiac: settings.zodiac }),
     ...(settings.polarMc === undefined ? {} : { polarMc: settings.polarMc }),
     ...(settings.includePholus === true ? { includePholus: true } : {}),
+    ...(settings.includeBodies === undefined ? {} : { includeBodies: settings.includeBodies }),
   };
 }
 

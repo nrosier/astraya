@@ -79,6 +79,7 @@ export async function computeSolarReturnChart(
     ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
     ...(options.orbConfig === undefined ? {} : { orbConfig: options.orbConfig }),
     ...(options.includePholus === true ? { includePholus: true } : {}),
+    ...(options.includeBodies === undefined ? {} : { includeBodies: options.includeBodies }),
   });
   const chart = await computeChartDataAtJd(found.returnJd, found.place, provider, options);
   return {
@@ -103,6 +104,7 @@ export async function computeLunarReturnChart(
     ...(options.polarMc === undefined ? {} : { polarMc: options.polarMc }),
     ...(options.orbConfig === undefined ? {} : { orbConfig: options.orbConfig }),
     ...(options.includePholus === true ? { includePholus: true } : {}),
+    ...(options.includeBodies === undefined ? {} : { includeBodies: options.includeBodies }),
   });
   const first = found.returns[0];
   if (first === undefined) throw new ReturnNotFoundError('No lunar return was found in this period.');

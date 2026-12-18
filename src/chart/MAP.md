@@ -18,11 +18,11 @@ Hand-rolled SVG rendering layer: chart wheels (single/bi-/tri-ring), aspect webs
 - `degree-strip.ts` — 0–30° same-degree distribution strip. Deps: `astrology/signs`, `./glyphs`, `./sheet-geometry`.
 - `dial90.ts` — Traditional cosmobiology 90-degree dial. Deps: `astrology/midpoints`, `./glyph-layout`, `./wheel`.
 - `emphasis-grid.ts` — Element × modality balance table. Deps: `astrology/emphasis`, `astrology/signs`, `./glyphs`, `./sheet-geometry`.
-- `extended-settings.ts` — Chart settings bag (house system/zodiac/bodies/aspects/colours/wheel style). Deps: `astrology/aspects`, `domain/chart-compute`, `domain/chart-tables`, `./object-policy`, `./wheel`.
+- `extended-settings.ts` — Chart settings bag (house system/zodiac/bodies/aspects/colours/wheel style; opt-in dwarf bodies, #2286). Deps: `astrology/aspects`, `astrology/bodies`, `domain/chart-compute`, `domain/chart-tables`, `./object-policy`, `./wheel`.
 - `glyph-layout.ts` — Glyph collision avoidance on wheel (spreads stelliums). Deps: `astrology/signs`, `./glyphs`, `./svg-primitives`, `./wheel`.
 - `glyph-variants.ts` — Alternate glyph forms (Uranus/Pluto historical variants). Deps: none (module state).
 - `glyph-weight.ts` — Glyph stroke-weight setting (fine/regular/bold). Deps: none (module state).
-- `glyphs.ts` — Vector-path glyph registry (all bodies/signs/aspects) + `renderGlyph`. Deps: `./glyph-variants`, `./glyph-weight`, `./symbol-class`, `./symbol-text`.
+- `glyphs.ts` — Vector-path glyph registry (all bodies/signs/aspects; the seven opt-in dwarf bodies as text labels, #2286) + `renderGlyph`. Deps: `astrology/bodies`, `./glyph-variants`, `./glyph-weight`, `./symbol-class`, `./symbol-text`.
 - `jones-shape-diagram.ts` — Jones chart-shape abstract diagram. Deps: `astrology/jones-shapes`, `./svg-primitives`, `./wheel`.
 - `multi-wheel.ts` — Main chart wheel renderer (a house-free mode for the heliocentric chart, #1407; single/bi-/tri-ring with shared anchor, glyphs, cusps, aspect webs, accessible legend, leader arrows). Deps: `astrology/aspects`, `astrology/signs`, `./angle-labels`, `./aspect-web`, `./glyph-layout`, `./glyphs`, `./sheet-geometry`, `./wheel`.
 - `object-policy.ts` — Unified per-object visibility/aspect-participation policy (#585): every body (Pholus default off, #804) plus Vertex/Fortune/Spirit, keyed the same way everywhere, plus the Core/Traditional/All presets; `interpreted` flag (#721) feeds report exclusions, separate from display. Deps: none (plain data, documented against pre-#585 defaults it reproduces).
@@ -31,6 +31,6 @@ Hand-rolled SVG rendering layer: chart wheels (single/bi-/tri-ring), aspect webs
 - `standalone-svg.ts` — Inlines `src/ui/app.css` light-theme palette into exported SVG `<style>`. Deps: none (string manipulation).
 - `svg-primitives.ts` — Shared low-level SVG builders (line/circle/rect/polygon/text/escapeXml). Deps: none (no colour emission).
 - `symbol-class.ts` — Device-wide symbol-class setting (glyphs/Unicode/text). Deps: none (module state).
-- `symbol-text.ts` — Unicode + text-code alternatives for bodies/signs/aspects. Deps: none (static lookup).
+- `symbol-text.ts` — Unicode + text-code alternatives for bodies/signs/aspects (text codes only for the dwarf bodies, #2286). Deps: none (static lookup).
 - `wheel-options.ts` — Persisted wheel display settings bridge (orientation/sweep/wedge style). Deps: `store/ops` (JsonValue), `./wheel`.
 - `wheel.ts` — Shared wheel coordinate system (wheelAngle/pointOnCircle functions, orientation/sweep types). Deps: none beyond ephemeris types.

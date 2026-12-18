@@ -64,6 +64,7 @@ import type { BirthMomentInput } from '../time/types.js';
 import type { WheelRingInput } from '../chart/multi-wheel.js';
 import type { ChartSheetInput } from '../chart/chart-sheet.js';
 import { filterAspectsForDisplay } from '../chart/aspect-web.js';
+import { textSymbol } from '../chart/symbol-text.js';
 
 /**
  * Text glyphs for the Positions table's leftmost column, keyed by `BodyDefinition.key`
@@ -99,7 +100,8 @@ const BODY_SYMBOLS: Readonly<Record<string, string>> = {
 };
 
 function bodySymbol(key: string): string {
-  return BODY_SYMBOLS[key] ?? '';
+  // The seven opt-in dwarf bodies (#2286) have no Unicode character, so the table shows their short text label.
+  return BODY_SYMBOLS[key] ?? textSymbol('body', key) ?? '';
 }
 
 export { degreeParts, type DegreeParts } from './degree-parts.js';
