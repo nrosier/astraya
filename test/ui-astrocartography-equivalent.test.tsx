@@ -202,4 +202,44 @@ describe('the Astrocartography text equivalent (#1371)', () => {
     await applySettings(container, DEFAULT_MAP_SETTINGS);
     expect(rows(container).some((row) => row[1] === 'Relocation place')).toBe(false);
   });
+
+  it('lists every extra line kind of #2063 while its setting is on, and nothing extra when all are off', async () => {
+    const container = await mount();
+    const natalRows = rows(container).length;
+    await applySettings(container, {
+      ...DEFAULT_MAP_SETTINGS,
+      transitLines: true,
+      progressedLines: true,
+      cycleDate: '2026-12-19',
+      aspectLines: true,
+      midpointLines: true,
+      paranLines: true,
+      zeniths: true,
+      orbZones: true,
+    });
+    const listed = rows(container);
+    const shown = listed.map((row) => row[1] ?? '');
+    for (const name of ['Orb zone', 'Transit lines', 'Progressed lines', 'Zenith points', 'Nadir points']) {
+      expect(shown.some((text) => text.startsWith(name))).toBe(true);
+    }
+    expect(shown.some((text) => text.startsWith('Conjunction to MC'))).toBe(true);
+    expect(shown.some((text) => text.startsWith('Midpoint with'))).toBe(true);
+    expect(shown.some((text) => text.startsWith('Paran with'))).toBe(true);
+    expect(listed.length).toBeGreaterThan(natalRows);
+    expect(container.querySelector('div.acg-map .acg-layer-transit')).not.toBeNull();
+    // Switching them all off again is the natal map and table.
+    await applySettings(container, DEFAULT_MAP_SETTINGS);
+    expect(rows(container)).toHaveLength(natalRows);
+    expect(container.querySelector('div.acg-map .acg-layer-transit')).toBeNull();
+  });
+
+  it('draws the map for a typed moment and place instead of the birth chart', async () => {
+    const container = await mount();
+    await applySettings(container, {
+      ...DEFAULT_MAP_SETTINGS,
+      chart: { kind: 'moment', date: '2026-03-03', time: '09:15', latitude: '52.37', longitude: '4.89' },
+    });
+    expect(rows(container).at(-1)).toEqual(['—', 'Birthplace', '52.37°N, 4.89°E']);
+    expect(container.textContent).toContain('Chart: 2026-03-03 09:15');
+  });
 });

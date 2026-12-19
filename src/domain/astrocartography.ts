@@ -12,7 +12,7 @@
  * @module astrocartography
  * @purpose Computes astrocartography (ACG) lines, Local Space lines, and relocated houses for a natal chart (#171).
  * @conventions Pure async `(inputs, provider, options) => Promise<StructuredData>`, no rendering; ARMC is sampled at longitude 0 to avoid the Placidus polar-house fallback. Fixed-star lines (#2018) are a separate, opt-in field (`options.fixedStars`, default none), never part of `AcgLine`, so the planetary output is identical with the option absent; stars are read tropical and equatorial at the natal instant, as the paran table reads them.
- * @exports TRADITIONAL_ACG_BODY_IDS, EXTENDED_ACG_BODY_IDS, computeAstrocartography, AstrocartographyOptions, AstrocartographyData, AcgLine, AcgStarRef, AcgFixedStar
+ * @exports TRADITIONAL_ACG_BODY_IDS, EXTENDED_ACG_BODY_IDS, acgLinesOf, computeAstrocartography, AstrocartographyOptions, AstrocartographyData, AcgLine, AcgStarRef, AcgFixedStar
  */
 import {
   fixedStarLines,
@@ -29,6 +29,8 @@ import {
 import { SE } from '../ephemeris/generated-constants.js';
 import type {
   BodyId,
+  BodyPosition,
+  Degrees,
   EphemerisProvider,
   GeoPosition,
   HousePositions,
@@ -102,6 +104,28 @@ export interface AstrocartographyData {
   readonly relocatedHouses?: HousePositions;
 }
 
+/**
+ * The MC/IC/AC/DC lines of bodies given by their equatorial positions (the library's `longitude` is the right
+ * ascension and its `latitude` the declination) and the ARMC at longitude 0. The natal map and the cyclocartography
+ * layers (#2063) build their lines here, so a layer at the natal moment is the natal map.
+ */
+export function acgLinesOf(
+  equatorialPositions: readonly BodyPosition[],
+  lineTypes: readonly ('MC' | 'IC' | 'AC' | 'DC')[],
+  armc0: Degrees,
+  sampling?: AcgSamplingOptions,
+): AcgLine[] {
+  const lines: AcgLine[] = [];
+  for (const position of equatorialPositions) {
+    const point = { rightAscension: position.longitude, declination: position.latitude };
+    if (lineTypes.includes('MC')) lines.push(meridianLine('MC', position.body, point, armc0));
+    if (lineTypes.includes('IC')) lines.push(meridianLine('IC', position.body, point, armc0));
+    if (lineTypes.includes('AC')) lines.push(horizonLine('AC', position.body, point, armc0, sampling));
+    if (lineTypes.includes('DC')) lines.push(horizonLine('DC', position.body, point, armc0, sampling));
+  }
+  return lines;
+}
+
 export async function computeAstrocartography(
   natalMoment: BirthMomentInput,
   provider: EphemerisProvider,
@@ -124,14 +148,7 @@ export async function computeAstrocartography(
   ]);
   const armc0 = armc0Houses.armc;
 
-  const lines: AcgLine[] = [];
-  for (const position of equatorialPositions) {
-    const point = { rightAscension: position.longitude, declination: position.latitude };
-    if (lineTypes.includes('MC')) lines.push(meridianLine('MC', position.body, point, armc0));
-    if (lineTypes.includes('IC')) lines.push(meridianLine('IC', position.body, point, armc0));
-    if (lineTypes.includes('AC')) lines.push(horizonLine('AC', position.body, point, armc0, options.sampling));
-    if (lineTypes.includes('DC')) lines.push(horizonLine('DC', position.body, point, armc0, options.sampling));
-  }
+  const lines = acgLinesOf(equatorialPositions, lineTypes, armc0, options.sampling);
 
   let localSpaceLines: readonly LocalSpaceLine[] = [];
   if (options.localSpace === true) {

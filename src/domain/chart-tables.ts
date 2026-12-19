@@ -11,7 +11,7 @@
  * @module chart-tables
  * @purpose Shapes a computed `ChartData` into the flat rows a chart's data tables, wheel ring and sheet actually render (#44).
  * @conventions Pure and framework-free; paran rows list each unordered body pair once (earlier body first) with every in-orb event combination, mirror pairs included, as star rows do (#1996); kept separate from `chart-compute.ts` so the slow real-engine chart test and the fast pure row-shaping test can run independently; longitude is rounded to the nearest arcsecond before sign-splitting (`degreeParts`) to avoid a seconds rounding bumping the sign; the wheel's aspect web is limited to major aspects, tables show every aspect found.
- * @exports DEFAULT_DECLINATION_ORB, positionRows, houseCuspRows, angleRows, aspectRows, crossAspectRows, crossContactRows, dignityRows, conditionRows, receptionRows, dispositorRows, declinationContactRows, antisciaRows, midpointTreeRows, allMidpointsRows, fixedStarRows, FixedStarParanRow, fixedStarParanRows, chartShapeOf, derivedPointRows, chartWheelRing, chartSheetMetaLines, chartSheetInput, degreeParts, visiblePositions, visibleAspects, visibleAngleAspects, almutenOfAscendant, AlmutenCandidateRow
+ * @exports DEFAULT_DECLINATION_ORB, positionRows, houseCuspRows, angleRows, aspectRows, crossAspectRows, crossContactRows, dignityRows, conditionRows, receptionRows, dispositorRows, declinationContactRows, antisciaRows, midpointTreeRows, allMidpointsRows, fixedStarRows, FixedStarParanRow, fixedStarParanRows, isParanBody, chartShapeOf, derivedPointRows, chartWheelRing, chartSheetMetaLines, chartSheetInput, degreeParts, visiblePositions, visibleAspects, visibleAngleAspects, almutenOfAscendant, AlmutenCandidateRow
  */
 import { almutenOf, essentialDignityScoreOf } from '../astrology/almuten.js';
 import { MIDPOINT_TREE_ORB_DEFAULT } from '../chart/extended-settings.js';
@@ -1058,7 +1058,7 @@ export interface FixedStarParanRow {
  */
 const PARAN_BODY_CATEGORIES: ReadonlySet<string> = new Set(['luminary', 'planet']);
 
-function isParanBody(body: BodyId): boolean {
+export function isParanBody(body: BodyId): boolean {
   const category = bodyById(body)?.category;
   return category !== undefined && PARAN_BODY_CATEGORIES.has(category);
 }

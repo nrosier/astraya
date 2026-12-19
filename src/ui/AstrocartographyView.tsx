@@ -14,7 +14,7 @@
 /**
  * @module AstrocartographyView
  * @purpose Renders the Astrocartography (ACG) and Local Space map screen for a saved person's natal chart.
- * @conventions Map drawn aria-hidden, with a SortableTable text equivalent built from the same AcgMapInput (#1371). Gated like PeriodicTransitView/TransitView on a known birth time (ACG lines shift ~15° longitude per hour of time error); embeds the SVG map via `dangerouslySetInnerHTML` and exports it through `standaloneSvg`/`downloadText`/`svgToPngBlob`, matching ChartView's trust-boundary pattern for app-generated markup. Reads interpretive text from the shared wheel corpus via `resolvePlacementText`. The Fixed Stars pill (#2018) is one more field of the applied map settings, default off; on, it draws the person's paran star list (`starLookups` of `person.fixedStars`) as faint dashed lines, and hovering or clicking one shows its tooltip (name, angle, right ascension and declination).
+ * @conventions Map drawn aria-hidden, with a SortableTable text equivalent built from the same AcgMapInput (#1371). Gated like PeriodicTransitView/TransitView on a known birth time (ACG lines shift ~15° longitude per hour of time error); embeds the SVG map via `dangerouslySetInnerHTML` and exports it through `standaloneSvg`/`downloadText`/`svgToPngBlob`, matching ChartView's trust-boundary pattern for app-generated markup. Reads interpretive text from the shared wheel corpus via `resolvePlacementText`. The map is drawn from one `BirthMomentInput` chosen in Map settings (#2063): the person's natal chart by default, one of their dated life events, or a typed moment and place, which is every chart Astraya casts. The extra line kinds of #2063 (transit and progressed lines, aspect-to-angle, midpoint and paran lines, zenith and nadir points) are fields of the same applied settings, all off by default, and their code is a dynamic `import()` of `domain/acg-extras` made only when one is on. The Fixed Stars pill (#2018) is one more field of the applied map settings, default off; on, it draws the person's paran star list (`starLookups` of `person.fixedStars`) as faint dashed lines, and hovering or clicking one shows its tooltip (name, angle, right ascension and declination).
  * @exports AstrocartographyView
  */
 import { GlossaryText } from './GlossaryText.js';
@@ -36,7 +36,19 @@ import {
   TRADITIONAL_ACG_BODY_IDS,
   type AstrocartographyData,
 } from '../domain/astrocartography.js';
-import { ALL_LINE_TYPES, DEFAULT_MAP_SETTINGS, relocationOf, type LineType, type MapSettings } from './map-settings.js';
+import {
+  ALL_LINE_TYPES,
+  DEFAULT_MAP_SETTINGS,
+  momentOfChoice,
+  relocationOf,
+  type LineType,
+  type MapSettings,
+} from './map-settings.js';
+import { orbsOf } from '../chart/extended-settings.js';
+import type { AcgExtras } from '../astrology/acg-extras.js';
+import { lifeEventPickerOptions } from '../domain/life-events.js';
+import { todayInputValue } from './format.js';
+import type { BirthMomentInput } from '../time/types.js';
 import { MapBasisBadge, MapSettingsDialog } from './MapSettingsDialog.js';
 import { Disclosure } from './primitives/Disclosure.js';
 import { PageHeader } from './PageHeader.js';
@@ -72,7 +84,7 @@ function equivalentColumns(t: typeof astrocartographyViewMessages.en): readonly 
 
 type Load =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly data: AstrocartographyData }
+  | { readonly kind: 'ready'; readonly data: AstrocartographyData; readonly extras?: AcgExtras }
   | { readonly kind: 'error'; readonly message: string };
 
 function bodyName(body: BodyId, locale: Locale): string {
@@ -86,10 +98,50 @@ function signDegreeLabel(longitude: number, locale: Locale): string {
   return `${String(degrees)}°${String(minutes).padStart(2, '0')}' ${signDisplayName(signOf(longitude).name, locale)}`;
 }
 
+/** The moment the map is drawn for: the person's own, one of their life events at the birthplace, or a typed moment (#2063). */
+function chartMomentOf(
+  settings: MapSettings,
+  natal: BirthMomentInput | undefined,
+  lifeEvents: readonly { readonly id: string; readonly date: string; readonly time?: string | undefined }[] | undefined,
+): BirthMomentInput | undefined {
+  const { chart } = settings;
+  if (chart.kind === 'natal') return natal;
+  if (chart.kind === 'moment') return momentOfChoice(chart);
+  const event = lifeEvents?.find((candidate) => candidate.id === chart.eventId);
+  if (event === undefined || natal === undefined) return undefined;
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(event.date);
+  const time = event.time === undefined ? undefined : /^(\d{2}):(\d{2})$/.exec(event.time);
+  if (date === null) return undefined;
+  // The event is cast at the birthplace, at noon when it has no time (the zone is found from the coordinates).
+  return {
+    civil: {
+      year: Number(date[1]),
+      month: Number(date[2]),
+      day: Number(date[3]),
+      hour: time === undefined || time === null ? 12 : Number(time[1]),
+      minute: time === undefined || time === null ? 0 : Number(time[2]),
+      second: 0,
+    },
+    coordinates: natal.coordinates,
+  };
+}
+
+/** The reader's name for the chart the map is drawn for. */
+function chartLabel(
+  settings: MapSettings,
+  lifeEvents: readonly { readonly id: string; readonly dateLabel: string; readonly label: string }[],
+  t: typeof astrocartographyViewMessages.en,
+): string {
+  const { chart } = settings;
+  if (chart.kind === 'natal') return t.natalChartLabel;
+  if (chart.kind === 'moment') return t.momentChartLabel(chart.date, chart.time);
+  const event = lifeEvents.find((candidate) => candidate.id === chart.eventId);
+  return t.lifeEventChartLabel(event === undefined ? '' : `${event.dateLabel} · ${event.label}`);
+}
+
 export function AstrocartographyView({ personId }: { personId: string }): React.JSX.Element {
   const state = useStoreState();
   const person = state.people.get(personId);
-  const personMoment = useStableMoment(person?.moment);
   const t = useMessages(astrocartographyViewMessages);
   const calculation = usePersonCalculationSettings(personId);
   const basisLine = useCalculationBasisLine(calculation.settings, calculation.rulership);
@@ -100,6 +152,9 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
   // one commit is one recalculation and opening or cancelling the dialog never changes the map (#512).
   const [settings, setSettings] = useState<MapSettings>(DEFAULT_MAP_SETTINGS);
   const { lineTypes, bodies, localSpace, fixedStars: showStars } = settings;
+  const lifeEventOptions = useMemo(() => lifeEventPickerOptions(person?.lifeEvents ?? []), [person?.lifeEvents]);
+  // The chart the map is drawn for (#2063): every chart rests on one moment and place.
+  const chartMoment = useStableMoment(chartMomentOf(settings, person?.moment, person?.lifeEvents));
   // The paran star list (ChartData.fixedStars): the person's chosen stars, else the seven-star preset (#2018).
   const chosenStars = useStableBy(person?.fixedStars, (stars) => JSON.stringify(stars ?? []));
   const starRefs = useMemo(
@@ -148,9 +203,24 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
     [settings.relocationLat, settings.relocationLon],
   );
 
+  const {
+    transitLines,
+    progressedLines,
+    cycleDate,
+    aspectLines,
+    aspectKeys,
+    midpointLines,
+    paranLines,
+    zeniths,
+    orbZones,
+  } = settings;
+  // The orbs the person's own settings put in force: the same table every aspect on every screen uses (#2063 orb zones).
+  const orbConfig = useStableBy(orbsOf(calculation.settings).orbConfig, (config) => JSON.stringify(config));
+  const stableAspectKeys = useStableBy(aspectKeys, (keys) => JSON.stringify(keys));
+
   useEffect(() => {
-    if (personMoment === undefined || provider === undefined) return undefined;
-    const moment = personMoment;
+    if (chartMoment === undefined || provider === undefined) return undefined;
+    const moment = chartMoment;
     const effect = { cancelled: false };
     setUpdating(true);
 
@@ -163,8 +233,33 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
           ...(showStars ? { fixedStars: starRefs } : {}),
           ...(relocationPlace === undefined ? {} : { relocationPlace }),
         });
+        // The extra line kinds are their own chunk, fetched only when one is switched on (#2063).
+        const wantsExtras =
+          transitLines || progressedLines || aspectLines || midpointLines || paranLines || zeniths || orbZones;
+        let extras: AcgExtras | undefined;
+        if (wantsExtras) {
+          const { computeAcgExtras } = await import('../domain/acg-extras.js');
+          const targetDate = cycleDate === '' ? todayInputValue() : cycleDate;
+          const [year, month, day] = targetDate.split('-').map(Number);
+          // Noon UT, as the Progressions screen takes its date.
+          const targetJd =
+            (transitLines || progressedLines) && year !== undefined && month !== undefined && day !== undefined
+              ? await provider.julianDayFromUtc(year, month, day, 12, 0, 0)
+              : undefined;
+          extras = await computeAcgExtras(moment, provider, {
+            bodies,
+            lineTypes,
+            ...(transitLines && targetJd !== undefined ? { transitJd: targetJd } : {}),
+            ...(progressedLines && targetJd !== undefined ? { progressedTargetJd: targetJd } : {}),
+            ...(aspectLines ? { aspectKeys: stableAspectKeys } : {}),
+            ...(midpointLines ? { midpoints: true } : {}),
+            ...(paranLines ? { parans: true } : {}),
+            ...(zeniths ? { zeniths: true } : {}),
+            ...(orbZones ? { orbZones: true, orbConfig } : {}),
+          });
+        }
         if (!effect.cancelled) {
-          setLoad({ kind: 'ready', data });
+          setLoad({ kind: 'ready', data, ...(extras === undefined ? {} : { extras }) });
           setUpdating(false);
         }
       } catch (error) {
@@ -178,7 +273,26 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
     return () => {
       effect.cancelled = true;
     };
-  }, [personMoment, provider, bodies, lineTypes, localSpace, showStars, starRefs, relocationPlace]);
+  }, [
+    chartMoment,
+    provider,
+    bodies,
+    lineTypes,
+    localSpace,
+    showStars,
+    starRefs,
+    relocationPlace,
+    transitLines,
+    progressedLines,
+    cycleDate,
+    aspectLines,
+    stableAspectKeys,
+    midpointLines,
+    paranLines,
+    zeniths,
+    orbZones,
+    orbConfig,
+  ]);
 
   // Once the tooltip has rendered and its width is known, flip it left if the right placement overflows (#2018).
   useLayoutEffect(() => {
@@ -192,6 +306,7 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
   }, [starTip]);
 
   const data = load.kind === 'ready' ? load.data : undefined;
+  const extras = load.kind === 'ready' ? load.extras : undefined;
   // One input for both the drawn map and its text equivalent (#1371), so the two always show the same lines and places.
   const mapInput = useMemo((): AcgMapInput | undefined => {
     if (data === undefined) return undefined;
@@ -199,11 +314,12 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
       lines: data.lines,
       localSpaceLines: data.localSpaceLines,
       ...(data.fixedStarLines === undefined ? {} : { fixedStarLines: data.fixedStarLines }),
+      ...(extras === undefined ? {} : { extras }),
       natalPlace: data.natalPlace,
       ...(relocationPlace === undefined ? {} : { relocationPlace }),
       ...(coastline === undefined ? {} : { coastline }),
     };
-  }, [data, relocationPlace, coastline]);
+  }, [data, extras, relocationPlace, coastline]);
   // The map's real width in px (#1370). Narrower than the map's design width the map is drawn at that width, so one
   // map unit is one screen pixel and names keep their full size instead of shrinking with the scaled-down drawing.
   const mapBox = useRef<HTMLDivElement>(null);
@@ -308,7 +424,12 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
         >
           {t.fixedStars}
         </Button>
-        <MapSettingsDialog applied={settings} onApply={setSettings} lineTypeLabels={lineTypeLabels(t)} />
+        <MapSettingsDialog
+          applied={settings}
+          onApply={setSettings}
+          lineTypeLabels={lineTypeLabels(t)}
+          lifeEvents={lifeEventOptions}
+        />
         <a
           className="primitive-button-primary"
           href={routeHref({
@@ -324,6 +445,16 @@ export function AstrocartographyView({ personId }: { personId: string }): React.
       <p className="hint">
         <GlossaryText text={t.hint} />
       </p>
+
+      {settings.chart.kind !== 'natal' && (
+        <p className="hint">{t.chartOfLabel(chartLabel(settings, lifeEventOptions, t))}</p>
+      )}
+      {(transitLines || progressedLines) && (
+        <p className="hint">
+          {t.cycleDateNote(cycleDate === '' ? todayInputValue() : cycleDate)}
+          {progressedLines ? ` ${t.progressedLayerNote}` : ''}
+        </p>
+      )}
 
       {data?.relocatedHouses !== undefined && (
         <p>

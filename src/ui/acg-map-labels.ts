@@ -16,5 +16,15 @@ export function acgMapLabels(locale: Locale): AcgMapLabels {
     kinds: { MC: 'MC', IC: 'IC', AC: 'AC', DC: 'DC' },
     legendKinds: { MC: t.mc, IC: t.ic, AC: t.ac, DC: t.dc, localSpace: t.localSpaceLegend },
     fixedStars: t.fixedStars,
+    extras: {
+      orbZone: t.extraOrbZone,
+      transit: t.extraTransit,
+      progressed: t.extraProgressed,
+      aspect: t.extraAspect,
+      midpoint: t.extraMidpoint,
+      paran: t.extraParan,
+      zenith: t.extraZenith,
+      nadir: t.extraNadir,
+    },
   };
 }
