@@ -737,10 +737,14 @@ describe('AiCustomizedPanel, signed in (#360)', () => {
     return null;
   }
 
+  /** Every root `mountSignedIn` created, so one whose sign-in wait threw is still unmounted (#2290). */
+  const signedInRoots: { root: Root; container: HTMLElement }[] = [];
+
   async function mountSignedIn(): Promise<{ container: HTMLElement; root: Root }> {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
+    signedInRoots.push({ root, container });
     await act(async () => {
       root.render(
         <SessionProvider>
@@ -888,6 +892,18 @@ describe('AiCustomizedPanel, signed in (#360)', () => {
     latestSession = undefined;
     lastGenerateRequest = undefined;
     lastGenerateBody = undefined;
+  });
+
+  // Declared after the hook above that closes the server, so it runs first (Vitest runs afterEach hooks in reverse order): a test that failed inside `mountSignedIn()`
+  // never reached its own `root.unmount()`, and that root would otherwise keep resolving `setStatus` / `setSavedResults`
+  // into the tests after it, each logging "not wrapped in act(...)" (#2290). Unmounting an already-unmounted root is a no-op.
+  afterEach(() => {
+    for (const { root, container } of signedInRoots.splice(0)) {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
   });
 
   it('renders the consent checkbox, prompt textarea, and Generate button once signed in', async () => {
