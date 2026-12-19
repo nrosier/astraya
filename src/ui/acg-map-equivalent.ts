@@ -2,7 +2,7 @@
  * @module ui/acg-map-equivalent
  * @purpose The rows of the Astrocartography map's text equivalent (#1371): one per line and marker the map draws, with its body, line type and geography, in the reader's language.
  * @conventions Pure; built only from `acgMapEntries`/`acgMapPlaces` of the same `AcgMapInput` the map is drawn from, so the table and the map cannot disagree. Coordinates use `formatCoordinate`; words come from AstrocartographyView.messages and astro-names.
- * @exports AcgEquivalentRow, acgEquivalentRows, starPositionText
+ * @exports AcgEquivalentRow, acgEquivalentRows, starPositionText. The #2063 extra lines (transit, progressed, aspect-to-angle, midpoint, paran, zenith and nadir) follow the fixed stars, each stated by the same words as a natal line of its type plus what sets it apart.
  */
 import {
   acgMapEntries,
@@ -12,8 +12,9 @@ import {
   type AcgMapInput,
   type AcgMapPoint,
 } from '../chart/acg-map.js';
+import { acgExtraEntries, type AcgExtraEntry } from '../chart/acg-extra-entries.js';
 import type { Locale } from '../interpretation/schema.js';
-import { bodyDisplayName } from './astro-names.messages.js';
+import { aspectDisplayName, bodyDisplayName } from './astro-names.messages.js';
 import { astrocartographyViewMessages } from './AstrocartographyView.messages.js';
 import { formatCoordinate, formatFixed } from './format.js';
 
@@ -86,6 +87,80 @@ function whereOf(entry: AcgMapEntry, t: Messages, locale: Locale): string {
   }
 }
 
+function eclipticText(longitude: number): string {
+  return `${formatFixed(longitude, 2)}°`;
+}
+
+/** One extra line or marker (#2063) as a row: the kind it is drawn as, and where. */
+function extraRow(entry: AcgExtraEntry, index: number, t: Messages, locale: Locale): AcgEquivalentRow {
+  const body = bodyDisplayName(entry.bodyKey, locale);
+  switch (entry.group) {
+    case 'orbZone':
+      return {
+        key: `orbZone-${entry.kind}-${entry.bodyKey}`,
+        body,
+        shownAs: `${t.extraOrbZone}: ${kindName(entry.from, t)}`,
+        where: t.orbZoneWhere(formatFixed(entry.orb, 2), whereOf(entry.from, t, locale), whereOf(entry.to, t, locale)),
+      };
+    case 'transit':
+    case 'progressed': {
+      const name = entry.group === 'transit' ? t.extraTransit : t.extraProgressed;
+      return {
+        key: `${entry.group}-${entry.line.kind}-${entry.bodyKey}`,
+        body,
+        shownAs: `${name}: ${kindName(entry.line, t)}`,
+        where: whereOf(entry.line, t, locale),
+      };
+    }
+    case 'aspect': {
+      const also = entry.also.map((other) => `${aspectDisplayName(other.aspect, locale)} ${kindShort(other.angle)}`);
+      return {
+        key: `aspect-${entry.angle}-${entry.aspect}-${String(entry.direction)}-${entry.bodyKey}`,
+        body,
+        shownAs: `${t.aspectLineName(aspectDisplayName(entry.aspect, locale), kindShort(entry.angle))}: ${kindName(entry.line, t)}`,
+        where: [
+          t.aspectEclipticAt(eclipticText(entry.eclipticLongitude)),
+          whereOf(entry.line, t, locale),
+          ...(also.length === 0 ? [] : [t.aspectAlso(also.join(', '))]),
+        ].join(t.listSeparator),
+      };
+    }
+    case 'midpoint':
+      return {
+        key: `midpoint-${entry.line.kind}-${entry.bodyKey}-${entry.otherBodyKey}`,
+        body,
+        shownAs: `${t.midpointLineName(bodyDisplayName(entry.otherBodyKey, locale))}: ${kindName(entry.line, t)}`,
+        where: [t.midpointAt(eclipticText(entry.midpoint)), whereOf(entry.line, t, locale)].join(t.listSeparator),
+      };
+    case 'paran':
+      return {
+        key: `paran-${String(index)}-${entry.bodyKey}-${entry.otherBodyKey}-${entry.eventA}-${entry.eventB}`,
+        body,
+        shownAs: t.paranName(bodyDisplayName(entry.otherBodyKey, locale)),
+        where: t.paranWhere(
+          t.paranEvents[entry.eventA],
+          t.paranEvents[entry.eventB],
+          formatCoordinate(entry.latitude, 'lat', locale),
+        ),
+      };
+    case 'zenith':
+    case 'nadir': {
+      const at = place({ latitude: entry.latitude, longitude: entry.longitude }, t, locale);
+      const declination = `${formatFixed(entry.declination, 2)}°`;
+      return {
+        key: `${entry.group}-${entry.bodyKey}`,
+        body,
+        shownAs: entry.group === 'zenith' ? t.extraZenith : t.extraNadir,
+        where: entry.group === 'zenith' ? t.zenithWhere(at, declination) : t.nadirWhere(at, declination),
+      };
+    }
+  }
+}
+
+function kindShort(kind: 'MC' | 'IC' | 'AC' | 'DC'): string {
+  return kind;
+}
+
 /** The map's text equivalent for `input`: every drawn line in drawing order, then the birthplace and relocation markers. */
 export function acgEquivalentRows(input: AcgMapInput, locale: Locale): readonly AcgEquivalentRow[] {
   const t = astrocartographyViewMessages[locale];
@@ -125,5 +200,6 @@ export function acgEquivalentRows(input: AcgMapInput, locale: Locale): readonly 
       where: place(places.relocation, t, locale),
     });
   }
-  return [...lines, ...stars, ...markers];
+  const extras = acgExtraEntries(input.extras).map((entry, index) => extraRow(entry, index, t, locale));
+  return [...lines, ...stars, ...extras, ...markers];
 }

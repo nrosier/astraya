@@ -19,13 +19,15 @@
  * @module chart/acg-map
  * @purpose Renders the astrocartography (ACG) world map as a hand-rolled equirectangular SVG graticule with AC/DC/MC/IC and local-space lines.
  * @conventions Equirectangular projection: `x = (lon + 180) / 360 * width`, `y = (90 - lat) / 180 * height`, so the map is exactly twice as wide as tall; point runs are split wherever consecutive longitudes jump by more than 180° (a projection/antimeridian break, distinct from `HorizonLine.segments`'s own circumpolar breaks).
- * @exports renderAcgMapSvg, acgStarEntries, acgLabelPlacements, ACG_MAP_WIDTH, ACG_LABEL_PX, acgMapEntries, acgMapPlaces; AcgMapInput, AcgMapOptions, AcgMap, AcgMapEntry, AcgMapPoint, AcgMapPlaces, AcgStarEntry types. Fixed-star lines (#2018) are drawn after the planetary ones, thinner, dashed and fainter, each in a group carrying `data-star` and `data-angle` with a wide transparent hit stroke for the screen's tooltip; their names are placed after every planetary name, so planetary labels are placed exactly as without stars.
+ * @exports renderAcgMapSvg, acgLineEntry, acgStarEntries, acgLabelPlacements, ACG_MAP_WIDTH, ACG_LABEL_PX, acgMapEntries, acgMapPlaces; AcgMapInput, AcgMapOptions, AcgMap, AcgMapEntry, AcgMapPoint, AcgMapPlaces, AcgStarEntry types. Fixed-star lines (#2018) are drawn after the planetary ones, thinner, dashed and fainter, each in a group carrying `data-star` and `data-angle` with a wide transparent hit stroke for the screen's tooltip; their names are placed after every planetary name, so planetary labels are placed exactly as without stars.
  */
 import type { LocalSpaceLine } from '../astrology/astrocartography.js';
 import { bodyById } from '../astrology/bodies.js';
 import type { AcgFixedStar, AcgLine } from '../domain/astrocartography.js';
 import type { FixedStarLine } from '../astrology/astrocartography.js';
 import type { GeoPosition } from '../ephemeris/types.js';
+import type { AcgExtras } from '../astrology/acg-extras.js';
+import { acgExtraKinds, renderAcgExtrasSvg, type AcgExtraKind } from './acg-extra-lines.js';
 import { circle, escapeXml, line, polyline, text } from './svg-primitives.js';
 
 const DEFAULT_WIDTH = 900;
@@ -46,6 +48,8 @@ export interface AcgMapInput {
   readonly coastline?: string;
   /** Fixed-star lines (#2018), drawn dashed, thin and faint; absent or empty draws nothing extra. */
   readonly fixedStarLines?: readonly AcgFixedStar[];
+  /** The extra line kinds of #2063 (cyclocartography, aspect, midpoint, paran lines, zenith and nadir points); absent draws nothing extra. */
+  readonly extras?: AcgExtras;
 }
 
 /** The words for the legend and line labels (#667), in the reader's language; the renderer itself has no locale. */
@@ -57,6 +61,8 @@ export interface AcgMapLabels {
   readonly legendKinds: Readonly<Record<'MC' | 'IC' | 'AC' | 'DC' | 'localSpace', string>>;
   /** The legend's name for the fixed-star lines (#2018); without it a map with stars gets no star legend item. */
   readonly fixedStars?: string;
+  /** The legend's names for the extra line kinds (#2063); a kind without a name gets no legend item. */
+  readonly extras?: Readonly<Partial<Record<AcgExtraKind, string>>>;
 }
 
 export interface AcgMapOptions {
@@ -211,25 +217,20 @@ function horizonEntry(
   return { kind, body, bodyKey, spans, crossings };
 }
 
+/** The entry for one meridian or horizon line (#1371); the cyclocartography and aspect lines of #2063 state themselves the same way. */
+export function acgLineEntry(acgLine: AcgLine): AcgMapEntry {
+  const bodyKey = bodyKeyOf(acgLine.body);
+  return 'segments' in acgLine
+    ? horizonEntry(acgLine.kind, acgLine.body, bodyKey, acgLine.segments)
+    : { kind: acgLine.kind, body: acgLine.body, bodyKey, longitude: acgLine.longitude };
+}
+
 /**
  * Every line `renderAcgMapSvg` draws for `input`, in the order it draws them (#1371): the meridian and horizon lines,
  * then the Local Space lines. Built from the same input as the map, so a list made from it cannot disagree with it.
  */
 export function acgMapEntries(input: AcgMapInput): readonly AcgMapEntry[] {
-  const entries: AcgMapEntry[] = [];
-  for (const acgLine of input.lines) {
-    const bodyKey = bodyKeyOf(acgLine.body);
-    switch (acgLine.kind) {
-      case 'MC':
-      case 'IC':
-        entries.push({ kind: acgLine.kind, body: acgLine.body, bodyKey, longitude: acgLine.longitude });
-        break;
-      case 'AC':
-      case 'DC':
-        entries.push(horizonEntry(acgLine.kind, acgLine.body, bodyKey, acgLine.segments));
-        break;
-    }
-  }
+  const entries: AcgMapEntry[] = input.lines.map((acgLine) => acgLineEntry(acgLine));
   for (const localSpaceLine of input.localSpaceLines) {
     const origin = localSpaceLine.forward[0] ?? input.natalPlace;
     entries.push({
@@ -545,6 +546,9 @@ export function renderAcgMapSvg(input: AcgMapInput, options?: AcgMapOptions): Ac
     }
   }
 
+  if (input.extras !== undefined)
+    parts.push(...renderAcgExtrasSvg(input.extras, project, width, mapHeight, splitAtAntimeridian));
+
   for (const localSpaceLine of input.localSpaceLines) {
     const key = bodyKeyOf(localSpaceLine.body);
     const className = `acg-line-local-space acg-line-local-space-${key}`;
@@ -638,6 +642,14 @@ function legendBand(
   if ((input.fixedStarLines ?? []).length > 0 && labels.fixedStars !== undefined) {
     item('acg-legend-sample acg-legend-sample-star', labels.fixedStars);
     present.add('fixedStars');
+  }
+
+  for (const kind of acgExtraKinds(input.extras)) {
+    const name = labels.extras?.[kind];
+    if (name !== undefined) {
+      item(`acg-legend-sample acg-legend-sample-extra acg-legend-sample-${kind}`, name);
+      present.add(kind);
+    }
   }
 
   const bodies = [...new Set([...input.lines, ...input.localSpaceLines].map((entry) => bodyKeyOf(entry.body)))];

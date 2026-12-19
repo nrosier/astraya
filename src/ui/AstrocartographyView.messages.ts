@@ -62,6 +62,39 @@ const en = {
   localSpaceWhere: (place: string, azimuth: string, reverse: string) =>
     `Through ${place}, azimuth ${azimuth}° and ${reverse}°`,
   listSeparator: '; ',
+  extraOrbZone: 'Orb zone',
+  orbZoneWhere: (orb: string, from: string, to: string) =>
+    `Within ${orb}° of the line, between its edges. Lower edge: ${from}. Upper edge: ${to}`,
+  extraTransit: 'Transit lines',
+  extraProgressed: 'Progressed lines',
+  extraAspect: 'Aspect to an angle',
+  extraMidpoint: 'Midpoint lines',
+  extraParan: 'Paran latitudes',
+  extraZenith: 'Zenith points',
+  extraNadir: 'Nadir points',
+  chartOfLabel: (label: string) => `Chart: ${label}`,
+  natalChartLabel: 'natal chart',
+  lifeEventChartLabel: (label: string) => `life event, ${label}`,
+  momentChartLabel: (date: string, time: string) => `${date} ${time}`,
+  cycleDateNote: (date: string) => `Transit and progressed lines are for ${date}.`,
+  layerWhere: (kind: string, where: string) => `${kind}: ${where}`,
+  aspectLineName: (aspect: string, angle: string) => `${aspect} to ${angle}`,
+  aspectEclipticAt: (longitude: string) => `angle at ecliptic ${longitude}`,
+  aspectAlso: (names: string) => `also: ${names}`,
+  midpointLineName: (other: string) => `Midpoint with ${other}`,
+  midpointAt: (longitude: string) => `midpoint at ecliptic ${longitude}`,
+  paranName: (other: string) => `Paran with ${other}`,
+  paranEvents: {
+    rising: 'rising',
+    culminating: 'culminating',
+    setting: 'setting',
+    anticulminating: 'anti-culminating',
+  },
+  paranWhere: (eventA: string, eventB: string, latitude: string) =>
+    `${eventA} with ${eventB} at latitude ${latitude}, at every longitude`,
+  zenithWhere: (place: string, declination: string) => `Overhead at ${place}; declination ${declination}`,
+  nadirWhere: (place: string, declination: string) => `Directly below at ${place}; declination ${declination}`,
+  progressedLayerNote: 'Progressed by the secondary progression of the Progressions screen.',
 };
 
 const nl: typeof en = {
@@ -119,6 +152,39 @@ const nl: typeof en = {
   localSpaceWhere: (place: string, azimuth: string, reverse: string) =>
     `Door ${place}, azimut ${azimuth}° en ${reverse}°`,
   listSeparator: '; ',
+  extraOrbZone: 'Orbzone',
+  orbZoneWhere: (orb: string, from: string, to: string) =>
+    `Binnen ${orb}° van de lijn, tussen de randen. Onderrand: ${from}. Bovenrand: ${to}`,
+  extraTransit: 'Transitlijnen',
+  extraProgressed: 'Voortgangslijnen',
+  extraAspect: 'Aspect naar een hoek',
+  extraMidpoint: 'Middelpuntlijnen',
+  extraParan: 'Paranbreedtegraden',
+  extraZenith: 'Zenitpunten',
+  extraNadir: 'Nadirpunten',
+  chartOfLabel: (label: string) => `Horoscoop: ${label}`,
+  natalChartLabel: 'geboortehoroscoop',
+  lifeEventChartLabel: (label: string) => `levensgebeurtenis, ${label}`,
+  momentChartLabel: (date: string, time: string) => `${date} ${time}`,
+  cycleDateNote: (date: string) => `Transit- en voortgangslijnen gelden voor ${date}.`,
+  layerWhere: (kind: string, where: string) => `${kind}: ${where}`,
+  aspectLineName: (aspect: string, angle: string) => `${aspect} naar ${angle}`,
+  aspectEclipticAt: (longitude: string) => `hoek op ecliptica ${longitude}`,
+  aspectAlso: (names: string) => `ook: ${names}`,
+  midpointLineName: (other: string) => `Middelpunt met ${other}`,
+  midpointAt: (longitude: string) => `middelpunt op ecliptica ${longitude}`,
+  paranName: (other: string) => `Paran met ${other}`,
+  paranEvents: {
+    rising: 'opkomend',
+    culminating: 'culminerend',
+    setting: 'ondergaand',
+    anticulminating: 'anti-culminerend',
+  },
+  paranWhere: (eventA: string, eventB: string, latitude: string) =>
+    `${eventA} met ${eventB} op breedtegraad ${latitude}, op elke lengtegraad`,
+  zenithWhere: (place: string, declination: string) => `Recht boven op ${place}; declinatie ${declination}`,
+  nadirWhere: (place: string, declination: string) => `Recht onder op ${place}; declinatie ${declination}`,
+  progressedLayerNote: 'Voortgezet met de secundaire progressie van het scherm Progressies.',
 };
 
 export const astrocartographyViewMessages = { en, nl };

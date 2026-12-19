@@ -9,6 +9,7 @@ Pure astrological calculation (no DOM/React): bodies, aspects, houses, dignities
 - `aspects.ts` — Shared aspect-finding engine (Ptolemaic/minor, orbs, four-state motion: applying/exact/separating/indeterminate) and the per-aspect tone table (hard/soft/minor). Deps: `bodies`.
 - `aspect-patterns.ts` — Stellium, Grand Trine, T-Square, Grand Cross, Yod, Cradle, Mystic Rectangle from a chart's own aspects, per Astrolog 8.00 (#640); Kite from the registry (#741). Deps: `./aspects`, `./kite-registry`.
 - `astrocartography.ts` — ACG + Local Space line calculation (MC/IC/AC/DC, fixed-star map lines #2018, great circles). Deps: `fixed-stars`.
+- `acg-extras.ts` — Geometry of the #2063 Astrocartography extras: aspect-to-angle lines, midpoint lines, paran latitudes, zenith/nadir points. Deps: `astrocartography`, `aspects`, `midpoints`, `fixed-stars`, `primary-directions`.
 - `ayanamsas.ts` — UI's sidereal-mode picker list, plus the user-defined mode and its validation (#1407). Deps: `ephemeris/generated-constants`, `ephemeris/types`.
 - `bodies.ts` — Single source of truth: canonical body list (luminaries, planets, nodes, Lilith, Chiron, asteroids) plus the heliocentric-only Earth (#1407) and the opt-in set (Pholus, #804) and the shared body-set helper. Deps: `ephemeris/generated-constants`.
 - `bounds.ts` — Egyptian + Ptolemaic "terms" tables. Deps: `bodies`, `signs`.
