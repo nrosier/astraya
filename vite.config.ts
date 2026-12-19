@@ -13,6 +13,19 @@ const HEAVY_TEST_FILES = [
   'test/ephemeris-calc-no-leak.test.ts',
 ];
 
+/**
+ * Each starts a real `build()` server (Argon2 hashing, loopback HTTP, a fake OIDC provider) with fixed 4-10 s waits and
+ * hook timeouts. Run alongside the whole suite they starve each other and time out, so they run last, two at a time like
+ * `heavy` (#2290).
+ */
+const SERVER_BACKED_TEST_FILES = [
+  'test/session-context.test.tsx',
+  'test/ui-report-view.test.tsx',
+  'test/ui-admin-users-activity.test.tsx',
+  'test/server-oidc.test.ts',
+  'test/sync-engine.test.ts',
+];
+
 const pkg: { version: string } = JSON.parse(readFileSync('./package.json', 'utf8')) as { version: string };
 
 /** Short commit SHA for the About page and the AGPL source link. */
@@ -190,21 +203,31 @@ export default defineConfig(({ mode }) => {
       // scripts/run-without-warnings.mjs could not see a React warning in a local `npm test`.
       silent: false,
       setupFiles: ['./test/setup.ts'],
-      // Two projects (#2126): `unit` is everything else, `heavy` runs after it with two workers. `include` lives in the
-      // projects, not here, because `extends: true` merges arrays and a root `include` would also reach `heavy`.
+      // Three projects (#2126, #2290): `unit` is everything else, `heavy` then `server-backed` run after it with two
+      // workers each. `include` lives in the projects, not here, because `extends: true` merges arrays and a root
+      // `include` would also reach them.
       projects: [
         {
           extends: true,
           test: {
             name: 'unit',
             include: ['test/**/*.test.ts', 'test/**/*.test.tsx', 'src/**/*.test.ts'],
-            exclude: [...configDefaults.exclude, ...HEAVY_TEST_FILES],
+            exclude: [...configDefaults.exclude, ...HEAVY_TEST_FILES, ...SERVER_BACKED_TEST_FILES],
             sequence: { groupOrder: 0 },
           },
         },
         {
           extends: true,
           test: { name: 'heavy', include: HEAVY_TEST_FILES, maxWorkers: 2, sequence: { groupOrder: 1 } },
+        },
+        {
+          extends: true,
+          test: {
+            name: 'server-backed',
+            include: SERVER_BACKED_TEST_FILES,
+            maxWorkers: 2,
+            sequence: { groupOrder: 2 },
+          },
         },
       ],
       // The WASM module takes a moment to instantiate on first use.
