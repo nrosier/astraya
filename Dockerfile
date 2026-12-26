@@ -24,13 +24,13 @@
 # The musl build is kept as Dockerfile.alpine for reference; it is not built by CI.
 
 # ---- dependencies (cached on the lockfile alone) ----------------------------
-FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/node:latest-dev@sha256:44307faa00bb0890a17b55d353330959168808adeec22794117ad61c4e931614 AS deps
+FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/node:latest-dev@sha256:43a76755b3e89cec4b18bb98b923c49d74b09e9f654358360295197b42f02c6d AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
 # ---- build ------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/node:latest-dev@sha256:44307faa00bb0890a17b55d353330959168808adeec22794117ad61c4e931614 AS build
+FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/node:latest-dev@sha256:43a76755b3e89cec4b18bb98b923c49d74b09e9f654358360295197b42f02c6d AS build
 WORKDIR /app
 # --chown throughout: the default runtime-dev user (65532, "node") has to own
 # what it builds — a plain COPY lands as root, and tsc/ephe:sync/corpus:split
@@ -56,7 +56,7 @@ RUN npm run corpus:split
 RUN npm run build
 
 # ---- runtime dependencies ---------------------------------------------------
-FROM cgr.dev/chainguard/node:latest-dev@sha256:44307faa00bb0890a17b55d353330959168808adeec22794117ad61c4e931614 AS runtime-deps
+FROM cgr.dev/chainguard/node:latest-dev@sha256:43a76755b3e89cec4b18bb98b923c49d74b09e9f654358360295197b42f02c6d AS runtime-deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
