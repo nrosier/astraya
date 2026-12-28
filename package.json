@@ -74,7 +74,7 @@
     "knip": "6.50.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
-    "prettier": "3.10.1",
+    "prettier": "3.10.3",
     "tsx": "^4.23.13",
     "typescript": "7.0.2",
     "vite": "8.4.1",
