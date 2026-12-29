@@ -62,7 +62,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # ---- runtime ----------------------------------------------------------------
-FROM cgr.dev/chainguard/node:latest@sha256:7ec96b8d3a075481e32a80a558b328c4f22dcd6f1ec464b2c37e7fb967d70c0e AS runtime
+FROM cgr.dev/chainguard/node:latest@sha256:97f41c37a536f36b4c0690d315338f62ec3eb2c79e119567389150faaeea7b5b AS runtime
 ARG GIT_REVISION=unknown
 LABEL org.opencontainers.image.revision=$GIT_REVISION
 WORKDIR /app
