@@ -10,7 +10,7 @@
  * network, no `Store`, so it can afford many iterations.
  */
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { createClock } from '../src/store/hlc.js';
 import { append, emptyLog, receiveRecords, type Log, type Mutation } from '../src/store/oplog.js';
 import { applyRecords, materialise, EMPTY_REGISTERS, type State } from '../src/store/fold.js';
@@ -78,8 +78,8 @@ function canonicalState(state: State): string {
 }
 
 describe('convergence across an arbitrary number of devices and exchange order', () => {
-  it('materialises byte-identical state on every device once all records have been exchanged', () => {
-    fc.assert(
+  it('materialises byte-identical state on every device once all records have been exchanged', async () => {
+    await fc.assert(
       fc.property(scenarioArb, ({ numDevices, writes, exchangeSchedule }) => {
         const logs: Log[] = Array.from({ length: numDevices }, (_, index) => emptyLog(createClock(deviceId(index))));
 
