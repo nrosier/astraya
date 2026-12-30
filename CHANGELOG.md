@@ -8,6 +8,12 @@ feature and fixes is a minor release. See [docs/ops/RELEASING.md](docs/ops/RELEA
 
 ## [Unreleased]
 
+## [0.60.4] — 2026-12-30
+
+### Fixed
+
+- Security: the server image is repinned to a Chainguard base that carries the fixed packages for three advisories: nodejs-26 26.15.1-r0 (#2294, critical), npm-12 12.2.3-r6 (#2295, high) and glibc-2.44 2.44-r39 (#2296, high). The server itself is unchanged.
+
 ## [0.60.3] — 2026-12-15
 
 ### Fixed
