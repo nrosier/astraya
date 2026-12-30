@@ -58,11 +58,13 @@ test('a rise and set chart for a body, an event and a horizon, with the event mo
 
   // The Moon always sets within the search window at this latitude.
   await page.getByLabel('Body', { exact: true }).selectOption({ label: 'Moon' });
-  await page.getByRole('radio', { name: 'Set', exact: true }).check({ force: true });
+  // No `force`: while a chart recalculates, a status line above the inputs pushes them down, and a forced check skips
+  // Playwright's stability and hit-target waits, so it can click where the radio was a frame earlier.
+  await page.getByRole('radio', { name: 'Set', exact: true }).check();
   await expect(page.locator('.page-header-basis')).toContainText(/ · Moon Set \(True horizon\), /);
   await expect(page.locator('div.chart-wheel')).toBeVisible();
 
-  await page.getByRole('radio', { name: 'Visual', exact: true }).check({ force: true });
+  await page.getByRole('radio', { name: 'Visual', exact: true }).check();
   await expect(page.locator('.page-header-basis')).toContainText(/ · Moon Set \(Visual horizon\), /);
 });
 
