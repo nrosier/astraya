@@ -8,7 +8,7 @@
  * for an input nobody happened to hand-pick still gets caught.
  */
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { AYANAMSAS } from '../src/astrology/ayanamsas.js';
 import { BODIES, bodyByKey, southNode } from '../src/astrology/bodies.js';
 import { HOUSE_SYSTEMS } from '../src/astrology/houses.js';
@@ -91,7 +91,7 @@ describe('house cusps wrap monotonically forward and sum to 360 degrees (#37)', 
   it('holds for every registered house system, across random epochs and locations', async () => {
     const engine = await getEngine();
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         dateArb,
         houseSystemCodeArb,
         safeLatitudeArb,
@@ -152,7 +152,7 @@ describe('the Ascendant sits at cusp 1 and the Midheaven at cusp 10, for quadran
   it('holds for every quadrant system, across random epochs and locations', async () => {
     const engine = await getEngine();
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         dateArb,
         fc.constantFrom(...QUADRANT_CODES),
         nonDegenerateLatitudeArb,
@@ -207,7 +207,7 @@ describe('sidereal longitude equals tropical minus the ayanamsa (#37)', () => {
   it('holds for random major bodies, epochs, and ayanamsa modes', async () => {
     const engine = await getEngine();
     await fc.assert(
-      fc.asyncProperty(dateArb, majorBodyIdArb, ayanamsaIdArb, async ([year, month, day, hour], bodyId, ayanamsaId) => {
+      fc.property(dateArb, majorBodyIdArb, ayanamsaIdArb, async ([year, month, day, hour], bodyId, ayanamsaId) => {
         const jd = await engine.julianDay(year, month, day, hour);
         const [tropical, sidereal, ayanamsa] = await Promise.all([
           engine.position(jd, bodyId),
@@ -253,8 +253,8 @@ describe('sidereal longitude equals tropical minus the ayanamsa (#37)', () => {
 });
 
 describe('mean node plus 180 equals south node (#37)', () => {
-  it('holds for any longitude, wrapping correctly across the 0/360 boundary', () => {
-    fc.assert(
+  it('holds for any longitude, wrapping correctly across the 0/360 boundary', async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 0, max: 360, noNaN: true }), (longitude) => {
         const south = southNode(longitude);
         expect(south).toBeGreaterThanOrEqual(0);
@@ -270,7 +270,7 @@ describe('mean node plus 180 equals south node (#37)', () => {
     const meanNode = bodyByKey('meanNode');
     if (!meanNode) throw new Error('missing meanNode');
     await fc.assert(
-      fc.asyncProperty(dateArb, async ([year, month, day, hour]) => {
+      fc.property(dateArb, async ([year, month, day, hour]) => {
         const jd = await engine.julianDay(year, month, day, hour);
         const north = await engine.position(jd, meanNode.id);
         const south = southNode(north.longitude);
@@ -285,7 +285,7 @@ describe('retrograde is exactly longitudeSpeed < 0 (#37)', () => {
   it('holds for random bodies and epochs', async () => {
     const engine = await getEngine();
     await fc.assert(
-      fc.asyncProperty(dateArb, bodyIdArb, async ([year, month, day, hour], bodyId) => {
+      fc.property(dateArb, bodyIdArb, async ([year, month, day, hour], bodyId) => {
         const jd = await engine.julianDay(year, month, day, hour);
         const position = await engine.position(jd, bodyId);
         expect(position.retrograde).toBe(position.longitudeSpeed < 0);
